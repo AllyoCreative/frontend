@@ -438,6 +438,61 @@ export interface GlobalLibraryItem {
   createdAt: string
 }
 
+export interface LoopReportAttachment {
+  kind: 'loop_report'
+  reportType: 'market_research' | 'ad_concepts'
+  scheduledLabel: string
+  brandName: string
+  websiteUrl?: string
+  steps: Array<{ title: string; detail: string }>
+  summaryParagraphs: string[]
+  signals: string[]
+  caveats: string[]
+  card: {
+    eyebrow: string
+    headline: string
+    subtitle: string
+    categoryLabel: string
+  }
+  marketData?: {
+    pushingNowTitle: string
+    pushingNowBody: string
+    forBrandNote: string
+    deltaLabel: string
+    videoVsStaticSummary: string
+    competitors: Array<{
+      brand: string
+      sells: string
+      runs: string
+      activeAds: number
+      videoPct: number
+      staticPct: number
+      carouselPct: number
+    }>
+    avgVideoPct: number
+    avgStaticPct: number
+    avgCarouselPct: number
+    formatTrends: Array<{ group: string; share: string; trend: string; move: string }>
+    offersSummary: string
+    notes: Array<{ title: string; body: string }>
+  }
+  conceptsData?: {
+    intro: string
+    assumptions: string[]
+    concepts: Array<{
+      code: string
+      mode: 'Explorar' | 'Escalar'
+      title: string
+      hook: string
+      body: string
+      cta: string
+      format: string
+      offer: string
+      accent: string
+    }>
+  }
+}
+
 export interface LoopRunItem {
   id: string
   loopId: string
@@ -445,6 +500,7 @@ export interface LoopRunItem {
   status: 'agendado' | 'executado' | 'falhou' | 'sem_fonte'
   summary: string
   reportPayload: string
+  inboxThreadId?: string
   errorMessage?: string | null
   startedAt: string
   finishedAt?: string | null
@@ -1010,6 +1066,13 @@ export const api = {
     return request<LoopRunItem>(`/loops/${id}/run`, {
       method: 'POST',
       body: JSON.stringify(data || {}),
+    })
+  },
+
+  async quickstartBrandLoops(data: { websiteUrl: string; brandName?: string; competitors?: string[] }) {
+    return request<{ loops: WorkspaceLoopItem[]; threadIds: string[]; primaryThreadId: string }>('/loops/quickstart-brand', {
+      method: 'POST',
+      body: JSON.stringify(data),
     })
   },
 

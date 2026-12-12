@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Play, Trash2 } from 'lucide-react'
+import { Play, Sparkles, Trash2 } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { SsIcon } from '../components/SupersideIcons'
 import { api, type WorkspaceLoopItem } from '../services/api'
@@ -28,6 +28,9 @@ export function LoopsPage() {
   const [timezone, setTimezone] = useState('America/Sao_Paulo')
   const [sourceType, setSourceType] = useState<'internal_projects' | 'brand_kit' | 'external_ads'>('internal_projects')
   const [brandId, setBrandId] = useState('')
+  const [siteUrl, setSiteUrl] = useState('')
+  const [competitorsText, setCompetitorsText] = useState('')
+  const [runningQuickstart, setRunningQuickstart] = useState(false)
 
   const loadLoops = useCallback(async () => {
     try {
@@ -111,12 +114,44 @@ export function LoopsPage() {
       if (run.status === 'sem_fonte') {
         notify('Execução bloqueada: conecte uma fonte de dados em Conta > Fontes de dados.')
       } else {
-        notify('Loop executado e relatório gerado.')
+        notify('Loop executado e relatório publicado na Inbox.')
+        if (run.inboxThreadId) {
+          navigate(`/inbox/${run.inboxThreadId}`)
+        }
       }
     } catch (error: unknown) {
       notify(error instanceof Error ? error.message : 'Erro ao executar o Loop.')
     } finally {
       setRunningId(null)
+    }
+  }
+
+  const handleQuickstartBrand = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!siteUrl.trim()) return
+    setRunningQuickstart(true)
+    try {
+      const competitors = competitorsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+      const res = await api.quickstartBrandLoops({
+        websiteUrl: siteUrl.trim(),
+        competitors,
+      })
+      await loadLoops()
+      setSiteUrl('')
+      setCompetitorsText('')
+      notify('Relatório de mercado + 5 conceitos publicados na sua Inbox!')
+      if (res.primaryThreadId) {
+        navigate(`/inbox/${res.primaryThreadId}`)
+      } else {
+        navigate('/inbox')
+      }
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : 'Não foi possível gerar os relatórios.')
+    } finally {
+      setRunningQuickstart(false)
     }
   }
 
@@ -294,6 +329,35 @@ export function LoopsPage() {
           </button>
         </div>
       </header>
+
+      <form className="loop-quickstart-card" onSubmit={handleQuickstartBrand}>
+        <div className="loop-quickstart-card__head">
+          <strong><Sparkles size={15} /> Análise automática pelo site da marca</strong>
+          <p>Informe o site (e concorrentes opcionais) para gerar automaticamente o Relatório de Mercado + 5 Conceitos de Anúncios na sua Inbox.</p>
+        </div>
+        <div className="acc-field" style={{ flex: '1 1 240px' }}>
+          <label htmlFor="loop-site-url">Site da marca</label>
+          <input
+            id="loop-site-url"
+            value={siteUrl}
+            onChange={(e) => setSiteUrl(e.target.value)}
+            placeholder="https://suamarca.com.br"
+            required
+          />
+        </div>
+        <div className="acc-field" style={{ flex: '1 1 240px' }}>
+          <label htmlFor="loop-competitors">Concorrentes (opcional, separados por vírgula)</label>
+          <input
+            id="loop-competitors"
+            value={competitorsText}
+            onChange={(e) => setCompetitorsText(e.target.value)}
+            placeholder="Ex.: 123 Marcas, Direção Marcas, PINC"
+          />
+        </div>
+        <button type="submit" className="ui-button primary" style={{ height: 40 }} disabled={runningQuickstart || !siteUrl.trim()}>
+          <Sparkles size={14} /> {runningQuickstart ? 'Gerando relatórios...' : 'Gerar na Inbox'}
+        </button>
+      </form>
 
       {loading ? (
         <div className="page-card">Carregando Loops...</div>

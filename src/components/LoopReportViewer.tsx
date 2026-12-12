@@ -1,0 +1,333 @@
+import { createPortal } from 'react-dom'
+import { ArrowRight, CheckCircle2, ChevronRight, Copy, Eye, Lightbulb, Share2, Sparkles, X } from 'lucide-react'
+import type { LoopReportAttachment } from '../services/api'
+
+export function extractLoopReport(attachments: unknown): LoopReportAttachment | null {
+  if (!Array.isArray(attachments)) return null
+  const found = attachments.find(
+    (item): item is LoopReportAttachment =>
+      Boolean(item) && typeof item === 'object' && (item as { kind?: string }).kind === 'loop_report'
+  )
+  return found ?? null
+}
+
+export function LoopReportMessage({
+  report,
+  onOpen,
+  onCopySummary,
+}: {
+  report: LoopReportAttachment
+  onOpen: () => void
+  onCopySummary: () => void
+}) {
+  const isConcepts = report.reportType === 'ad_concepts'
+
+  return (
+    <div className="loop-inbox-report">
+      <div className="loop-inbox-stamp">{report.scheduledLabel}</div>
+
+      <div className="loop-inbox-steps">
+        {report.steps.map((step) => (
+          <details key={step.title} className="loop-inbox-step">
+            <summary>
+              <CheckCircle2 size={15} strokeWidth={1.8} />
+              <strong>{step.title}</strong>
+              <ChevronRight size={14} className="loop-inbox-step__chev" />
+            </summary>
+            <p>{step.detail}</p>
+          </details>
+        ))}
+      </div>
+
+      <div className="loop-inbox-prose">
+        {report.summaryParagraphs.map((paragraph, idx) => (
+          <p key={idx}>{paragraph}</p>
+        ))}
+
+        {report.signals.length > 0 && (
+          <>
+            <h4>{isConcepts ? 'Conceitos gerados (5 de 5):' : 'Sinais identificados'}</h4>
+            <ul>
+              {report.signals.map((sig, idx) => (
+                <li key={idx}>{sig}</li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        {report.caveats.length > 0 && (
+          <>
+            <h4>{isConcepts ? 'Premissas adotadas:' : 'Ressalvas'}</h4>
+            <ul>
+              {report.caveats.map((cav, idx) => (
+                <li key={idx}>{cav}</li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+
+      <button type="button" className="loop-blue-card" onClick={onOpen}>
+        <div className="loop-blue-card__hero">
+          <span className="loop-blue-card__eyebrow">{report.card.eyebrow}</span>
+          <h3>{report.card.headline}</h3>
+          <div className="loop-blue-card__bottom">
+            <p>{report.card.subtitle}</p>
+            {isConcepts && report.conceptsData?.concepts && (
+              <div className="loop-blue-card__sketches" aria-hidden="true">
+                {report.conceptsData.concepts.slice(0, 3).map((c) => (
+                  <span key={c.code} style={{ background: c.accent }}>
+                    <b>{c.hook.slice(0, 26)}</b>
+                    <em>{c.cta}</em>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="loop-blue-card__footer">
+          <span className={`loop-blue-card__icon${isConcepts ? ' is-concepts' : ''}`}>
+            {isConcepts ? <Lightbulb size={15} /> : <Eye size={15} />}
+          </span>
+          <span>
+            <strong>{report.card.headline}</strong>
+            <small>{report.card.categoryLabel}</small>
+          </span>
+        </div>
+      </button>
+
+      <div className="loop-inbox-actions">
+        <button type="button" className="ui-icon" aria-label="Copiar resumo" onClick={onCopySummary}>
+          <Copy size={14} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export function LoopReportFullscreen({
+  report,
+  threadTitle,
+  onClose,
+  onShare,
+  onCreateProject,
+}: {
+  report: LoopReportAttachment
+  threadTitle: string
+  onClose: () => void
+  onShare: () => void
+  onCreateProject: (conceptTitle: string, promptText: string) => void
+}) {
+  const isConcepts = report.reportType === 'ad_concepts'
+
+  return createPortal(
+    <div className="loop-viewer-overlay" role="dialog" aria-modal="true" aria-label={report.card.headline}>
+      <header className="loop-viewer-bar">
+        <div className="loop-viewer-crumb">
+          <span>Inbox</span>
+          <span aria-hidden="true">›</span>
+          <span>{threadTitle}</span>
+          <span aria-hidden="true">›</span>
+          <strong>{report.card.headline}</strong>
+        </div>
+        <div className="ui-tools">
+          <span className="loop-viewer-ai-pill">
+            <Sparkles size={12} /> IA
+          </span>
+          <button type="button" className="loop-viewer-share" onClick={onShare}>
+            <Share2 size={13} /> Compartilhar
+          </button>
+          <button type="button" className="ui-icon" aria-label="Fechar relatório" onClick={onClose}>
+            <X size={17} />
+          </button>
+        </div>
+      </header>
+
+      <div className="loop-viewer-scroll">
+        <section className="loop-viewer-hero">
+          <div className="loop-viewer-container">
+            <span className="loop-blue-card__eyebrow">{report.card.eyebrow}</span>
+            <h1>{report.card.headline}</h1>
+            <p>{report.card.subtitle}</p>
+          </div>
+        </section>
+
+        <div className="loop-viewer-body loop-viewer-container">
+          {!isConcepts && report.marketData && (
+            <>
+              <section className="loop-viewer-sec">
+                <h2>{report.marketData.pushingNowTitle}</h2>
+                <p>{report.marketData.pushingNowBody}</p>
+                <p><strong>Para {report.brandName}:</strong> {report.marketData.forBrandNote}</p>
+                <small className="loop-viewer-delta">{report.marketData.deltaLabel}</small>
+              </section>
+
+              <section className="loop-viewer-sec">
+                <h2>Vídeo vs. Estático</h2>
+                <p>{report.marketData.videoVsStaticSummary}</p>
+                <div className="loop-viewer-split">
+                  <div className="loop-viewer-table-wrap">
+                    <table className="loop-viewer-table">
+                      <thead>
+                        <tr>
+                          <th>Marca</th>
+                          <th>Vídeo</th>
+                          <th>Estático</th>
+                          <th>Carrossel</th>
+                          <th>Anúncios lidos</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td><strong>Média concorrentes</strong></td>
+                          <td>{report.marketData.avgVideoPct}%</td>
+                          <td>{report.marketData.avgStaticPct}%</td>
+                          <td>{report.marketData.avgCarouselPct}%</td>
+                          <td>—</td>
+                        </tr>
+                        {report.marketData.competitors.map((c) => (
+                          <tr key={c.brand}>
+                            <td>{c.brand}</td>
+                            <td>{c.videoPct}%</td>
+                            <td>{c.staticPct}%</td>
+                            <td>{c.carouselPct}%</td>
+                            <td>{c.activeAds}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="loop-viewer-kpis">
+                    <div>
+                      <small>Estático, concorrentes</small>
+                      <strong>{report.marketData.avgStaticPct}%</strong>
+                    </div>
+                    <div>
+                      <small>Vídeo, concorrentes</small>
+                      <strong>{report.marketData.avgVideoPct}%</strong>
+                    </div>
+                    <div>
+                      <small>Carrossel, concorrentes</small>
+                      <strong>{report.marketData.avgCarouselPct}%</strong>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section className="loop-viewer-sec">
+                <h2>Formatos visuais em tendência</h2>
+                <div className="loop-viewer-table-wrap">
+                  <table className="loop-viewer-table">
+                    <thead>
+                      <tr>
+                        <th>Formato</th>
+                        <th>Participação (30d)</th>
+                        <th>Tendência</th>
+                        <th>Ação sugerida</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {report.marketData.formatTrends.map((row) => (
+                        <tr key={row.group}>
+                          <td>{row.group}</td>
+                          <td>{row.share}</td>
+                          <td>{row.trend}</td>
+                          <td><span className="ui-badge">{row.move}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="loop-viewer-sec">
+                <h2>Ofertas e posicionamento</h2>
+                <p>{report.marketData.offersSummary}</p>
+              </section>
+
+              <section className="loop-viewer-sec">
+                <h2>Os concorrentes e o que anunciam</h2>
+                <div className="loop-viewer-table-wrap">
+                  <table className="loop-viewer-table">
+                    <thead>
+                      <tr>
+                        <th>Marca</th>
+                        <th>O que oferece</th>
+                        <th>O que anuncia</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {report.marketData.competitors.map((c) => (
+                        <tr key={c.brand}>
+                          <td><strong>{c.brand}</strong></td>
+                          <td>{c.sells}</td>
+                          <td>{c.runs}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="loop-viewer-sec loop-viewer-notes">
+                <h3>Notas metodológicas</h3>
+                <div className="loop-viewer-notes-grid">
+                  {report.marketData.notes.map((n) => (
+                    <div key={n.title}>
+                      <strong>{n.title}</strong>
+                      <p>{n.body}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </>
+          )}
+
+          {isConcepts && report.conceptsData && (
+            <>
+              <section className="loop-viewer-sec">
+                <h2>Matriz Scale &amp; Explore (5 conceitos)</h2>
+                <p>{report.conceptsData.intro}</p>
+                <div className="loop-concepts-grid">
+                  {report.conceptsData.concepts.map((concept) => (
+                    <article key={concept.code} className="loop-concept-card">
+                      <div className="loop-concept-mockup" style={{ background: concept.accent }}>
+                        <span className="loop-concept-brand">{report.brandName}</span>
+                        <h3>{concept.hook}</h3>
+                        <p>{concept.body}</p>
+                        <span className="loop-concept-cta">{concept.cta}</span>
+                      </div>
+                      <div className="loop-concept-meta">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                          <strong>{concept.code} · {concept.title}</strong>
+                          <span className={`ui-badge ${concept.mode === 'Escalar' ? 'ui-badge--green' : 'ui-badge--blue'}`}>
+                            {concept.mode}
+                          </span>
+                        </div>
+                        <small>{concept.format} · Oferta: {concept.offer}</small>
+                        <button
+                          type="button"
+                          className="ui-button compact"
+                          style={{ marginTop: 10 }}
+                          onClick={() =>
+                            onCreateProject(
+                              `${concept.code} — ${concept.title}`,
+                              `Produzir criativo baseado no conceito ${concept.code} (${concept.format}): Headline "${concept.hook}", Apoio "${concept.body}", CTA "${concept.cta}".`
+                            )
+                          }
+                        >
+                          Transformar em projeto <ArrowRight size={13} />
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  )
+}

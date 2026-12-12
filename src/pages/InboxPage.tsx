@@ -2,8 +2,9 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ExternalLink, PanelLeft } from 'lucide-react'
 import { useApp } from '../AppContext'
+import { LoopReportFullscreen, LoopReportMessage, extractLoopReport } from '../components/LoopReportViewer'
 import { SsIcon } from '../components/SupersideIcons'
-import { api, type InboxConversationItem, type InboxThreadMessage } from '../services/api'
+import { api, type InboxConversationItem, type InboxThreadMessage, type LoopReportAttachment } from '../services/api'
 import { socket } from '../services/socket'
 
 type InboxTab = 'all' | 'account' | 'projects'
@@ -29,6 +30,7 @@ export function InboxPage() {
   const [showNewModal, setShowNewModal] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [newInitialMessage, setNewInitialMessage] = useState('')
+  const [openReport, setOpenReport] = useState<LoopReportAttachment | null>(null)
 
   const activeApiFilter = dropdownFilter !== 'all' ? dropdownFilter : tab
 
@@ -378,33 +380,62 @@ export function InboxPage() {
 
             <div className="conversation">
               <div className="message-list">
-                <article className="message">
-                  <div className="initial-badge">AL</div>
-                  <div>
-                    <strong>Equipe Allyo</strong>
-                    <p>{selectedItem.lastMessageText || 'Canal de conversa com sua equipe criativa.'}</p>
-                  </div>
-                </article>
+                {selectedItem.sourceType === 'thread' && messages.length === 0 && (
+                  <article className="message">
+                    <div className="initial-badge">AL</div>
+                    <div>
+                      <strong>Equipe Allyo</strong>
+                      <p>{selectedItem.lastMessageText || 'Canal de conversa com sua equipe criativa.'}</p>
+                    </div>
+                  </article>
+                )}
 
                 {selectedItem.sourceType === 'thread'
-                  ? messages.map((msg) => (
-                      <article key={msg.id} className="message">
-                        <div className="initial-badge">{msg.mine ? initials : (msg.authorName || 'AL').slice(0, 2).toUpperCase()}</div>
+                  ? messages.map((msg) => {
+                      const loopReport = extractLoopReport(msg.attachments)
+                      if (loopReport) {
+                        return (
+                          <LoopReportMessage
+                            key={msg.id}
+                            report={loopReport}
+                            onOpen={() => setOpenReport(loopReport)}
+                            onCopySummary={() => {
+                              void navigator.clipboard?.writeText(`${loopReport.card.headline}\n\n${loopReport.summaryParagraphs.join('\n')}`)
+                              notify('Resumo do relatório copiado.')
+                            }}
+                          />
+                        )
+                      }
+                      return (
+                        <article key={msg.id} className="message">
+                          <div className="initial-badge">{msg.mine ? initials : (msg.authorName || 'AL').slice(0, 2).toUpperCase()}</div>
+                          <div>
+                            <strong>{msg.mine ? 'Você' : `${msg.authorName} · ${msg.authorRole}`}</strong>
+                            <p>{msg.text}</p>
+                          </div>
+                        </article>
+                      )
+                    })
+                  : (
+                    <>
+                      <article className="message">
+                        <div className="initial-badge">AL</div>
                         <div>
-                          <strong>{msg.mine ? 'Você' : `${msg.authorName} · ${msg.authorRole}`}</strong>
-                          <p>{msg.text}</p>
+                          <strong>Equipe Allyo</strong>
+                          <p>{selectedItem.lastMessageText || 'Canal de conversa com sua equipe criativa.'}</p>
                         </div>
                       </article>
-                    ))
-                  : projectMessages.map((msg) => (
-                      <article key={msg.id} className="message">
-                        <div className="initial-badge">{msg.mine ? initials : (msg.person || 'AL').slice(0, 2).toUpperCase()}</div>
-                        <div>
-                          <strong>{msg.mine ? 'Você' : `${msg.person} · ${msg.role}`}</strong>
-                          <p>{msg.text}</p>
-                        </div>
-                      </article>
-                    ))}
+                      {projectMessages.map((msg) => (
+                        <article key={msg.id} className="message">
+                          <div className="initial-badge">{msg.mine ? initials : (msg.person || 'AL').slice(0, 2).toUpperCase()}</div>
+                          <div>
+                            <strong>{msg.mine ? 'Você' : `${msg.person} · ${msg.role}`}</strong>
+                            <p>{msg.text}</p>
+                          </div>
+                        </article>
+                      ))}
+                    </>
+                  )}
               </div>
 
               <form className="local-compose" onSubmit={handleSendMessage}>
@@ -467,6 +498,21 @@ export function InboxPage() {
             </footer>
           </form>
         </div>
+      )}
+      {openReport && selectedItem && (
+        <LoopReportFullscreen
+          report={openReport}
+          threadTitle={selectedItem.title}
+          onClose={() => setOpenReport(null)}
+          onShare={() => {
+            void navigator.clipboard?.writeText(window.location.href)
+            notify('Link do relatório copiado para compartilhar.')
+          }}
+          onCreateProject={(conceptTitle, promptText) => {
+            setOpenReport(null)
+            navigate(`/novo-projeto?titulo=${encodeURIComponent(conceptTitle)}&prompt=${encodeURIComponent(promptText)}`)
+          }}
+        />
       )}
     </div>
   )
