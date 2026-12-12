@@ -1,17 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import {
-  ArrowUpDown,
-  BookOpen,
-  Brain,
-  ChevronDown,
-  Folder,
-  Heart,
-  MoreHorizontal,
-  PanelLeft,
-  Search,
-} from 'lucide-react'
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
+import { DashedFolderSvg, SsIcon } from '../components/SupersideIcons'
 import { api, type GlobalLibraryItem } from '../services/api'
 
 type LibraryView = 'all' | 'designs' | 'files' | 'brand' | 'reports'
@@ -101,10 +91,73 @@ export function LibraryPage() {
     }
     return (
       <div className="file-visual folder-preview">
-        <Folder size={56} strokeWidth={1.3} />
+        <DashedFolderSvg />
       </div>
     )
   }
+
+  const renderTile = (item: GlobalLibraryItem) => {
+    const originRoute = itemOriginRoute(item)
+    return (
+      <article key={item.id} className="library-tile">
+        <button
+          type="button"
+          className="tile-open"
+          onClick={() => {
+            if (item.fileUrl) {
+              setPreviewItem({
+                name: item.title,
+                url: item.fileUrl,
+                contentType: item.contentType,
+                sizeBytes: item.sizeBytes ?? undefined,
+              })
+            } else if (originRoute) {
+              navigate(originRoute)
+            }
+          }}
+        >
+          {renderTileVisual(item)}
+          <div className="tile-caption">
+            <strong>{item.title}</strong>
+            <small>{item.subtitle} · {item.status}</small>
+          </div>
+        </button>
+
+        <details className="ui-dropdown">
+          <summary className="ui-icon" aria-label={`Ações para ${item.title}`}>
+            <SsIcon id="more" />
+          </summary>
+          <div className="ui-menu">
+            {item.fileUrl && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  setPreviewItem({
+                    name: item.title,
+                    url: item.fileUrl ?? undefined,
+                    contentType: item.contentType,
+                    sizeBytes: item.sizeBytes ?? undefined,
+                  })
+                  e.currentTarget.closest('details')?.removeAttribute('open')
+                }}
+              >
+                Visualizar arquivo
+              </button>
+            )}
+            {originRoute && (
+              <button type="button" onClick={() => navigate(originRoute)}>Abrir origem</button>
+            )}
+            <button type="button" onClick={() => navigate(`/novo-projeto?ref=${encodeURIComponent(item.title)}`)}>
+              Referenciar no briefing
+            </button>
+          </div>
+        </details>
+      </article>
+    )
+  }
+
+  const stacks: GlobalLibraryItem[][] = Array.from({ length: 5 }, () => [])
+  visibleItems.forEach((entry, index) => stacks[index % 5].push(entry))
 
   return (
     <div className="page-split">
@@ -116,18 +169,18 @@ export function LibraryPage() {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <PanelLeft size={16} />
+            <SsIcon id="library" />
           </button>
           <h2>Biblioteca</h2>
         </header>
 
         <div className="sidebar-body">
           {([
-            ['full', 'Biblioteca completa', BookOpen, counts.all ?? items.length],
-            ['favorites', 'Favoritos', Heart, items.filter((i) => i.favorite).length],
-            ['brand', 'Marca', Brain, counts.brand ?? 0],
-            ['projects', 'Projetos', Folder, (counts.designs ?? 0) + (counts.files ?? 0)],
-          ] as const).map(([key, label, Icon, count]) => (
+            ['full', 'Biblioteca completa', 'library', counts.all ?? items.length],
+            ['favorites', 'Favoritos', 'inspiration', items.filter((i) => i.favorite).length],
+            ['brand', 'Marca', 'brain', counts.brand ?? 0],
+            ['projects', 'Projetos', 'projects', (counts.designs ?? 0) + (counts.files ?? 0)],
+          ] as const).map(([key, label, iconId, count]) => (
             <button
               key={key}
               type="button"
@@ -139,7 +192,7 @@ export function LibraryPage() {
                 else if (key === 'full') setTypeFilter('all')
               }}
             >
-              <Icon size={15} />
+              <SsIcon id={iconId} />
               <span>{label}</span>
               <small>{count}</small>
             </button>
@@ -152,7 +205,7 @@ export function LibraryPage() {
           <h1>{sectionTitle}</h1>
           <div className="ui-tools">
             <label className="ui-search">
-              <Search size={15} />
+              <SsIcon id="search" />
               <input
                 type="search"
                 value={search}
@@ -163,7 +216,7 @@ export function LibraryPage() {
             </label>
             <details className="ui-dropdown">
               <summary className="ui-button primary">
-                Novo <ChevronDown size={14} />
+                Novo <SsIcon id="chevron" />
               </summary>
               <div className="ui-menu">
                 <button type="button" onClick={() => navigate('/brand-kit')}>Abrir Brand Kit</button>
@@ -198,18 +251,13 @@ export function LibraryPage() {
           </div>
 
           <div className="ui-tools">
-            <button
-              type="button"
-              className="ui-button"
-              aria-pressed={finalOnly}
-              onClick={() => setFinalOnly((f) => !f)}
-            >
+            <button type="button" className="ui-button" aria-pressed={finalOnly} onClick={() => setFinalOnly((f) => !f)}>
               {finalOnly ? '✓ Final' : 'Final'}
             </button>
 
             <details className="ui-dropdown">
               <summary className="ui-icon" aria-label="Ordenar" title="Ordenar">
-                <ArrowUpDown size={15} />
+                <SsIcon id="chevron" />
               </summary>
               <div className="ui-menu">
                 <button
@@ -238,20 +286,10 @@ export function LibraryPage() {
             </details>
 
             <div className="ui-tabs" role="group" aria-label="Modo de visualização">
-              <button
-                type="button"
-                className="ui-tab"
-                aria-pressed={viewMode === 'grid'}
-                onClick={() => setViewMode('grid')}
-              >
+              <button type="button" className="ui-tab" aria-pressed={viewMode === 'grid'} onClick={() => setViewMode('grid')}>
                 Grade
               </button>
-              <button
-                type="button"
-                className="ui-tab"
-                aria-pressed={viewMode === 'list'}
-                onClick={() => setViewMode('list')}
-              >
+              <button type="button" className="ui-tab" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}>
                 Lista
               </button>
             </div>
@@ -262,79 +300,21 @@ export function LibraryPage() {
           <div className="page-card">Carregando itens da biblioteca...</div>
         ) : visibleItems.length === 0 ? (
           <div className="ui-empty boxed">
-            <div className="empty-icon"><BookOpen size={18} /></div>
+            <div className="empty-icon"><SsIcon id="library" /></div>
             <h2>Nenhum item encontrado</h2>
             <p>Arquivos, entregas aprovadas e relatórios que correspondam a esta visualização aparecerão aqui.</p>
           </div>
+        ) : viewMode === 'list' ? (
+          <div className="library-grid list-mode">
+            {visibleItems.map(renderTile)}
+          </div>
         ) : (
-          <div className={`library-grid${viewMode === 'list' ? ' list-mode' : ''}`}>
-            {visibleItems.map((item) => {
-              const originRoute = itemOriginRoute(item)
-              return (
-              <article key={item.id} className="library-tile">
-                <button
-                  type="button"
-                  className="tile-open"
-                  onClick={() => {
-                    if (item.fileUrl) {
-                      setPreviewItem({
-                        name: item.title,
-                        url: item.fileUrl,
-                        contentType: item.contentType,
-                        sizeBytes: item.sizeBytes ?? undefined,
-                      })
-                    } else if (originRoute) {
-                      navigate(originRoute)
-                    }
-                  }}
-                >
-                  {renderTileVisual(item)}
-                  <div className="tile-caption">
-                    <strong>{item.title}</strong>
-                    <small>{item.subtitle} · {item.status}</small>
-                  </div>
-                </button>
-
-                <details className="ui-dropdown">
-                  <summary className="ui-icon" aria-label={`Ações para ${item.title}`}>
-                    <MoreHorizontal size={15} />
-                  </summary>
-                  <div className="ui-menu">
-                    {item.fileUrl && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          setPreviewItem({
-                            name: item.title,
-                            url: item.fileUrl ?? undefined,
-                            contentType: item.contentType,
-                            sizeBytes: item.sizeBytes ?? undefined,
-                          })
-                          e.currentTarget.closest('details')?.removeAttribute('open')
-                        }}
-                      >
-                        Visualizar arquivo
-                      </button>
-                    )}
-                    {originRoute && (
-                      <button
-                        type="button"
-                        onClick={() => navigate(originRoute)}
-                      >
-                        Abrir origem
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/novo-projeto?ref=${encodeURIComponent(item.title)}`)}
-                    >
-                      Referenciar no briefing
-                    </button>
-                  </div>
-                </details>
-              </article>
-              )
-            })}
+          <div className="library-grid">
+            {stacks.map((col, colIndex) => (
+              <div key={colIndex} className="tile-stack">
+                {col.map(renderTile)}
+              </div>
+            ))}
           </div>
         )}
       </section>

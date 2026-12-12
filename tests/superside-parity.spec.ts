@@ -224,6 +224,12 @@ test.describe('Paridade Superside x Allyo Space', () => {
     await expect(page.getByText('Carrossel Hero (v1)')).toBeVisible()
     await page.screenshot({ path: '/private/tmp/allyo-visual-qa/library-1440.png', fullPage: true })
 
+    await page.getByRole('link', { name: 'Brand Kit' }).click()
+    await expect(page.getByRole('heading', { name: 'Brand Kit', level: 1 })).toBeVisible()
+    await page.getByRole('button', { name: /Marca Principal/ }).first().click()
+    await expect(page.getByRole('heading', { name: 'Logo', level: 2, exact: true })).toBeVisible()
+    await page.screenshot({ path: '/private/tmp/allyo-visual-qa/brand-kit-1440.png', fullPage: true })
+
     await page.getByRole('button', { name: 'Mais' }).click()
     await page.getByRole('dialog', { name: 'Mais' }).getByRole('button', { name: 'Loops', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Loops' })).toBeVisible()

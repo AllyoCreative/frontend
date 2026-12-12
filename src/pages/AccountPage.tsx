@@ -1,60 +1,49 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import type { LucideIcon } from 'lucide-react'
 import {
-  BarChart3,
-  Building2,
   Check,
   ChevronRight,
-  CircleDollarSign,
-  CreditCard,
   Download,
   Eye,
-  FileText,
-  Layers3,
   LogOut,
-  PanelLeft,
   Pencil,
-  PlugZap,
-  Plus,
   ReceiptText,
   ShoppingBag,
   Sparkles,
   Trash2,
-  UserPlus,
-  Users,
   X,
 } from 'lucide-react'
 import { useApp } from '../AppContext'
+import { SsIcon, type SsIconId } from '../components/SupersideIcons'
 import { allyoPlanEntitlements } from '../config/allyoPlans'
 import { api, type AccountAnalyticsSummary, type DataSourceConnectionItem, type ManagedBrandSummary } from '../services/api'
 
 type AccountTab = 'visao' | 'analytics' | 'creditos' | 'contratos' | 'faturas' | 'time' | 'marcas' | 'fontes'
 const TEAM_COLORS = ['#cfe8df', '#d9defb', '#f7d5e8', '#f8e5bd', '#cfe5f4', '#dcebc8']
 
-const ACCOUNT_GROUPS: Array<{ caption: string; items: Array<{ id: AccountTab; icon: LucideIcon; label: string }> }> = [
+const ACCOUNT_GROUPS: Array<{ caption: string; items: Array<{ id: AccountTab; icon: SsIconId; label: string }> }> = [
   {
     caption: 'Visão geral',
     items: [
-      { id: 'visao', icon: Layers3, label: 'Visão geral' },
-      { id: 'analytics', icon: BarChart3, label: 'Uso e analytics' },
-      { id: 'creditos', icon: CircleDollarSign, label: 'Créditos e saldo' },
-      { id: 'marcas', icon: Building2, label: 'Marcas' },
-      { id: 'time', icon: Users, label: 'Membros e equipes' },
+      { id: 'visao', icon: 'library', label: 'Visão geral' },
+      { id: 'analytics', icon: 'performance', label: 'Uso e analytics' },
+      { id: 'creditos', icon: 'loop', label: 'Créditos e saldo' },
+      { id: 'marcas', icon: 'account', label: 'Marcas' },
+      { id: 'time', icon: 'invite', label: 'Membros e equipes' },
     ],
   },
   {
     caption: 'Conectores',
     items: [
-      { id: 'fontes', icon: PlugZap, label: 'Fontes de dados' },
+      { id: 'fontes', icon: 'performance', label: 'Fontes de dados' },
     ],
   },
   {
     caption: 'Cobrança e faturas',
     items: [
-      { id: 'contratos', icon: FileText, label: 'Plano e contrato' },
-      { id: 'faturas', icon: CreditCard, label: 'Faturas e pagamento' },
+      { id: 'contratos', icon: 'brief', label: 'Plano e contrato' },
+      { id: 'faturas', icon: 'brief', label: 'Faturas e pagamento' },
     ],
   },
 ]
@@ -335,7 +324,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <PanelLeft size={16} />
+            <SsIcon id="library" />
           </button>
           <h2>{workspace?.name || 'Conta'}</h2>
         </header>
@@ -344,7 +333,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
           {ACCOUNT_GROUPS.map((group) => (
             <div key={group.caption}>
               <small className="nav-caption">{group.caption}</small>
-              {group.items.map(({ id, icon: Icon, label }) => (
+              {group.items.map(({ id, icon, label }) => (
                 <button
                   key={id}
                   type="button"
@@ -352,7 +341,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                   aria-current={tab === id ? 'page' : undefined}
                   onClick={() => openTab(id)}
                 >
-                  <Icon size={15} />
+                  <SsIcon id={icon} />
                   <span>{label}</span>
                 </button>
               ))}
@@ -368,10 +357,10 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
             {tab === 'time' && (
               <>
                 <button type="button" className="ui-button" onClick={() => setShowTeam(true)}>
-                  <Plus size={15} /> Criar equipe
+                  <SsIcon id="add" /> Criar equipe
                 </button>
                 <button type="button" className="ui-button primary" onClick={() => setShowInvite(true)}>
-                  <UserPlus size={15} /> Convidar membro
+                  <SsIcon id="invite" /> Convidar membro
                 </button>
               </>
             )}
@@ -382,7 +371,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                 onClick={openNewBrand}
                 disabled={isLiteBrandLimitReached}
               >
-                <Plus size={15} /> Nova marca
+                <SsIcon id="add" /> Nova marca
               </button>
             )}
             {tab === 'creditos' && (
@@ -405,19 +394,19 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
           <>
             <div className="account-summary">
               <section>
-                <p><CircleDollarSign size={15} /> Saldo</p>
+                <p><SsIcon id="loop" /> Saldo</p>
                 <strong>{credits} cr</strong>
                 <small>{allowance} contratados · {creditBank} no banco</small>
                 <button type="button" onClick={() => openTab('creditos')}>Ver extrato</button>
               </section>
               <section>
-                <p><BarChart3 size={15} /> Uso no ciclo</p>
+                <p><SsIcon id="performance" /> Uso no ciclo</p>
                 <strong>{creditsUsed} cr</strong>
                 <small>{planUsage}% da franquia utilizada · {plan}</small>
                 <button type="button" onClick={() => openTab('analytics')}>Ver analytics</button>
               </section>
               <section>
-                <p><FileText size={15} /> Contrato</p>
+                <p><SsIcon id="brief" /> Contrato</p>
                 <strong>{plan}</strong>
                 <small>{PLAN_STATUS_LABELS[planStatus]} · {contractPeriod.toLocaleLowerCase('pt-BR')}</small>
                 <button type="button" onClick={() => openTab('contratos')}>Ver contrato</button>
@@ -429,7 +418,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                 <h2>Equipes e marcas</h2>
                 <div className="ui-tools">
                   <button type="button" className="ui-button" onClick={() => setShowTeam(true)}>
-                    <Plus size={14} /> Criar equipe
+                    <SsIcon id="add" /> Criar equipe
                   </button>
                   <button type="button" className="ui-button" onClick={() => openTab('marcas')}>
                     Gerenciar marcas ({brands.length})

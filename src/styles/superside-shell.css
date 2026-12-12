@@ -40,8 +40,58 @@
 
 .app-shell--rail h1,
 .app-shell--rail h2,
-.app-shell--rail h3 {
+.app-shell--rail h3,
+.app-shell--rail button,
+.app-shell--rail input,
+.app-shell--rail select,
+.app-shell--rail textarea,
+.account-modal,
+.account-modal h1,
+.account-modal h2,
+.account-modal h3,
+.account-modal button,
+.account-modal input,
+.account-modal select,
+.account-modal textarea {
   font-family: Inter, system-ui, sans-serif;
+}
+
+.ss-svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  flex: none;
+}
+
+.app-shell--rail .nav-icon .ss-svg {
+  width: 20px;
+  height: 20px;
+}
+
+.app-shell--rail .nav-icon.logo .ss-svg {
+  width: 28px;
+  height: 28px;
+}
+
+.app-shell--rail .setup .ss-svg {
+  width: 20px;
+  height: 20px;
+}
+
+.app-shell--rail .sources .ss-svg {
+  width: 12px;
+  height: 12px;
+}
+
+.app-shell--rail .help .ss-svg {
+  width: 28px;
+  height: 28px;
+}
+
+.app-shell--rail .notification-icon .ss-svg {
+  width: 22px;
+  height: 22px;
 }
 
 .app-shell--rail [hidden] {
@@ -804,8 +854,8 @@
   text-align: center;
 }
 
-.hero-content h1,
-.ss-hero-title {
+.app-shell--rail .hero-content h1,
+.app-shell--rail .ss-hero-title {
   margin: 0 0 32px;
   font: 500 clamp(24px, 5vw, 32px)/1.2 "Inter Tight", Inter, sans-serif;
   text-wrap: balance;
@@ -2639,11 +2689,24 @@
   aspect-ratio: 16 / 9;
 }
 
-.brand-banner {
+.app-shell--rail .brand-banner {
   display: flex;
   align-items: center;
   gap: 20px;
   margin-bottom: 23px;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 0;
+  min-height: 0;
+  overflow: visible;
+}
+
+.app-shell--rail .brand-banner::after,
+.app-shell--rail .brand-banner::before {
+  content: none;
+  display: none;
 }
 
 .brand-banner .sample-mark {
@@ -2690,10 +2753,55 @@
   margin-bottom: 8px;
 }
 
+.sample-mark.blue {
+  background: #ecf1f3;
+  color: var(--blue);
+}
+
+.sample-mark.navy {
+  background: #06074c;
+  color: #fff;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.section-title h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.section-title button {
+  margin-left: auto;
+}
+
+.brand-swatch .sample-mark {
+  min-height: 112px;
+  border-radius: 0;
+}
+
+.brand-swatch small,
 .color-swatch small {
   display: block;
-  padding: 4px 10px 8px;
+  padding: 6px 10px 8px;
   color: var(--muted);
+}
+
+.color-swatch strong {
+  display: block;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.brand-swatch:hover,
+.color-swatch:hover {
+  border-color: #88938c;
 }
 
 .type-sample {

@@ -1,28 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import {
-  BarChart3,
-  Bell,
-  BookOpen,
-  Brain,
-  Building2,
-  Check,
-  Folder,
-  HelpCircle,
-  Home,
-  Lightbulb,
-  LogOut,
-  MessageCircle,
-  MoreHorizontal,
-  Palette,
-  Repeat,
-  Rocket,
-  Search,
-  UserPlus,
-} from 'lucide-react'
 import { canAccessBrandBrain } from '../config/productAccess'
 import { api, type WorkspaceNotificationItem } from '../services/api'
-import { Logo } from './Logo'
+import { SsIcon, SupersideSprite, type SsIconId } from './SupersideIcons'
 import { useApp } from '../AppContext'
 
 type RailPanelId = 'notifications' | 'more' | 'setup' | 'account' | 'help' | null
@@ -83,15 +63,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (!active) return
       setNotifications(res.items || [])
       setUnreadNotifications(res.unreadCount || 0)
-    }).catch(() => {
-      // Offline / mock mode
-    })
+    }).catch(() => {})
     api.getDataSources().then((res) => {
       if (!active) return
       setDataSourcesCount((res.connections || []).filter((c) => c.status === 'conectado').length)
-    }).catch(() => {
-      // Offline / mock mode
-    })
+    }).catch(() => {})
     return () => { active = false }
   }, [location.pathname])
 
@@ -158,7 +134,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return [
       { id: 'source', label: 'Conectar fontes de dados', done: hasSource, route: '/conta?tab=fontes' },
       { id: 'brand', label: 'Criar Brand Kit', done: hasBrand, route: '/brand-kit' },
-      { id: 'report', label: 'Explorar relatórios', done: true, route: '/library?tab=reports' },
+      { id: 'report', label: 'Gerar primeiro relatório', done: true, route: '/library?tab=reports' },
       { id: 'brief', label: 'Enviar primeiro briefing', done: hasProject, route: '/novo-projeto' },
       ...(hasProfile ? [] : [{ id: 'profile', label: 'Completar perfil', done: false, route: '/perfil' }]),
     ].slice(0, 4)
@@ -168,19 +144,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const setupProgressPct = Math.round((completedSetupCount / Math.max(1, setupSteps.length)) * 100)
   const initials = currentUser?.avatarInitials || (currentUser?.name ? currentUser.name.slice(0, 2).toUpperCase() : 'AS')
 
-  const discoveryItems: Array<{ key: DiscoveryKey; to: string; label: string; icon: typeof Repeat }> = [
-    { key: 'brand-kit', to: '/brand-kit', label: 'Brand Kit', icon: Palette },
-    ...(canAccessBrandBrain ? [{ key: 'brand-brain' as const, to: '/brand-brain', label: 'Brand Brain', icon: Brain }] : []),
-    { key: 'loops', to: '/loops', label: 'Loops', icon: Repeat },
-    { key: 'performance', to: '/performance', label: 'Performance', icon: BarChart3 },
-    { key: 'inspiration', to: '/inspiration', label: 'Inspiração', icon: Lightbulb },
+  const discoveryItems: Array<{ key: DiscoveryKey; to: string; label: string; icon: SsIconId }> = [
+    { key: 'brand-kit', to: '/brand-kit', label: 'Brand Kit', icon: 'brain' },
+    ...(canAccessBrandBrain ? [{ key: 'brand-brain' as const, to: '/brand-brain', label: 'Brand Brain', icon: 'brain' as const }] : []),
+    { key: 'loops', to: '/loops', label: 'Loops', icon: 'loop' },
+    { key: 'performance', to: '/performance', label: 'Performance', icon: 'performance' },
+    { key: 'inspiration', to: '/inspiration', label: 'Inspiração', icon: 'inspiration' },
   ]
 
-  const primaryItems = [
-    { to: '/', label: 'Início', icon: Home, end: true },
-    { to: '/inbox', label: 'Inbox', icon: MessageCircle, end: false },
-    { to: '/projetos', label: 'Projetos', icon: Folder, end: false },
-    { to: '/library', label: 'Biblioteca', icon: BookOpen, end: false },
+  const primaryItems: Array<{ to: string; label: string; icon: SsIconId; end: boolean }> = [
+    { to: '/', label: 'Início', icon: 'home', end: true },
+    { to: '/inbox', label: 'Inbox', icon: 'inbox', end: false },
+    { to: '/projetos', label: 'Projetos', icon: 'projects', end: false },
+    { to: '/library', label: 'Biblioteca', icon: 'library', end: false },
   ]
 
   const showTooltipFor = (label: string, el: HTMLElement | null) => {
@@ -191,9 +167,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div ref={shellRef} className="app-shell app-shell--rail">
+      <SupersideSprite />
+
       <nav className="rail" aria-label="Navegação principal">
         <NavLink className="nav-icon logo" to="/" aria-label="Allyo Space Início">
-          <Logo compact />
+          <SsIcon id="logo" />
         </NavLink>
 
         <button
@@ -207,11 +185,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           onPointerLeave={() => setTooltip(null)}
           onClick={(e) => togglePanel('notifications', e.currentTarget)}
         >
-          <Bell size={20} strokeWidth={1.8} />
+          <SsIcon id="bell" />
         </button>
 
         <div className="nav-group">
-          {primaryItems.map(({ to, label, icon: Icon, end }) => (
+          {primaryItems.map(({ to, label, icon, end }) => (
             <NavLink
               key={to}
               to={to}
@@ -225,7 +203,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 setTooltip(null)
               }}
             >
-              <Icon size={20} strokeWidth={1.8} />
+              <SsIcon id={icon} />
             </NavLink>
           ))}
 
@@ -240,14 +218,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             onPointerLeave={() => setTooltip(null)}
             onClick={(e) => togglePanel('more', e.currentTarget)}
           >
-            <MoreHorizontal size={20} strokeWidth={1.8} />
+            <SsIcon id="more" />
           </button>
         </div>
 
         <div className="nav-group discovery">
           {discoveryItems
             .filter((item) => pinned[item.key])
-            .map(({ key, to, label, icon: Icon }) => (
+            .map(({ key, to, label, icon }) => (
               <NavLink
                 key={key}
                 to={to}
@@ -260,7 +238,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   setTooltip(null)
                 }}
               >
-                <Icon size={20} strokeWidth={1.8} />
+                <SsIcon id={icon} />
               </NavLink>
             ))}
         </div>
@@ -277,7 +255,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onPointerLeave={() => setTooltip(null)}
             onClick={(e) => togglePanel('setup', e.currentTarget)}
           >
-            <Rocket size={16} strokeWidth={1.9} />
+            <SsIcon id="rocket" />
             <span className="track">
               <i style={{ height: `${setupProgressPct}%` }} />
             </span>
@@ -292,7 +270,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onPointerLeave={() => setTooltip(null)}
             onClick={() => go('/conta?tab=time')}
           >
-            <UserPlus size={20} strokeWidth={1.8} />
+            <SsIcon id="invite" />
           </button>
 
           <NavLink
@@ -306,7 +284,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               setTooltip(null)
             }}
           >
-            <Building2 size={20} strokeWidth={1.8} />
+            <SsIcon id="account" />
           </NavLink>
 
           <button
@@ -316,7 +294,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-controls="account-panel"
             aria-expanded={openPanel === 'account'}
             aria-label="Conta e configurações"
-            onPointerEnter={(e) => showTooltipFor('Perfil e conta', e.currentTarget)}
+            onPointerEnter={(e) => showTooltipFor('Conta e configurações', e.currentTarget)}
             onPointerLeave={() => setTooltip(null)}
             onClick={(e) => togglePanel('account', e.currentTarget)}
           >
@@ -358,14 +336,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             ) : (
               notifications.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => go(item.route || '/')}
-                >
-                  <span className="notification-icon">
-                    <Logo compact />
-                  </span>
+                <button key={item.id} type="button" onClick={() => go(item.route || '/')}>
+                  <span className="notification-icon"><SsIcon id="logo" /></span>
                   <span>
                     <strong style={{ display: 'block', fontWeight: 500 }}>{item.title}</strong>
                     <small>{item.body || 'Atualização do workspace'}</small>
@@ -386,12 +358,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           role="dialog"
         >
           <div className="panel-list">
-            {discoveryItems.map(({ key, to, label, icon: Icon }) => {
+            {discoveryItems.map(({ key, to, label, icon }) => {
               const isPinned = pinned[key]
               return (
                 <div key={key} className="pinned-row">
                   <button type="button" onClick={() => go(to)}>
-                    <Icon size={17} strokeWidth={1.8} />
+                    <SsIcon id={icon} />
                     <span>{label}</span>
                   </button>
                   <button
@@ -419,9 +391,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <header className="panel-header">
             <h2 id="setup-title">Conclua sua configuração</h2>
-            <button type="button" className="panel-icon" onClick={() => setOpenPanel(null)} aria-label="Fechar configuração">
-              ×
-            </button>
+            <button type="button" className="panel-icon" onClick={() => setOpenPanel(null)} aria-label="Fechar configuração">×</button>
           </header>
           <div className="setup-progress">
             <progress value={completedSetupCount} max={Math.max(1, setupSteps.length)} aria-label="Progresso de configuração" />
@@ -429,12 +399,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <div className="panel-list setup-list">
             {setupSteps.map((step) => (
-              <button
-                key={step.id}
-                type="button"
-                className={step.done ? 'step-completed' : undefined}
-                onClick={() => go(step.route)}
-              >
+              <button key={step.id} type="button" className={step.done ? 'step-completed' : undefined} onClick={() => go(step.route)}>
                 <span className="step" aria-hidden="true">{step.done ? '✓' : ''}</span>
                 <span>{step.done ? <s>{step.label}</s> : step.label}</span>
               </button>
@@ -457,20 +422,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             <h2>{currentUser?.name || 'Minha Conta'}</h2>
           </header>
           <div className="account-search">
-            <Search size={14} />
+            <SsIcon id="search" />
             <input
               type="search"
               value={accountQuery}
               onChange={(e) => setAccountQuery(e.target.value)}
-              placeholder="Buscar contas e atalhos"
-              aria-label="Buscar contas e atalhos"
+              placeholder="Buscar contas"
+              aria-label="Buscar contas"
             />
           </div>
           <div className="panel-list account-list">
             {[
               { label: workspace?.name || 'Minha Conta', route: '/conta', cls: 'current-account', icon: <span className="account-mark">{(workspace?.name || 'A')[0]}</span> },
-              { label: 'Configurações pessoais', route: '/perfil', cls: '', icon: <Building2 size={16} /> },
-              { label: 'Créditos e planos', route: '/conta?tab=creditos', cls: '', icon: <Check size={16} /> },
+              { label: 'Configurações pessoais', route: '/perfil', cls: '', icon: <SsIcon id="account" /> },
+              { label: 'Créditos e planos', route: '/conta?tab=creditos', cls: '', icon: <span className="row-icon" aria-hidden="true">♧</span> },
             ]
               .filter((row) => !accountQuery.trim() || row.label.toLowerCase().includes(accountQuery.toLowerCase()))
               .map((row) => (
@@ -479,14 +444,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <span>{row.label}</span>
                 </button>
               ))}
-            <button
-              type="button"
-              onClick={() => {
-                setOpenPanel(null)
-                logout()
-              }}
-            >
-              <span className="row-icon" aria-hidden="true"><LogOut size={15} /></span>
+            <button type="button" onClick={() => { setOpenPanel(null); logout() }}>
+              <span className="row-icon" aria-hidden="true">↪</span>
               <span>Sair</span>
             </button>
           </div>
@@ -506,15 +465,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button type="button" className="panel-icon" onClick={() => setOpenPanel(null)} aria-label="Fechar ajuda">×</button>
           </header>
           <div className="panel-list">
-            <button type="button" onClick={() => go('/inbox')}>
-              <span>Falar com o atendimento no Inbox</span>
-            </button>
-            <button type="button" onClick={() => go('/novo-projeto')}>
-              <span>Criar novo projeto pelo catálogo</span>
-            </button>
-            <button type="button" onClick={() => go('/conta')}>
-              <span>Ver plano, saldo e contrato</span>
-            </button>
+            <button type="button" onClick={() => go('/inbox')}><span>Falar com o atendimento no Inbox</span></button>
+            <button type="button" onClick={() => go('/novo-projeto')}><span>Criar novo projeto pelo catálogo</span></button>
+            <button type="button" onClick={() => go('/conta')}><span>Ver plano, saldo e contrato</span></button>
           </div>
         </section>
       )}
@@ -533,7 +486,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         title="Ajuda"
         onClick={(e) => togglePanel('help', e.currentTarget)}
       >
-        <HelpCircle size={26} strokeWidth={1.8} />
+        <SsIcon id="help" />
       </button>
     </div>
   )

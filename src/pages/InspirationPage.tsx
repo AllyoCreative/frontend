@@ -1,18 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  ChevronDown,
-  Folder,
-  Lightbulb,
-  MoreHorizontal,
-  PanelLeft,
-  Play,
-  Plus,
-  Search,
-  Sparkles,
-  Trash2,
-} from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { useApp } from '../AppContext'
+import { SsIcon } from '../components/SupersideIcons'
 import { api, type InspirationCollectionSummary, type InspirationItemSummary } from '../services/api'
 
 const ASSET_BY_FORMAT: Record<string, string> = {
@@ -127,10 +117,57 @@ export function InspirationPage() {
   }
 
   const activeCollection = collections.find((c) => c.id === collectionId)
-  const filteredItems = items
-    .filter((item) => !formatFilter || item.format === formatFilter)
+  const filteredItems = items.filter((item) => !formatFilter || item.format === formatFilter)
   const visibleItems = sortOrder === 'oldest' ? [...filteredItems].reverse() : filteredItems
   const formats = Array.from(new Set(items.map((i) => i.format).filter(Boolean)))
+
+  const stacks: InspirationItemSummary[][] = Array.from({ length: 5 }, () => [])
+  visibleItems.forEach((entry, index) => stacks[index % 5].push(entry))
+
+  const renderAdCard = (item: InspirationItemSummary) => {
+    const isVideo = /video|reels/i.test(item.format)
+    return (
+      <article key={item.id} className="ad-tile">
+        <button
+          type="button"
+          className={`ad-art${isVideo ? ' tall' : ''}`}
+          style={{ backgroundColor: item.accent }}
+          onClick={() => setDetailItem(item)}
+        >
+          <img src={resolveInspirationImage(item)} alt={item.title} />
+          {isVideo && <span className="play-mark" aria-hidden="true">▷</span>}
+        </button>
+        <div className="ad-footer">
+          <button type="button" className="ad-brand" onClick={() => setDetailItem(item)}>
+            {item.brandName} · {item.title}
+          </button>
+          <small>● {item.format}</small>
+        </div>
+        <details className="ui-dropdown">
+          <summary className="ui-icon" aria-label={`Ações para ${item.title}`}>
+            <SsIcon id="more" />
+          </summary>
+          <div className="ui-menu">
+            <button
+              type="button"
+              onClick={(e) => {
+                void handleToggleBookmark(item)
+                e.currentTarget.closest('details')?.removeAttribute('open')
+              }}
+            >
+              {item.bookmarked ? 'Remover dos salvos' : 'Salvar referência'}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate(`/novo-projeto?${item.catalogCode ? `servico=${encodeURIComponent(item.catalogCode)}&` : ''}ref=${encodeURIComponent(item.title)}`)}
+            >
+              Usar no briefing
+            </button>
+          </div>
+        </details>
+      </article>
+    )
+  }
 
   return (
     <div className="page-split">
@@ -142,17 +179,12 @@ export function InspirationPage() {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <PanelLeft size={16} />
+            <SsIcon id="library" />
           </button>
           <h2>Inspiração</h2>
           <div className="ui-tools">
-            <button
-              type="button"
-              className="ui-icon"
-              aria-label="Nova coleção"
-              onClick={() => setShowCollectionModal(true)}
-            >
-              <Plus size={16} />
+            <button type="button" className="ui-icon" aria-label="Nova coleção" onClick={() => setShowCollectionModal(true)}>
+              <SsIcon id="add" />
             </button>
           </div>
         </header>
@@ -162,9 +194,7 @@ export function InspirationPage() {
             <div className="sidebar-empty">
               <span aria-hidden="true">▧</span>
               <p>
-                <button type="button" onClick={() => setShowCollectionModal(true)}>
-                  Crie coleções
-                </button>{' '}
+                <button type="button" onClick={() => setShowCollectionModal(true)}>Crie coleções</button>{' '}
                 para salvar referências e enviar aos seus briefings.
               </p>
             </div>
@@ -181,7 +211,7 @@ export function InspirationPage() {
                       setCollectionId(collectionId === col.id ? '' : col.id)
                     }}
                   >
-                    <Folder size={15} />
+                    <SsIcon id="projects" />
                     <span>{col.name}</span>
                   </button>
                   <button
@@ -205,40 +235,26 @@ export function InspirationPage() {
           <>
             <header className="page-breadcrumb" style={{ margin: '-28px -36px 24px' }}>
               <div>
-                <button type="button" className="breadcrumb-link" onClick={() => setDetailItem(null)}>
-                  Inspiração
-                </button>
+                <button type="button" className="breadcrumb-link" onClick={() => setDetailItem(null)}>Inspiração</button>
                 <span aria-hidden="true">›</span>
                 <strong>{detailItem.title}</strong>
               </div>
               <div className="ui-tools">
                 <button type="button" className="ui-button" onClick={() => void handleToggleBookmark(detailItem)}>
-                  {detailItem.bookmarked ? 'Salvo' : 'Salvar referência'}
+                  <SsIcon id="inspiration" /> {detailItem.bookmarked ? 'Salvo' : 'Salvar referência'}
                 </button>
                 <button
                   type="button"
                   className="ui-button primary"
                   onClick={() => navigate(`/novo-projeto?${detailItem.catalogCode ? `servico=${encodeURIComponent(detailItem.catalogCode)}&` : ''}ref=${encodeURIComponent(detailItem.title)}`)}
                 >
-                  <Sparkles size={14} /> Usar no briefing
+                  <SsIcon id="add" /> Usar no briefing
                 </button>
               </div>
             </header>
 
             <div className="ad-detail">
-              <article className="ad-tile">
-                <div className={`ad-art${/video|reels/i.test(detailItem.format) ? ' tall' : ''}`} style={{ background: detailItem.accent }}>
-                  <img src={resolveInspirationImage(detailItem)} alt={detailItem.title} />
-                  {/video|reels/i.test(detailItem.format) && (
-                    <span className="play-mark" aria-hidden="true"><Play size={16} /></span>
-                  )}
-                </div>
-                <div className="ad-footer">
-                  <span className="ad-brand">{detailItem.brandName}</span>
-                  <small>● {detailItem.source === 'fixture_local' ? 'Exemplo local' : 'Catálogo Allyo'}</small>
-                </div>
-              </article>
-
+              {renderAdCard(detailItem)}
               <section className="page-card">
                 <h2>Detalhes da referência</h2>
                 <p><strong>{detailItem.brandName}</strong></p>
@@ -262,7 +278,7 @@ export function InspirationPage() {
               <h1>{activeCollection?.name || 'Inspiração'}</h1>
               <div className="ui-tools">
                 <label className="ui-search">
-                  <Search size={15} />
+                  <SsIcon id="search" />
                   <input
                     type="search"
                     value={search}
@@ -272,7 +288,7 @@ export function InspirationPage() {
                   />
                 </label>
                 <button type="button" className="ui-button primary" onClick={() => setShowCollectionModal(true)}>
-                  <Plus size={15} /> Criar coleção
+                  <SsIcon id="add" /> Criar coleção
                 </button>
               </div>
             </header>
@@ -280,22 +296,8 @@ export function InspirationPage() {
             {!activeCollection && (
               <div className="ui-bar">
                 <div className="ui-tabs" role="group" aria-label="Visões de inspiração">
-                  <button
-                    type="button"
-                    className="ui-tab"
-                    aria-pressed={!savedOnly && !collectionId}
-                    onClick={() => { setSavedOnly(false); setCollectionId('') }}
-                  >
-                    Descobrir
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-tab"
-                    aria-pressed={savedOnly}
-                    onClick={() => { setSavedOnly(true); setCollectionId('') }}
-                  >
-                    Salvos
-                  </button>
+                  <button type="button" className="ui-tab" aria-pressed={!savedOnly && !collectionId} onClick={() => { setSavedOnly(false); setCollectionId('') }}>Descobrir</button>
+                  <button type="button" className="ui-tab" aria-pressed={savedOnly} onClick={() => { setSavedOnly(true); setCollectionId('') }}>Salvos</button>
                 </div>
               </div>
             )}
@@ -303,66 +305,28 @@ export function InspirationPage() {
             <div className="ui-bar">
               <div className="ui-tools">
                 <details className="ui-dropdown">
-                  <summary className="ui-button">
-                    {category || 'Todas as categorias'} <ChevronDown size={14} />
-                  </summary>
+                  <summary className="ui-button">{category || 'Todas as categorias'} <SsIcon id="chevron" /></summary>
                   <div className="ui-menu">
-                    <button
-                      type="button"
-                      aria-pressed={!category}
-                      onClick={(e) => {
-                        setCategory('')
-                        e.currentTarget.closest('details')?.removeAttribute('open')
-                      }}
-                    >
-                      <span>Todas as categorias</span>
-                      <span aria-hidden="true">{!category ? '✓' : ''}</span>
+                    <button type="button" aria-pressed={!category} onClick={(e) => { setCategory(''); e.currentTarget.closest('details')?.removeAttribute('open') }}>
+                      <span>Todas as categorias</span><span aria-hidden="true">{!category ? '✓' : ''}</span>
                     </button>
                     {categories.map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        aria-pressed={category === cat}
-                        onClick={(e) => {
-                          setCategory(cat)
-                          e.currentTarget.closest('details')?.removeAttribute('open')
-                        }}
-                      >
-                        <span>{cat}</span>
-                        <span aria-hidden="true">{category === cat ? '✓' : ''}</span>
+                      <button key={cat} type="button" aria-pressed={category === cat} onClick={(e) => { setCategory(cat); e.currentTarget.closest('details')?.removeAttribute('open') }}>
+                        <span>{cat}</span><span aria-hidden="true">{category === cat ? '✓' : ''}</span>
                       </button>
                     ))}
                   </div>
                 </details>
 
                 <details className="ui-dropdown">
-                  <summary className="ui-button">
-                    {formatFilter || 'Todos os formatos'} <ChevronDown size={14} />
-                  </summary>
+                  <summary className="ui-button">{formatFilter || 'Todos os formatos'} <SsIcon id="chevron" /></summary>
                   <div className="ui-menu">
-                    <button
-                      type="button"
-                      aria-pressed={!formatFilter}
-                      onClick={(e) => {
-                        setFormatFilter('')
-                        e.currentTarget.closest('details')?.removeAttribute('open')
-                      }}
-                    >
-                      <span>Todos os formatos</span>
-                      <span aria-hidden="true">{!formatFilter ? '✓' : ''}</span>
+                    <button type="button" aria-pressed={!formatFilter} onClick={(e) => { setFormatFilter(''); e.currentTarget.closest('details')?.removeAttribute('open') }}>
+                      <span>Todos os formatos</span><span aria-hidden="true">{!formatFilter ? '✓' : ''}</span>
                     </button>
                     {formats.map((fmt) => (
-                      <button
-                        key={fmt}
-                        type="button"
-                        aria-pressed={formatFilter === fmt}
-                        onClick={(e) => {
-                          setFormatFilter(fmt)
-                          e.currentTarget.closest('details')?.removeAttribute('open')
-                        }}
-                      >
-                        <span>{fmt}</span>
-                        <span aria-hidden="true">{formatFilter === fmt ? '✓' : ''}</span>
+                      <button key={fmt} type="button" aria-pressed={formatFilter === fmt} onClick={(e) => { setFormatFilter(fmt); e.currentTarget.closest('details')?.removeAttribute('open') }}>
+                        <span>{fmt}</span><span aria-hidden="true">{formatFilter === fmt ? '✓' : ''}</span>
                       </button>
                     ))}
                   </div>
@@ -371,31 +335,13 @@ export function InspirationPage() {
 
               <div className="ui-tools">
                 <details className="ui-dropdown">
-                  <summary className="ui-button">
-                    Ordenar: {sortOrder === 'recent' ? 'Mais recentes' : 'Mais antigos'} <ChevronDown size={14} />
-                  </summary>
+                  <summary className="ui-button">Ordenar: {sortOrder === 'recent' ? 'Mais recentes' : 'Mais antigos'} <SsIcon id="chevron" /></summary>
                   <div className="ui-menu">
-                    <button
-                      type="button"
-                      aria-pressed={sortOrder === 'recent'}
-                      onClick={(e) => {
-                        setSortOrder('recent')
-                        e.currentTarget.closest('details')?.removeAttribute('open')
-                      }}
-                    >
-                      <span>Mais recentes</span>
-                      <span aria-hidden="true">{sortOrder === 'recent' ? '✓' : ''}</span>
+                    <button type="button" aria-pressed={sortOrder === 'recent'} onClick={(e) => { setSortOrder('recent'); e.currentTarget.closest('details')?.removeAttribute('open') }}>
+                      <span>Mais recentes</span><span aria-hidden="true">{sortOrder === 'recent' ? '✓' : ''}</span>
                     </button>
-                    <button
-                      type="button"
-                      aria-pressed={sortOrder === 'oldest'}
-                      onClick={(e) => {
-                        setSortOrder('oldest')
-                        e.currentTarget.closest('details')?.removeAttribute('open')
-                      }}
-                    >
-                      <span>Mais antigos</span>
-                      <span aria-hidden="true">{sortOrder === 'oldest' ? '✓' : ''}</span>
+                    <button type="button" aria-pressed={sortOrder === 'oldest'} onClick={(e) => { setSortOrder('oldest'); e.currentTarget.closest('details')?.removeAttribute('open') }}>
+                      <span>Mais antigos</span><span aria-hidden="true">{sortOrder === 'oldest' ? '✓' : ''}</span>
                     </button>
                   </div>
                 </details>
@@ -406,56 +352,17 @@ export function InspirationPage() {
               <div className="page-card">Carregando inspirações...</div>
             ) : visibleItems.length === 0 ? (
               <div className="ui-empty boxed">
-                <div className="empty-icon"><Lightbulb size={18} /></div>
+                <div className="empty-icon"><SsIcon id="image" /></div>
                 <h2>Nenhuma referência encontrada</h2>
                 <p>Referências salvas e formatos que correspondam aos filtros aparecerão aqui.</p>
               </div>
             ) : (
               <div className="market-grid">
-                {visibleItems.map((item) => {
-                  const isVideo = /video|reels/i.test(item.format)
-                  return (
-                    <article key={item.id} className="ad-tile">
-                      <button
-                        type="button"
-                        className={`ad-art${isVideo ? ' tall' : ''}`}
-                        style={{ backgroundColor: item.accent }}
-                        onClick={() => setDetailItem(item)}
-                      >
-                        <img src={resolveInspirationImage(item)} alt={item.title} />
-                        {isVideo && <span className="play-mark" aria-hidden="true"><Play size={15} /></span>}
-                      </button>
-                      <div className="ad-footer">
-                        <button type="button" className="ad-brand" onClick={() => setDetailItem(item)}>
-                          {item.brandName} · {item.title}
-                        </button>
-                        <small>● {item.format}</small>
-                      </div>
-                      <details className="ui-dropdown">
-                        <summary className="ui-icon" aria-label={`Ações para ${item.title}`}>
-                          <MoreHorizontal size={15} />
-                        </summary>
-                        <div className="ui-menu">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              void handleToggleBookmark(item)
-                              e.currentTarget.closest('details')?.removeAttribute('open')
-                            }}
-                          >
-                            {item.bookmarked ? 'Remover dos salvos' : 'Salvar referência'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/novo-projeto?${item.catalogCode ? `servico=${encodeURIComponent(item.catalogCode)}&` : ''}ref=${encodeURIComponent(item.title)}`)}
-                          >
-                            Usar no briefing
-                          </button>
-                        </div>
-                      </details>
-                    </article>
-                  )
-                })}
+                {stacks.map((col, colIndex) => (
+                  <div key={colIndex} className="tile-stack">
+                    {col.map(renderAdCard)}
+                  </div>
+                ))}
               </div>
             )}
           </>

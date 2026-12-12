@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { BarChart3, ChevronDown, ExternalLink, Link2, PanelLeft, Plus, Search } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
+import { SsIcon } from '../components/SupersideIcons'
 import { api, type PerformanceOverviewResponse } from '../services/api'
 
 export function PerformancePage() {
@@ -43,7 +44,7 @@ export function PerformancePage() {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <PanelLeft size={16} />
+            <SsIcon id="library" />
           </button>
           <h2>Performance</h2>
           <div className="ui-tools">
@@ -53,11 +54,11 @@ export function PerformancePage() {
               aria-label="Buscar painéis"
               onClick={() => setShowSearch((s) => !s)}
             >
-              <Search size={15} />
+              <SsIcon id="search" />
             </button>
             <details className="ui-dropdown">
               <summary className="ui-icon" aria-label="Opções">
-                <Plus size={16} />
+                <SsIcon id="add" />
               </summary>
               <div className="ui-menu">
                 <button type="button" onClick={() => openExample(true)}>Ver relatório de exemplo</button>
@@ -70,7 +71,7 @@ export function PerformancePage() {
         <div className="sidebar-body">
           {showSearch && (
             <label className="ui-search">
-              <Search size={14} />
+              <SsIcon id="search" />
               <input
                 type="search"
                 value={boardSearch}
@@ -86,7 +87,7 @@ export function PerformancePage() {
               className={`side-link${!showExample ? ' is-active' : ''}`}
               onClick={() => openExample(false)}
             >
-              <BarChart3 size={15} />
+              <SsIcon id="performance" />
               <span>Visão geral das fontes</span>
             </button>
           ) : (
@@ -183,7 +184,7 @@ export function PerformancePage() {
               <div className="ui-tools">
                 <details className="ui-dropdown">
                   <summary className="ui-button">
-                    Período: {period === '7d' ? '7 dias' : period === '30d' ? '30 dias' : '90 dias'} <ChevronDown size={14} />
+                    Período: {period === '7d' ? '7 dias' : period === '30d' ? '30 dias' : '90 dias'} <SsIcon id="chevron" />
                   </summary>
                   <div className="ui-menu">
                     {([
@@ -222,7 +223,7 @@ export function PerformancePage() {
                 {data && !data.hasExternalSources && (
                   <div className="page-card muted-card" style={{ marginBottom: 24 }}>
                     <div className="ui-empty" style={{ minHeight: 190 }}>
-                      <div className="empty-icon"><Link2 size={18} /></div>
+                      <div className="empty-icon"><SsIcon id="attachment" /></div>
                       <h2>Conecte uma conta de anúncios</h2>
                       <p>
                         Os relatórios de mídia paga leem suas contas conectadas (Meta Ads, Google Ads ou Analytics). Enquanto isso, confira abaixo os indicadores reais da sua operação criativa na Allyo.

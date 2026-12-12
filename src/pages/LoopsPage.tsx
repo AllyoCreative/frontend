@@ -1,7 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { PanelRight, Play, Plus, Repeat, Trash2 } from 'lucide-react'
+import { Play, Trash2 } from 'lucide-react'
 import { useApp } from '../AppContext'
+import { SsIcon } from '../components/SupersideIcons'
 import { api, type WorkspaceLoopItem } from '../services/api'
 
 const STATUS_LABELS: Record<string, string> = {
@@ -140,7 +141,7 @@ export function LoopsPage() {
       return (
         <section className="page-body">
           <div className="ui-empty boxed">
-            <div className="empty-icon"><Repeat size={18} /></div>
+            <div className="empty-icon"><SsIcon id="loop" /></div>
             <h2>Loop não encontrado</h2>
             <button type="button" className="ui-button" onClick={() => navigate('/loops')}>Voltar para Loops</button>
           </div>
@@ -197,7 +198,7 @@ export function LoopsPage() {
             aria-label="Alternar configurações do Loop"
             onClick={() => setShowDetailRail((r) => !r)}
           >
-            <PanelRight size={15} />
+            <SsIcon id="brief" />
           </button>
         </div>
 
@@ -205,7 +206,7 @@ export function LoopsPage() {
           <div className="run-list">
             {selectedLoop.runs.length === 0 ? (
               <div className="ui-empty boxed">
-                <div className="empty-icon"><Repeat size={18} /></div>
+                <div className="empty-icon"><SsIcon id="loop" /></div>
                 <h2>Nenhuma execução ainda</h2>
                 <p>Clique em "Executar agora" para rodar este Loop imediatamente.</p>
               </div>
@@ -237,7 +238,7 @@ export function LoopsPage() {
           {showDetailRail && (
             <aside className="detail-rail">
               <div className="loop-settings">
-                <h2><Repeat size={17} /> {selectedLoop.name}</h2>
+                <h2><SsIcon id="loop" /> {selectedLoop.name}</h2>
                 <form
                   className="ui-form page-card"
                   onSubmit={(e) => {
@@ -289,7 +290,7 @@ export function LoopsPage() {
               setShowModal(true)
             }}
           >
-            <Plus size={15} /> Novo Loop
+            <SsIcon id="add" /> Novo Loop
           </button>
         </div>
       </header>
@@ -298,13 +299,13 @@ export function LoopsPage() {
         <div className="page-card">Carregando Loops...</div>
       ) : loops.length === 0 ? (
         <div className="ui-empty boxed">
-          <div className="empty-icon"><Repeat size={18} /></div>
+          <div className="empty-icon"><SsIcon id="loop" /></div>
           <h2>Nenhum Loop configurado</h2>
           <p>
             Automatize relatórios periódicos sobre seus projetos, ativos do Brand Kit ou fontes de mídia conectadas ({defaultTimezone}).
           </p>
           <button type="button" className="ui-button primary" onClick={() => setShowModal(true)}>
-            <Plus size={15} /> Criar primeiro Loop
+            <SsIcon id="add" /> Criar primeiro Loop
           </button>
         </div>
       ) : (
@@ -322,7 +323,7 @@ export function LoopsPage() {
                 className="loop-name"
                 onClick={() => navigate(`/loops/${loop.id}`)}
               >
-                <span className="folder-tint"><Repeat size={14} /></span>
+                <span className="folder-tint"><SsIcon id="loop" /></span>
                 <span>{loop.name}</span>
               </button>
               <span style={{ color: 'var(--muted)', fontSize: 13 }}>

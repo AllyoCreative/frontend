@@ -1,19 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import {
-  ChevronDown,
-  ExternalLink,
-  Filter,
-  Folder,
-  MessageCircle,
-  MoreHorizontal,
-  PanelLeft,
-  Plus,
-  Search,
-  Send,
-  UserPlus,
-} from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { useApp } from '../AppContext'
+import { SsIcon } from '../components/SupersideIcons'
 import { api, type InboxConversationItem, type InboxThreadMessage } from '../services/api'
 import { socket } from '../services/socket'
 
@@ -213,14 +202,14 @@ export function InboxPage() {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <PanelLeft size={16} />
+            <SsIcon id="library" />
           </button>
           <h2>Inbox</h2>
           <div className="ui-tools">
             <details className="ui-dropdown">
               <summary className="ui-button" style={{ minHeight: 29, padding: '2px 8px' }} aria-label="Filtrar conversas">
-                <Filter size={14} />
-                <ChevronDown size={12} />
+                <SsIcon id="more" />
+                <SsIcon id="chevron" />
               </summary>
               <div className="ui-menu">
                 {([
@@ -250,7 +239,7 @@ export function InboxPage() {
               aria-label="Buscar conversas"
               onClick={() => setShowSearch((s) => !s)}
             >
-              <Search size={15} />
+              <SsIcon id="search" />
             </button>
 
             <button
@@ -259,7 +248,7 @@ export function InboxPage() {
               aria-label="Nova conversa"
               onClick={() => setShowNewModal(true)}
             >
-              <Plus size={16} />
+              <SsIcon id="add" />
             </button>
           </div>
         </header>
@@ -267,7 +256,7 @@ export function InboxPage() {
         <div className="sidebar-body">
           {showSearch && (
             <label className="ui-search">
-              <Search size={14} />
+              <SsIcon id="search" />
               <input
                 type="search"
                 value={search}
@@ -307,7 +296,7 @@ export function InboxPage() {
             className={`side-link${!selectedItem ? ' is-active' : ''}`}
             onClick={() => setShowNewModal(true)}
           >
-            <UserPlus size={15} />
+            <SsIcon id="invite" />
             <span>Equipe da conta</span>
           </button>
 
@@ -325,7 +314,7 @@ export function InboxPage() {
                 aria-current={selectedItem?.id === item.id ? 'page' : undefined}
                 onClick={() => setSelectedId(item.id)}
               >
-                {item.sourceType === 'project' ? <Folder size={15} /> : <MessageCircle size={15} />}
+                <SsIcon id={item.sourceType === 'project' ? 'projects' : 'inbox'} />
                 <span>{item.pinned ? '📌 ' : ''}{item.title}</span>
                 {item.unreadCount > 0 && <small>{item.unreadCount}</small>}
               </button>
@@ -359,7 +348,7 @@ export function InboxPage() {
                 {selectedItem.sourceType === 'thread' && (
                   <details className="ui-dropdown">
                     <summary className="ui-icon" aria-label="Ações da conversa">
-                      <MoreHorizontal size={16} />
+                      <SsIcon id="more" />
                     </summary>
                     <div className="ui-menu">
                       <button
@@ -431,18 +420,18 @@ export function InboxPage() {
                   disabled={!messageDraft.trim() || sending}
                   aria-label="Enviar mensagem"
                 >
-                  <Send size={15} />
+                  <SsIcon id="send" />
                 </button>
               </form>
             </div>
           </>
         ) : (
           <div className="ui-empty" style={{ minHeight: '70svh' }}>
-            <div className="empty-icon"><MessageCircle size={18} /></div>
+            <div className="empty-icon"><SsIcon id="inbox" /></div>
             <h2>Selecione ou inicie uma conversa</h2>
             <p>Todas as conversas de projetos e atendimentos da conta em um só lugar.</p>
             <button type="button" className="ui-button primary" onClick={() => setShowNewModal(true)}>
-              <Plus size={15} /> Nova conversa
+              <SsIcon id="add" /> Nova conversa
             </button>
           </div>
         )}

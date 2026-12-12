@@ -1,29 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  ArrowLeft,
-  ArrowUp,
-  BarChart3,
-  BookOpen,
-  ChevronDown,
-  ChevronRight,
-  FileText,
-  Globe,
-  Image as ImageIcon,
-  Lightbulb,
-  Link2,
-  Loader2,
-  Lock,
-  Mic,
-  Palette,
-  Paperclip,
-  Plus,
-  Search,
-  Sparkles,
-  X,
-} from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useApp, type ProjectWithTasks } from '../AppContext'
 import { StatusPill } from '../components/StatusPill'
+import { SsIcon } from '../components/SupersideIcons'
 import { AllyoBriefStudio } from '../components/briefStudio/AllyoBriefStudio'
 import { useSpeechToText } from '../components/briefStudio/useSpeechToText'
 import { api, type CatalogProduct, type ClientDashboardSummary, type DataSourceConnectionItem } from '../services/api'
@@ -98,6 +78,7 @@ const recentTimestamp = (item: { updatedAt?: string; createdAt?: string }) =>
 export function HomePage() {
   const { projects, currentUser, account, brands, members, notify } = useApp()
   const navigate = useNavigate()
+  const [mountNow] = useState(() => Date.now())
   const [prompt, setPrompt] = useState('')
   const [speechBasePrompt, setSpeechBasePrompt] = useState('')
   const [linkedRefProjectId, setLinkedRefProjectId] = useState('')
@@ -160,15 +141,9 @@ export function HomePage() {
 
   useEffect(() => {
     let active = true
-    api.getClientDashboard().then((summary) => {
-      if (active) setDashboard(summary)
-    }).catch(() => {})
-    api.getCatalog().then((res) => {
-      if (active && res.products) setCatalogProducts(res.products)
-    }).catch(() => {})
-    api.getDataSources().then((res) => {
-      if (active && res.connections) setDataSources(res.connections.filter((c) => c.status === 'conectado'))
-    }).catch(() => {})
+    api.getClientDashboard().then((summary) => { if (active) setDashboard(summary) }).catch(() => {})
+    api.getCatalog().then((res) => { if (active && res.products) setCatalogProducts(res.products) }).catch(() => {})
+    api.getDataSources().then((res) => { if (active && res.connections) setDataSources(res.connections.filter((c) => c.status === 'conectado')) }).catch(() => {})
     return () => { active = false }
   }, [])
 
@@ -236,7 +211,6 @@ export function HomePage() {
   const averageRating = dashboard?.metrics?.averageRating ?? null
   const firstName = currentUser?.name ? currentUser.name.split(' ')[0] : 'você'
 
-  const [mountNow] = useState(() => Date.now())
   const availableCredits = account?.workspace.creditsAvailable ?? 0
   const creditAllowance = account?.workspace.creditAllowance ?? availableCredits
   const creditBank = account?.workspace.creditBank ?? 0
@@ -469,8 +443,8 @@ export function HomePage() {
               className="budget-action"
               onClick={() => navigate('/conta?tab=creditos')}
             >
-              <Plus size={15} />
-              <span>Ver extrato e créditos</span>
+              <SsIcon id="add" />
+              <span>Adicionar créditos</span>
             </button>
           </section>
         )}
@@ -487,13 +461,13 @@ export function HomePage() {
                 type="button"
                 className="composer-icon"
                 data-home-trigger
-                aria-label="Adicionar contexto ao prompt"
+                aria-label="Adicionar"
                 title="Adicionar"
                 aria-controls="add-panel"
                 aria-expanded={openPopover === 'add'}
                 onClick={(e) => toggleHomePopover('add', e.currentTarget)}
               >
-                {openPopover === 'add' ? <X size={17} /> : <Plus size={18} />}
+                {openPopover === 'add' ? <span style={{ fontSize: 18, fontWeight: 300 }}>×</span> : <SsIcon id="add" />}
               </button>
 
               {composerMode && (
@@ -527,8 +501,8 @@ export function HomePage() {
                 aria-expanded={openPopover === 'sources'}
                 onClick={(e) => toggleHomePopover('sources', e.currentTarget)}
               >
-                <span>Fontes{dataSources.length > 0 ? ` (${dataSources.length})` : ''}</span>
-                <ChevronDown size={13} />
+                <span>Adicionar fontes{dataSources.length > 0 ? ` (${dataSources.length})` : ''}</span>
+                <SsIcon id="chevron" />
               </button>
 
               <button
@@ -538,7 +512,7 @@ export function HomePage() {
                 title={isListening ? 'Parar gravação' : 'Falar por voz'}
                 onClick={handleToggleMic}
               >
-                <Mic size={16} />
+                <SsIcon id="mic" />
               </button>
 
               <button
@@ -548,7 +522,7 @@ export function HomePage() {
                 title="Enviar"
                 disabled={!prompt.trim() || isLaunchingStudio}
               >
-                {isLaunchingStudio ? <Loader2 size={16} className="spin" /> : <ArrowUp size={16} />}
+                {isLaunchingStudio ? <Loader2 size={16} className="spin" /> : <SsIcon id="send" />}
               </button>
             </form>
 
@@ -563,33 +537,33 @@ export function HomePage() {
                   <>
                     <div className="panel-list">
                       <button type="button" onClick={() => selectModeAndPrompt('Elaborar briefing')}>
-                        <FileText size={16} color="#6251af" />
+                        <SsIcon id="brief" style={{ color: '#6251af' }} />
                         <span>Elaborar briefing</span>
                       </button>
                       <button type="button" onClick={() => selectModeAndPrompt('Criar ativo')}>
-                        <ImageIcon size={16} color="#3f7654" />
+                        <SsIcon id="image" style={{ color: '#3f7654' }} />
                         <span>Criar ativo</span>
                       </button>
                       <button type="button" onClick={() => selectModeAndPrompt('Insights')}>
-                        <Lightbulb size={16} color="#3973a3" />
+                        <SsIcon id="inspiration" style={{ color: '#3973a3' }} />
                         <span>Insights</span>
                       </button>
                       <button type="button" onClick={() => selectModeAndPrompt('Gerar relatório')}>
-                        <BarChart3 size={16} color="#a66b33" />
+                        <SsIcon id="performance" style={{ color: '#a66b33' }} />
                         <span>Gerar relatório</span>
                       </button>
                     </div>
                     <div className="panel-list">
                       <button type="button" onClick={() => fileInputRef.current?.click()}>
-                        <Paperclip size={16} />
+                        <SsIcon id="attachment" />
                         <span>Adicionar fotos e arquivos</span>
                       </button>
                       <button type="button" onClick={() => navigate('/library')}>
-                        <BookOpen size={16} />
+                        <SsIcon id="library" />
                         <span>Adicionar da Biblioteca</span>
                       </button>
                       <button type="button" onClick={() => setAddView('brand')}>
-                        <Palette size={16} />
+                        <SsIcon id="brain" />
                         <span>Referenciar Brand Kit</span>
                         <span className="row-arrow">›</span>
                       </button>
@@ -605,9 +579,7 @@ export function HomePage() {
                 {addView === 'brand' && (
                   <div className="reference-view">
                     <header className="panel-header">
-                      <button type="button" className="panel-icon" onClick={() => setAddView('main')} aria-label="Voltar">
-                        <ArrowLeft size={15} />
-                      </button>
+                      <button type="button" className="panel-icon" onClick={() => setAddView('main')} aria-label="Voltar">←</button>
                       <h2>Referenciar Brand Kit</h2>
                       <button type="button" onClick={() => navigate('/brand-kit')}>Gerenciar</button>
                     </header>
@@ -635,9 +607,7 @@ export function HomePage() {
                 {addView === 'people' && (
                   <div className="reference-view">
                     <header className="panel-header">
-                      <button type="button" className="panel-icon" onClick={() => setAddView('main')} aria-label="Voltar">
-                        <ArrowLeft size={15} />
-                      </button>
+                      <button type="button" className="panel-icon" onClick={() => setAddView('main')} aria-label="Voltar">←</button>
                       <h2>Referenciar projetos e pessoas</h2>
                     </header>
                     <div className="panel-list">
@@ -651,7 +621,7 @@ export function HomePage() {
                             appendReferenceToPrompt(`@${proj.name}`)
                           }}
                         >
-                          <Link2 size={14} />
+                          <SsIcon id="projects" />
                           <span>{proj.name}</span>
                         </button>
                       ))}
@@ -689,22 +659,14 @@ export function HomePage() {
                   {dataSources.length === 0 ? (
                     <>
                       <p>Nenhuma fonte de dados conectada ainda.</p>
-                      <button
-                        type="button"
-                        className="outline-pill"
-                        onClick={() => navigate('/conta?tab=fontes')}
-                      >
-                        Conectar fonte de dados
+                      <button type="button" className="outline-pill" onClick={() => navigate('/conta?tab=fontes')}>
+                        Adicionar fonte de dados
                       </button>
                     </>
                   ) : (
                     <div className="panel-list">
                       {dataSources.map((src) => (
-                        <button
-                          key={src.id}
-                          type="button"
-                          onClick={() => appendReferenceToPrompt(`[Fonte: ${src.label}]`)}
-                        >
+                        <button key={src.id} type="button" onClick={() => appendReferenceToPrompt(`[Fonte: ${src.label}]`)}>
                           <span>{src.label}</span>
                           <small style={{ marginLeft: 'auto' }}>{src.provider}</small>
                         </button>
@@ -731,7 +693,7 @@ export function HomePage() {
                       insertProjectMention(proj)
                     }}
                   >
-                    <Link2 size={14} />
+                    <SsIcon id="projects" />
                     <div>
                       <strong>{proj.name}</strong>
                       <small>{proj.service}</small>
@@ -761,7 +723,7 @@ export function HomePage() {
             <div className="attachment-status" aria-live="polite">
               {attachedFileNames.map((fileName, idx) => (
                 <span key={`${fileName}-${idx}`} className="attachment-pill">
-                  <Paperclip size={11} />
+                  <SsIcon id="attachment" />
                   <span>{fileName}</span>
                   <button
                     type="button"
@@ -793,7 +755,7 @@ export function HomePage() {
                 aria-expanded={openPopover === 'create'}
                 onClick={(e) => toggleHomePopover('create', e.currentTarget)}
               >
-                <Sparkles size={16} />
+                <SsIcon id="create" />
                 <span>Criar</span>
               </button>
               <button
@@ -803,7 +765,7 @@ export function HomePage() {
                 aria-expanded={openPopover === 'brief'}
                 onClick={(e) => toggleHomePopover('brief', e.currentTarget)}
               >
-                <FileText size={16} />
+                <SsIcon id="brief" />
                 <span>Briefing</span>
               </button>
               <button
@@ -813,7 +775,7 @@ export function HomePage() {
                 aria-expanded={openPopover === 'analyze'}
                 onClick={(e) => toggleHomePopover('analyze', e.currentTarget)}
               >
-                <BarChart3 size={16} />
+                <SsIcon id="performance" />
                 <span>Analisar</span>
               </button>
             </div>
@@ -821,35 +783,26 @@ export function HomePage() {
             {openPopover === 'create' && (
               <section id="create-panel" className="floating-panel quick-panel" aria-label="Criar" role="dialog">
                 <header className="panel-header">
-                  <h2><Sparkles size={16} /> Criar</h2>
+                  <h2><SsIcon id="create" /> Criar</h2>
                   <button type="button" className="panel-icon" onClick={() => setOpenPopover(null)} aria-label="Fechar Criar">×</button>
                 </header>
                 <div className="panel-list create-list">
-                  <button
-                    type="button"
-                    onClick={() => selectModeAndPrompt('Criar ativo', 'Gerar imagens alinhadas à marca para campanha')}
-                  >
-                    <span className="suggestion-icon image-tint"><ImageIcon size={16} /></span>
+                  <button type="button" onClick={() => selectModeAndPrompt('Criar ativo', 'Gerar imagens alinhadas à marca para campanha')}>
+                    <span className="suggestion-icon image-tint"><SsIcon id="image" /></span>
                     <span>
                       Gerar imagens alinhadas à marca
                       <small>Fotos de produto e estilo com a identidade do Brand Kit.</small>
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => selectModeAndPrompt('Gerar relatório', 'Analisar performance de anúncios e criativos')}
-                  >
-                    <span className="suggestion-icon report-tint"><BarChart3 size={16} /></span>
+                  <button type="button" onClick={() => selectModeAndPrompt('Gerar relatório', 'Analisar performance de anúncios e criativos')}>
+                    <span className="suggestion-icon report-tint"><SsIcon id="performance" /></span>
                     <span>
                       Analisar performance de anúncios
                       <small>O que está convertendo, fadiga criativa e próximos passos.</small>
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => selectModeAndPrompt('Insights', 'Pesquisar referências e oportunidades do mercado')}
-                  >
-                    <span className="suggestion-icon"><Search size={16} /></span>
+                  <button type="button" onClick={() => selectModeAndPrompt('Insights', 'Pesquisar referências e oportunidades do mercado')}>
+                    <span className="suggestion-icon"><SsIcon id="search" /></span>
                     <span>
                       Pesquisar referências do mercado
                       <small>O que concorrentes estão veiculando e lacunas para explorar.</small>
@@ -862,42 +815,21 @@ export function HomePage() {
             {openPopover === 'brief' && (
               <section id="brief-panel" className="floating-panel quick-panel" aria-label="Briefing" role="dialog">
                 <header className="panel-header">
-                  <h2><FileText size={16} /> Briefing</h2>
+                  <h2><SsIcon id="brief" /> Briefing</h2>
                   <div className="brief-controls">
                     <span className="brief-pages" aria-live="polite">
                       {Array.from({ length: briefTotalPages }, (_, idx) => (
                         <span key={idx} className={idx === safeBriefPage ? 'page-current' : undefined} aria-hidden="true" />
                       ))}
                     </span>
-                    <button
-                      type="button"
-                      className="panel-icon"
-                      disabled={safeBriefPage === 0}
-                      aria-label="Serviços anteriores"
-                      onClick={() => setBriefPage((p) => Math.max(0, p - 1))}
-                    >
-                      ‹
-                    </button>
-                    <button
-                      type="button"
-                      className="panel-icon"
-                      disabled={safeBriefPage >= briefTotalPages - 1}
-                      aria-label="Próximos serviços"
-                      onClick={() => setBriefPage((p) => Math.min(briefTotalPages - 1, p + 1))}
-                    >
-                      ›
-                    </button>
+                    <button type="button" className="panel-icon" disabled={safeBriefPage === 0} aria-label="Serviços anteriores" onClick={() => setBriefPage((p) => Math.max(0, p - 1))}>‹</button>
+                    <button type="button" className="panel-icon" disabled={safeBriefPage >= briefTotalPages - 1} aria-label="Próximos serviços" onClick={() => setBriefPage((p) => Math.min(briefTotalPages - 1, p + 1))}>›</button>
                     <button type="button" className="panel-icon" onClick={() => setOpenPopover(null)} aria-label="Fechar Briefing">×</button>
                   </div>
                 </header>
                 <div className="brief-services">
                   {visibleBriefServices.map((srv) => (
-                    <button
-                      key={srv.slug}
-                      type="button"
-                      className="brief-service"
-                      onClick={() => handleStartCatalogService(srv)}
-                    >
+                    <button key={srv.slug} type="button" className="brief-service" onClick={() => handleStartCatalogService(srv)}>
                       <span className="brief-thumb" style={{ backgroundColor: srv.color }}>
                         <img src={`/superside-assets/${srv.slug}.webp`} alt="" />
                       </span>
@@ -911,7 +843,7 @@ export function HomePage() {
             {openPopover === 'analyze' && (
               <section id="analyze-panel" className="floating-panel quick-panel" aria-label="Analisar" role="dialog">
                 <header className="panel-header">
-                  <h2><BarChart3 size={16} /> Analisar</h2>
+                  <h2><SsIcon id="performance" /> Analisar</h2>
                   <button type="button" className="panel-icon" onClick={() => setOpenPopover(null)} aria-label="Fechar Analisar">×</button>
                 </header>
                 <div className="panel-list analyze-list" aria-label="Perguntas sobre resultados">
@@ -921,11 +853,7 @@ export function HomePage() {
                     'Mostrar os 5 criativos com melhor desempenho',
                     'Quais projetos e campanhas precisam de ajuste agora?',
                   ].map((question) => (
-                    <button
-                      key={question}
-                      type="button"
-                      onClick={() => selectModeAndPrompt('Gerar relatório', question)}
-                    >
+                    <button key={question} type="button" onClick={() => selectModeAndPrompt('Gerar relatório', question)}>
                       {question}
                     </button>
                   ))}
@@ -955,7 +883,7 @@ export function HomePage() {
             </span>
           </button>
           <div className="ss-report-footer">
-            <span className="ss-report-mark"><Globe size={14} /></span>
+            <span className="ss-report-mark"><SsIcon id="globe" /></span>
             <span className="ss-report-status">
               <strong>Pesquisa de mercado</strong>
               <small>Configure um Loop recorrente ou gere seu briefing</small>
@@ -969,7 +897,7 @@ export function HomePage() {
             <div className="ss-report-header">
               <span className="ss-report-title">Performance</span>
               {dataSources.length === 0 && (
-                <span className="ss-lock" aria-label="Requer conexão"><Lock size={14} /></span>
+                <span className="ss-lock" aria-label="Requer conexão"><SsIcon id="lock" /></span>
               )}
             </div>
             <button type="button" className="ss-connect" onClick={() => navigate('/conta?tab=fontes')}>
@@ -990,11 +918,11 @@ export function HomePage() {
                   className="ss-chart-line"
                 />
               </svg>
-              <span className="ss-chart-marker"><BarChart3 size={14} /></span>
+              <span className="ss-chart-marker"><SsIcon id="performance" /></span>
             </div>
           </div>
           <div className="ss-report-footer">
-            <span className="ss-report-mark muted"><BarChart3 size={14} /></span>
+            <span className="ss-report-mark muted"><SsIcon id="performance" /></span>
             <span className="ss-report-status">
               <strong>Performance</strong>
               <small>{dataSources.length === 0 ? 'Precisa de uma fonte de dados' : 'Métricas e relatórios ativos'}</small>
@@ -1045,7 +973,7 @@ export function HomePage() {
                         <strong>{service.title}</strong>
                         <span className="ss-service-price">{resolveCredits(service)} cr · {service.detail}</span>
                       </span>
-                      <span className="ss-service-brief" aria-hidden="true">Criar briefing</span>
+                      <span className="ss-service-brief" aria-hidden="true">Briefing</span>
                     </button>
                   </li>
                 ))}
@@ -1069,7 +997,7 @@ export function HomePage() {
                 )}
               </h2>
               <button type="button" className="ui-button" onClick={() => navigate('/projetos')}>
-                Ver todos os projetos <ChevronRight size={15} />
+                Ver todos os projetos
               </button>
             </header>
 

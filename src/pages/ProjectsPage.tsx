@@ -1,21 +1,15 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  ArrowUpDown,
-  Calendar,
   CalendarDays,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Folder,
   List,
-  MoreHorizontal,
-  Plus,
-  Search,
   Star,
 } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { StatusPill } from '../components/StatusPill'
+import { SsIcon } from '../components/SupersideIcons'
 import type { Project, ProjectStatus, ProjectTask } from '../types'
 
 type ProjectsView = 'list' | 'calendar'
@@ -233,7 +227,7 @@ function ProjectTableRow({ project, collapsed, onToggleCollapsed }: {
           >
             <ChevronRight size={14} style={{ transform: collapsed ? 'none' : 'rotate(90deg)', transition: 'transform 120ms' }} />
           </button>
-          <span className="folder-tint"><Folder size={14} /></span>
+          <span className="folder-tint"><SsIcon id="projects" /></span>
           <button
             type="button"
             className="breadcrumb-link"
@@ -256,7 +250,7 @@ function ProjectTableRow({ project, collapsed, onToggleCollapsed }: {
         </span>
 
         <span style={{ fontSize: 13, color: 'var(--muted)' }}>
-          <Calendar size={14} />
+          <SsIcon id="brief" />
           {formatDeadline(project.deadline)}
         </span>
 
@@ -274,7 +268,7 @@ function ProjectTableRow({ project, collapsed, onToggleCollapsed }: {
           </button>
           <details className="ui-dropdown">
             <summary className="ui-icon" aria-label={`Ações para ${project.name}`}>
-              <MoreHorizontal size={15} />
+              <SsIcon id="more" />
             </summary>
             <div className="ui-menu">
               <button type="button" onClick={() => navigate(`/projetos/${project.id}`)}>Abrir projeto</button>
@@ -397,11 +391,11 @@ export function ProjectsPage() {
         <h1>Projetos</h1>
         <div className="ui-tools">
           <label className="ui-search" aria-label="Buscar projetos">
-            <Search size={15} />
+            <SsIcon id="search" />
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar projetos" />
           </label>
           <button type="button" className="ui-button primary" onClick={() => navigate('/novo-projeto')}>
-            <Plus size={15} /> Criar projeto
+            <SsIcon id="add" /> Criar projeto
           </button>
         </div>
       </header>
@@ -450,7 +444,7 @@ export function ProjectsPage() {
           {teamOptions.length > 0 && (
             <details className="ui-dropdown">
               <summary className="ui-button">
-                {teamFilter || 'Todos os times'} <ChevronDown size={14} />
+                {teamFilter || 'Todos os times'} <SsIcon id="chevron" />
               </summary>
               <div className="ui-menu">
                 <button
@@ -484,7 +478,7 @@ export function ProjectsPage() {
 
           <details className="ui-dropdown">
             <summary className="ui-icon" aria-label="Ordenar projetos" title="Ordenar">
-              <ArrowUpDown size={15} />
+              <SsIcon id="chevron" />
             </summary>
             <div className="ui-menu">
               {([
@@ -538,11 +532,11 @@ export function ProjectsPage() {
         />
       ) : visible.length === 0 ? (
         <div className="ui-empty boxed">
-          <div className="empty-icon"><Folder size={18} /></div>
+          <div className="empty-icon"><SsIcon id="projects" /></div>
           <h2>Nenhum projeto encontrado</h2>
           <p>{projects.length === 0 ? 'Você ainda não possui projetos nesta conta.' : 'Tente alterar a busca ou remover os filtros.'}</p>
           <button type="button" className="ui-button primary" onClick={() => navigate('/novo-projeto')}>
-            <Plus size={15} /> Criar primeiro projeto
+            <SsIcon id="add" /> Criar primeiro projeto
           </button>
         </div>
       ) : (
@@ -560,7 +554,8 @@ export function ProjectsPage() {
             statusGroups.map(([status, groupedProjects]) => (
               <details key={status} className="project-group" open>
                 <summary>
-                  <ChevronDown size={15} />
+                  <SsIcon id="chevron" />
+                  <SsIcon id="brain" />
                   <span>{status}</span>
                   <small>{groupedProjects.length}</small>
                 </summary>

@@ -1,26 +1,10 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import {
-  ArrowUpDown,
-  BookOpen,
-  ChevronRight,
-  Download,
-  FileText,
-  Folder,
-  FolderPlus,
-  LayoutGrid,
-  List,
-  Palette,
-  PanelLeft,
-  Plus,
-  Search,
-  Trash2,
-  Upload,
-  X,
-} from 'lucide-react'
+import { Download, FileText, FolderPlus, LayoutGrid, List, Palette, Search, Trash2, Upload, X } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { figmaAsset } from '../assets/figma'
+import { SsIcon } from '../components/SupersideIcons'
 import { api, type BrandKitFolder as ApiBrandKitFolder } from '../services/api'
 
 type FolderPreview = 'logos' | 'colors' | 'type' | 'images' | 'ui'
@@ -34,6 +18,17 @@ const folderTypeOptions: Array<{ value: FolderPreview; label: string }> = [
   { value: 'colors', label: 'Cores' },
   { value: 'type', label: 'Tipografias' },
   { value: 'ui', label: 'Componentes de UI' },
+]
+
+const DESIGN_SECTIONS = ['Logo', 'Uso do logo', 'Cores', 'Combinações', 'Tipografia', 'Iconografia', 'Ilustrações', 'Botões']
+const STRATEGY_SECTIONS = ['Estratégia de marca', 'Produtos e arquitetura', 'Tom de voz', 'Públicos', 'Provas de valor']
+const DEFAULT_KIT_COLORS: Array<[string, string]> = [
+  ['Azul', '#1A1FD3'],
+  ['Marinho', '#06074C'],
+  ['Celeste', '#85D4FF'],
+  ['Fundo', '#ECF1F3'],
+  ['Tinta', '#1E1E1E'],
+  ['Neutro', '#707C87'],
 ]
 
 function BrandFolderArt({ preview }: { preview: FolderPreview }) {
@@ -66,9 +61,7 @@ function BrandFolderArt({ preview }: { preview: FolderPreview }) {
         </div>
       )}
       {preview === 'images' && (
-        <div className="brand-art__image-stack">
-          <i /><i /><i /><i />
-        </div>
+        <div className="brand-art__image-stack"><i /><i /><i /><i /></div>
       )}
       {preview === 'ui' && (
         <div className="brand-art__ui-stack">
@@ -113,6 +106,7 @@ export function BrandKitPage() {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [sortOrder, setSortOrder] = useState<'recent' | 'name'>('recent')
   const [sectionTab, setSectionTab] = useState<'design' | 'strategy' | 'files'>('design')
+  const [selectedSubsection, setSelectedSubsection] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [dragging, setDragging] = useState(false)
   const dragDepth = useRef(0)
@@ -127,12 +121,6 @@ export function BrandKitPage() {
   const sortedBrands = sortOrder === 'name'
     ? [...brands].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
     : brands
-
-  const visibleFolders = folders.filter((folder) => {
-    if (sectionTab === 'strategy') return /estrat|voz|guia|tom/i.test(`${folder.name} ${folder.description}`)
-    if (sectionTab === 'files') return true
-    return folder.preview === 'logos' || folder.preview === 'colors' || folder.preview === 'type' || folder.preview === 'ui' || folder.preview === 'images'
-  })
 
   useEffect(() => {
     let active = true
@@ -156,6 +144,8 @@ export function BrandKitPage() {
 
   const selectBrand = (brandId: string | null) => {
     setFolderState(null)
+    setSelectedSubsection(null)
+    setSectionTab('design')
     setSearchParams(brandId ? { marca: brandId } : {})
   }
 
@@ -263,9 +253,25 @@ export function BrandKitPage() {
     }
   }
 
+  const copyText = (text: string, label: string) => {
+    void navigator.clipboard?.writeText(text)
+    notify(`${label} copiado.`)
+  }
+
+  const realColorResources = folders
+    .filter((f) => f.preview === 'colors')
+    .flatMap((f) => f.resources.filter((r) => Boolean(r.tone)))
+  const kitColors: Array<[string, string]> = realColorResources.length > 0
+    ? realColorResources.map((r) => [r.name, r.tone || r.meta])
+    : DEFAULT_KIT_COLORS
+
   const visibleResources = selectedFolder
     ? selectedFolder.resources.filter((resource) => `${resource.name} ${resource.meta}`.toLowerCase().includes(query.trim().toLowerCase()))
     : []
+
+  const activeSections = (sectionTab === 'strategy' ? STRATEGY_SECTIONS : DESIGN_SECTIONS).filter(
+    (item) => !selectedSubsection || selectedSubsection === item
+  )
 
   return (
     <div className="page-split">
@@ -277,7 +283,7 @@ export function BrandKitPage() {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <PanelLeft size={16} />
+            <SsIcon id="library" />
           </button>
           <h2>Brand Kit</h2>
         </header>
@@ -288,7 +294,7 @@ export function BrandKitPage() {
             className={`side-link${!selectedBrand ? ' is-active' : ''}`}
             onClick={() => selectBrand(null)}
           >
-            <BookOpen size={15} />
+            <SsIcon id="library" />
             <span>Visão geral</span>
           </button>
 
@@ -297,29 +303,63 @@ export function BrandKitPage() {
             <button
               key={brand.id}
               type="button"
-              className={`side-link${selectedBrandId === brand.id ? ' is-active' : ''}`}
+              className={`side-link${selectedBrandId === brand.id && !selectedSubsection && !activeFolder ? ' is-active' : ''}`}
               onClick={() => selectBrand(brand.id)}
             >
-              <Palette size={15} />
+              <SsIcon id="brain" />
               <span>{brand.name}</span>
             </button>
           ))}
 
-          {selectedBrand && folders.length > 0 && (
+          {selectedBrand && (
             <>
-              <small className="nav-caption">Pastas ({folders.length})</small>
-              {folders.map((folder) => (
+              <small className="nav-caption">Design</small>
+              {DESIGN_SECTIONS.map((item) => (
                 <button
-                  key={folder.id}
+                  key={item}
                   type="button"
-                  className={`side-link${activeFolder === folder.id ? ' is-active' : ''}`}
-                  onClick={() => changeFolder(folder.id)}
+                  className={`side-link${sectionTab === 'design' && selectedSubsection === item && !activeFolder ? ' is-active' : ''}`}
+                  onClick={() => {
+                    changeFolder(null)
+                    setSectionTab('design')
+                    setSelectedSubsection(selectedSubsection === item ? null : item)
+                  }}
                 >
-                  <Folder size={15} />
-                  <span>{folder.name}</span>
-                  <small>{folder.count}</small>
+                  <SsIcon id="brief" />
+                  <span>{item}</span>
                 </button>
               ))}
+
+              <small className="nav-caption">Estratégia</small>
+              {STRATEGY_SECTIONS.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  className={`side-link${sectionTab === 'strategy' && selectedSubsection === item && !activeFolder ? ' is-active' : ''}`}
+                  onClick={() => {
+                    changeFolder(null)
+                    setSectionTab('strategy')
+                    setSelectedSubsection(selectedSubsection === item ? null : item)
+                  }}
+                >
+                  <SsIcon id="brief" />
+                  <span>{item}</span>
+                </button>
+              ))}
+
+              <button
+                type="button"
+                className={`side-link${sectionTab === 'files' && !activeFolder ? ' is-active' : ''}`}
+                style={{ marginTop: 8 }}
+                onClick={() => {
+                  changeFolder(null)
+                  setSelectedSubsection(null)
+                  setSectionTab('files')
+                }}
+              >
+                <SsIcon id="projects" />
+                <span>Arquivos ({folders.length})</span>
+              </button>
             </>
           )}
         </div>
@@ -332,7 +372,7 @@ export function BrandKitPage() {
               <h1>Brand Kit</h1>
               <div className="ui-tools">
                 <button type="button" className="ui-button primary" onClick={() => navigate('/conta?tab=marcas')}>
-                  <Plus size={15} /> Novo Brand Kit
+                  <SsIcon id="add" /> Novo Brand Kit
                 </button>
               </div>
             </header>
@@ -346,68 +386,38 @@ export function BrandKitPage() {
                 <div className="ui-tools">
                   <details className="ui-dropdown">
                     <summary className="ui-button">
-                      <ArrowUpDown size={14} /> {sortOrder === 'name' ? 'Nome (A–Z)' : 'Mais recentes'}
+                      <SsIcon id="chevron" /> {sortOrder === 'name' ? 'Nome (A–Z)' : 'Mais recentes'}
                     </summary>
                     <div className="ui-menu">
-                      <button
-                        type="button"
-                        aria-pressed={sortOrder === 'recent'}
-                        onClick={(e) => {
-                          setSortOrder('recent')
-                          e.currentTarget.closest('details')?.removeAttribute('open')
-                        }}
-                      >
-                        <span>Mais recentes</span>
-                        <span aria-hidden="true">{sortOrder === 'recent' ? '✓' : ''}</span>
+                      <button type="button" aria-pressed={sortOrder === 'recent'} onClick={(e) => { setSortOrder('recent'); e.currentTarget.closest('details')?.removeAttribute('open') }}>
+                        <span>Mais recentes</span><span aria-hidden="true">{sortOrder === 'recent' ? '✓' : ''}</span>
                       </button>
-                      <button
-                        type="button"
-                        aria-pressed={sortOrder === 'name'}
-                        onClick={(e) => {
-                          setSortOrder('name')
-                          e.currentTarget.closest('details')?.removeAttribute('open')
-                        }}
-                      >
-                        <span>Nome (A–Z)</span>
-                        <span aria-hidden="true">{sortOrder === 'name' ? '✓' : ''}</span>
+                      <button type="button" aria-pressed={sortOrder === 'name'} onClick={(e) => { setSortOrder('name'); e.currentTarget.closest('details')?.removeAttribute('open') }}>
+                        <span>Nome (A–Z)</span><span aria-hidden="true">{sortOrder === 'name' ? '✓' : ''}</span>
                       </button>
                     </div>
                   </details>
 
                   <div className="ui-tabs" role="group" aria-label="Modo de visualização">
-                    <button type="button" className="ui-tab" aria-pressed={viewMode === 'grid'} onClick={() => setViewMode('grid')}>
-                      Grade
-                    </button>
-                    <button type="button" className="ui-tab" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}>
-                      Lista
-                    </button>
+                    <button type="button" className="ui-tab" aria-pressed={viewMode === 'grid'} onClick={() => setViewMode('grid')}>Grade</button>
+                    <button type="button" className="ui-tab" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}>Lista</button>
                   </div>
                 </div>
               </div>
 
               <div className={`brand-tiles${viewMode === 'list' ? ' list-mode' : ''}`}>
                 {sortedBrands.map((brand) => (
-                  <button
-                    key={brand.id}
-                    type="button"
-                    className="brand-tile"
-                    onClick={() => selectBrand(brand.id)}
-                  >
+                  <button key={brand.id} type="button" className="brand-tile" onClick={() => selectBrand(brand.id)}>
                     <div className="sample-mark" style={{ background: brand.color || '#1a1fd3' }}>
                       <span>{brand.initials}</span>
                     </div>
                     <div className="tile-caption">
                       <strong>{brand.name}</strong>
-                      <small>{brand.description || 'Identidade visual e diretrizes da marca'}</small>
+                      <small>{brand.description || '13 seções · Atualizado recentemente'}</small>
                     </div>
                   </button>
                 ))}
-                <button
-                  type="button"
-                  className="brand-tile new-kit"
-                  aria-label="Gerenciar ou criar nova marca"
-                  onClick={() => navigate('/conta?tab=marcas')}
-                >
+                <button type="button" className="brand-tile new-kit" aria-label="Novo Brand Kit" onClick={() => navigate('/conta?tab=marcas')}>
                   ＋
                 </button>
               </div>
@@ -417,18 +427,16 @@ export function BrandKitPage() {
           <>
             <header className="page-breadcrumb" style={{ margin: '-28px -36px 24px' }}>
               <div>
-                <button type="button" className="breadcrumb-link" onClick={() => selectBrand(null)}>
-                  Brand Kit
-                </button>
+                <button type="button" className="breadcrumb-link" onClick={() => selectBrand(null)}>Brand Kit</button>
                 <span aria-hidden="true">›</span>
                 <strong>{selectedBrand.name}</strong>
               </div>
               <div className="ui-tools">
-                <button type="button" className="ui-button" onClick={() => navigate(`/novo-projeto?ref=${encodeURIComponent(selectedBrand.name)}`)}>
-                  Usar no briefing
+                <button type="button" className="ui-button" onClick={() => setShowNewFolder(true)}>
+                  <SsIcon id="brief" /> Nova pasta
                 </button>
-                <button type="button" className="ui-button primary" onClick={() => setShowNewFolder(true)}>
-                  <FolderPlus size={15} /> Nova pasta
+                <button type="button" className="ui-button primary" onClick={() => copyText(window.location.href, 'Link do Brand Kit')}>
+                  <SsIcon id="attachment" /> Compartilhar
                 </button>
               </div>
             </header>
@@ -441,72 +449,150 @@ export function BrandKitPage() {
                 <div>
                   <h1>{selectedBrand.name}</h1>
                   <p style={{ margin: '6px 0', color: 'var(--muted)' }}>{selectedBrand.description || 'Identidade visual e estratégia da marca'}</p>
-                  <small style={{ color: 'var(--muted)' }}>{folders.length} pastas organizadas no workspace</small>
+                  <small style={{ color: 'var(--muted)' }}>{folders.length} pastas · 13 seções · Atualizado recentemente</small>
                 </div>
               </div>
 
               <div className="ui-tabs brand-tabs" role="tablist" aria-label="Seções do Brand Kit">
-                {([
-                  ['design', `Design (${folders.filter((f) => f.preview !== 'images').length})`],
-                  ['strategy', 'Estratégia'],
-                  ['files', `Arquivos (${folders.length})`],
-                ] as const).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={sectionTab === key}
-                    className={`ui-tab${sectionTab === key ? ' selected' : ''}`}
-                    onClick={() => setSectionTab(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sectionTab === 'design'}
+                  className={`ui-tab${sectionTab === 'design' ? ' selected' : ''}`}
+                  onClick={() => { setSectionTab('design'); setSelectedSubsection(null) }}
+                >
+                  Design 8
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sectionTab === 'strategy'}
+                  className={`ui-tab${sectionTab === 'strategy' ? ' selected' : ''}`}
+                  onClick={() => { setSectionTab('strategy'); setSelectedSubsection(null) }}
+                >
+                  Estratégia 5
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sectionTab === 'files'}
+                  className={`ui-tab${sectionTab === 'files' ? ' selected' : ''}`}
+                  onClick={() => { setSectionTab('files'); setSelectedSubsection(null) }}
+                >
+                  Arquivos ({folders.length})
+                </button>
               </div>
 
               <div className="brand-columns">
                 <div>
-                  {loadingFolders ? (
-                    <div className="page-card">Carregando recursos...</div>
-                  ) : visibleFolders.length === 0 ? (
-                    <div className="ui-empty boxed">
-                      <div className="empty-icon"><FolderPlus size={18} /></div>
-                      <h2>Nenhuma pasta nesta seção</h2>
-                      <p>Crie pastas de logotipos, cores, tipografia, estratégia ou arquivos de referência.</p>
-                      <button type="button" className="ui-button primary" onClick={() => setShowNewFolder(true)}>
-                        <FolderPlus size={15} /> Nova pasta
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="brand-folder-grid" aria-label="Pastas do Brand Kit">
-                      {visibleFolders.map((folder) => (
-                        <button
-                          type="button"
-                          key={folder.id}
-                          className={`brand-folder brand-folder--${folder.preview}`}
-                          onClick={() => changeFolder(folder.id)}
-                          aria-label={`Abrir ${folder.name}: ${folder.description}`}
-                        >
-                          <BrandFolderArt preview={folder.preview} />
-                          <span className="brand-folder__label">{folder.name}</span>
-                          <span className="brand-folder__meta">{folder.count}</span>
+                  {sectionTab === 'files' ? (
+                    loadingFolders ? (
+                      <div className="page-card">Carregando recursos...</div>
+                    ) : folders.length === 0 ? (
+                      <div className="ui-empty boxed">
+                        <div className="empty-icon"><SsIcon id="projects" /></div>
+                        <h2>Arquivos da marca</h2>
+                        <p>Crie pastas e envie referências oficiais para este Brand Kit.</p>
+                        <button type="button" className="ui-button primary" onClick={() => setShowNewFolder(true)}>
+                          <SsIcon id="add" /> Nova pasta
                         </button>
-                      ))}
-                      <button type="button" className="brand-folder brand-folder--new" onClick={() => setShowNewFolder(true)} aria-label="Criar nova pasta">
-                        <span className="brand-folder__new-art"><FolderPlus size={34} strokeWidth={1.6} /></span>
-                        <span className="brand-folder__label">Nova pasta</span>
-                        <span className="brand-folder__meta">Organize seus arquivos</span>
-                      </button>
-                    </div>
+                      </div>
+                    ) : (
+                      <div className="brand-folder-grid" aria-label="Pastas do Brand Kit">
+                        {folders.map((folder) => (
+                          <button
+                            type="button"
+                            key={folder.id}
+                            className={`brand-folder brand-folder--${folder.preview}`}
+                            onClick={() => changeFolder(folder.id)}
+                            aria-label={`Abrir ${folder.name}: ${folder.description}`}
+                          >
+                            <BrandFolderArt preview={folder.preview} />
+                            <span className="brand-folder__label">{folder.name}</span>
+                            <span className="brand-folder__meta">{folder.count}</span>
+                          </button>
+                        ))}
+                        <button type="button" className="brand-folder brand-folder--new" onClick={() => setShowNewFolder(true)} aria-label="Criar nova pasta">
+                          <span className="brand-folder__new-art"><FolderPlus size={34} strokeWidth={1.6} /></span>
+                          <span className="brand-folder__label">Nova pasta</span>
+                          <span className="brand-folder__meta">Organize seus arquivos</span>
+                        </button>
+                      </div>
+                    )
+                  ) : (
+                    activeSections.map((heading) => (
+                      <section key={heading} className="page-card">
+                        <div className="section-title">
+                          <h2>{heading}</h2>
+                          <span className="ui-badge">Completo</span>
+                          <button type="button" className="ui-icon" aria-label={`Copiar ${heading}`} onClick={() => copyText(`${selectedBrand.name} · ${heading}`, heading)}>
+                            <SsIcon id="library" />
+                          </button>
+                        </div>
+
+                        {heading === 'Logo' ? (
+                          <>
+                            <p>Variações principais de {selectedBrand.name}</p>
+                            <div className="brand-swatches">
+                              {([
+                                ['blue', 'Símbolo claro'],
+                                ['', 'Símbolo principal'],
+                                ['blue', 'Lockup claro'],
+                                ['navy', 'Lockup escuro'],
+                              ] as const).map(([mode, label], idx) => (
+                                <button key={label} type="button" className="brand-swatch" onClick={() => setSectionTab('files')}>
+                                  <div className={`sample-mark ${mode}`} style={mode === '' ? { background: selectedBrand.color || '#1a1fd3' } : undefined}>
+                                    <span>{selectedBrand.initials}</span>
+                                    {idx >= 2 && <em style={{ fontStyle: 'normal', fontSize: 18, marginLeft: 8 }}>{selectedBrand.name}</em>}
+                                  </div>
+                                  <small>{label}</small>
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        ) : heading === 'Cores' || heading === 'Combinações' ? (
+                          <div className="color-swatches">
+                            {kitColors.map(([label, hex]) => (
+                              <button key={`${label}-${hex}`} type="button" className="color-swatch" onClick={() => copyText(hex, hex)} title={`Copiar ${hex}`}>
+                                <span style={{ background: hex }} />
+                                <strong>{label}</strong>
+                                <small>{hex}</small>
+                              </button>
+                            ))}
+                          </div>
+                        ) : heading === 'Tipografia' ? (
+                          <>
+                            <div className="type-sample">Aa <small>Inter</small></div>
+                            <p>Use hierarquia clara, contraste legível e espaçamento consistente entre títulos e corpo.</p>
+                          </>
+                        ) : heading === 'Botões' ? (
+                          <div className="ui-tools">
+                            <span className="ui-button primary">Botão primário</span>
+                            <span className="ui-button">Botão secundário</span>
+                          </div>
+                        ) : (
+                          <p>
+                            {sectionTab === 'strategy'
+                              ? `Diretrizes estratégicas de ${selectedBrand.name}. Mantenha um tom direto, consistente e apoiado em provas concretas.`
+                              : `Aplique os ativos visuais de ${selectedBrand.name} de forma consistente em todos os formatos e verifique contraste antes da publicação.`}
+                          </p>
+                        )}
+                      </section>
+                    ))
                   )}
                 </div>
 
                 <aside>
                   <section className="page-card">
-                    <h2>Fontes do kit</h2>
-                    <p>Diretrizes visuais da marca</p>
-                    <p>Ativos de logotipo e paleta</p>
-                    <p>Referências enviadas pelo time</p>
+                    <h2>Fontes</h2>
+                    <p>Site oficial da marca</p>
+                    <p>Diretrizes visuais</p>
+                    <p>Ativos de design e tipografia</p>
+                    {folders.length > 0 && (
+                      <button type="button" className="ui-button" style={{ marginTop: 10 }} onClick={() => setSectionTab('files')}>
+                        Ver {folders.length} pasta(s)
+                      </button>
+                    )}
                   </section>
                 </aside>
               </div>
@@ -524,9 +610,9 @@ export function BrandKitPage() {
             <header className="bk-bar">
               <nav className="bk-crumbs" aria-label="Navegação do Brand Kit">
                 <button type="button" onClick={() => { setQuery(''); changeFolder(null); selectBrand(null) }}>Brand Kit</button>
-                <ChevronRight size={15} />
+                <span aria-hidden="true">›</span>
                 <button type="button" onClick={() => { setQuery(''); changeFolder(null) }}>{selectedBrand.name}</button>
-                <ChevronRight size={15} />
+                <span aria-hidden="true">›</span>
                 <strong aria-current="page"><span className={`bk-crumbs__dot bk-crumbs__dot--${selectedFolder.preview}`} />{selectedFolder.name}</strong>
                 <em>{selectedFolder.count}</em>
               </nav>
@@ -559,33 +645,18 @@ export function BrandKitPage() {
                 <span>Arraste arquivos para cá ou clique para enviar. {selectedFolder.description}.</span>
               </button>
             ) : visibleResources.length === 0 ? (
-              <div className="brand-kit-empty">
-                <strong>Nada encontrado</strong>
-                <span>Nenhum item corresponde a "{query}".</span>
-              </div>
+              <div className="brand-kit-empty"><strong>Nada encontrado</strong><span>Nenhum item corresponde a "{query}".</span></div>
             ) : viewMode === 'grid' ? (
               <div className="bk-grid">
                 {visibleResources.map((resource) => (
                   <article className="bk-card" key={resource.id}>
-                    <button
-                      type="button"
-                      className="bk-card__open"
-                      disabled={!resource.fileUrl}
-                      onClick={() => resource.fileUrl && window.open(resource.fileUrl, '_blank', 'noopener,noreferrer')}
-                      aria-label={`Abrir ${resource.name}`}
-                    >
+                    <button type="button" className="bk-card__open" disabled={!resource.fileUrl} onClick={() => resource.fileUrl && window.open(resource.fileUrl, '_blank', 'noopener,noreferrer')} aria-label={`Abrir ${resource.name}`}>
                       <span className="bk-card__preview"><ResourcePreview folder={selectedFolder} resource={resource} /></span>
                       <span className="bk-card__copy"><strong title={resource.name}>{resource.name}</strong><small>{resource.meta}</small></span>
                     </button>
                     <span className="bk-card__actions">
-                      {resource.fileUrl && (
-                        <a href={resource.fileUrl} download={resource.name} target="_blank" rel="noreferrer" aria-label={`Baixar ${resource.name}`} title="Baixar">
-                          <Download size={14} />
-                        </a>
-                      )}
-                      <button type="button" onClick={() => void removeResource(resource)} aria-label={`Remover ${resource.name}`} title="Remover">
-                        <Trash2 size={14} />
-                      </button>
+                      {resource.fileUrl && <a href={resource.fileUrl} download={resource.name} target="_blank" rel="noreferrer" aria-label={`Baixar ${resource.name}`} title="Baixar"><Download size={14} /></a>}
+                      <button type="button" onClick={() => void removeResource(resource)} aria-label={`Remover ${resource.name}`} title="Remover"><Trash2 size={14} /></button>
                     </span>
                   </article>
                 ))}
@@ -595,25 +666,14 @@ export function BrandKitPage() {
                 <div className="bk-list__head" role="row"><span>Nome</span><span>Detalhes</span><span /></div>
                 {visibleResources.map((resource) => (
                   <div className="bk-list__row" role="row" key={resource.id}>
-                    <button
-                      type="button"
-                      className="bk-list__name"
-                      disabled={!resource.fileUrl}
-                      onClick={() => resource.fileUrl && window.open(resource.fileUrl, '_blank', 'noopener,noreferrer')}
-                    >
+                    <button type="button" className="bk-list__name" disabled={!resource.fileUrl} onClick={() => resource.fileUrl && window.open(resource.fileUrl, '_blank', 'noopener,noreferrer')}>
                       <span className="bk-list__thumb"><ResourcePreview folder={selectedFolder} resource={resource} /></span>
                       <strong title={resource.name}>{resource.name}</strong>
                     </button>
                     <span className="bk-list__meta">{resource.meta}</span>
                     <span className="bk-list__actions">
-                      {resource.fileUrl && (
-                        <a href={resource.fileUrl} download={resource.name} target="_blank" rel="noreferrer" aria-label={`Baixar ${resource.name}`} title="Baixar">
-                          <Download size={15} />
-                        </a>
-                      )}
-                      <button type="button" onClick={() => void removeResource(resource)} aria-label={`Remover ${resource.name}`} title="Remover">
-                        <Trash2 size={15} />
-                      </button>
+                      {resource.fileUrl && <a href={resource.fileUrl} download={resource.name} target="_blank" rel="noreferrer" aria-label={`Baixar ${resource.name}`} title="Baixar"><Download size={15} /></a>}
+                      <button type="button" onClick={() => void removeResource(resource)} aria-label={`Remover ${resource.name}`} title="Remover"><Trash2 size={15} /></button>
                     </span>
                   </div>
                 ))}

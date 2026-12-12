@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
-import { Bell, Camera, Check, KeyRound, LockKeyhole, Mail, MessageCircle, PanelLeft, UserRound } from 'lucide-react'
+import { Camera, Check, KeyRound, LockKeyhole, Mail, MessageCircle } from 'lucide-react'
 import { useApp } from '../AppContext'
+import { SsIcon } from '../components/SupersideIcons'
 import { api, type UserSummary } from '../services/api'
 
 type ProfileTab = 'dados' | 'preferencias'
@@ -182,17 +183,17 @@ function ProfileEditor({ currentUser }: { currentUser: UserSummary }) {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <PanelLeft size={16} />
+            <SsIcon id="library" />
           </button>
           <h2>Configurações</h2>
         </header>
         <div className="sidebar-body">
           <button type="button" className={`side-link${tab === 'dados' ? ' is-active' : ''}`} onClick={() => setTab('dados')}>
-            <UserRound size={15} />
+            <SsIcon id="account" />
             <span>Configurações pessoais</span>
           </button>
           <button type="button" className={`side-link${tab === 'preferencias' ? ' is-active' : ''}`} onClick={() => setTab('preferencias')}>
-            <Bell size={15} />
+            <SsIcon id="bell" />
             <span>Notificações</span>
           </button>
         </div>
@@ -206,10 +207,10 @@ function ProfileEditor({ currentUser }: { currentUser: UserSummary }) {
         <div className="ui-bar">
           <div className="ui-tabs" role="tablist" aria-label="Seções do perfil">
             <button type="button" className="ui-tab" aria-pressed={tab === 'dados'} onClick={() => setTab('dados')}>
-              <UserRound size={15} /> Perfil e segurança
+              <SsIcon id="account" /> Perfil e segurança
             </button>
             <button type="button" className="ui-tab" aria-pressed={tab === 'preferencias'} onClick={() => setTab('preferencias')}>
-              <Bell size={15} /> Notificações
+              <SsIcon id="bell" /> Notificações
             </button>
           </div>
         </div>
