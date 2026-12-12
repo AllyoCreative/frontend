@@ -1,0 +1,550 @@
+import { useMemo, useState, type FormEvent } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  ArrowUp,
+  Bold,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  FileText,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Paperclip,
+  RotateCcw,
+  Share2,
+  Sparkles,
+  Underline,
+  X,
+} from 'lucide-react'
+import { useApp } from '../AppContext'
+import {
+  BRIEF_FAMILY_TEMPLATES,
+  detectBriefFamily,
+  prefillFromPrompt,
+  type BriefFamilyId,
+} from '../config/briefTemplates'
+
+const LETTERS = ['A', 'B', 'C', 'D']
+
+interface ChatLogRound {
+  id: string
+  pairs: Array<{ question: string; answer: string }>
+}
+
+export function BriefAssistantPage() {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const { workspace, brands, projects, addProject, notify } = useApp()
+
+  const initialPrompt = searchParams.get('prompt')?.trim() || 'Crie um briefing para um pacote de 6 posts sociais.'
+  const initialFamily = detectBriefFamily(initialPrompt, searchParams.get('familia'))
+
+  const [familyId, setFamilyId] = useState<BriefFamilyId>(initialFamily)
+  const template = BRIEF_FAMILY_TEMPLATES[familyId]
+
+  const [promptHistory, setPromptHistory] = useState<string[]>([initialPrompt])
+  const [answers, setAnswers] = useState<Record<string, string>>(() => prefillFromPrompt(initialPrompt))
+  const [skippedIds, setSkippedIds] = useState<string[]>([])
+  const [submittedRounds, setSubmittedRounds] = useState<ChatLogRound[]>([])
+  const [currentIdx, setCurrentIdx] = useState(0)
+  const [customDraft, setCustomDraft] = useState('')
+  const [selectedChoice, setSelectedChoice] = useState('')
+  const [chatInput, setChatInput] = useState('')
+  const [showDraftPane, setShowDraftPane] = useState(true)
+  const [submittingProject, setSubmittingProject] = useState(false)
+
+  const pendingQuestions = useMemo(
+    () => template.questions.filter((q) => !answers[q.id] && !skippedIds.includes(q.id)),
+    [template.questions, answers, skippedIds]
+  )
+
+  // Show at most 4 questions per round, just like Superside (1 of 4 -> next round 1 of 3)
+  const roundQuestions = useMemo(() => pendingQuestions.slice(0, 4), [pendingQuestions])
+  const safeIdx = Math.min(currentIdx, Math.max(0, roundQuestions.length - 1))
+  const activeQuestion = roundQuestions[safeIdx] || null
+
+  const openGapsCount = useMemo(
+    () => template.questions.filter((q) => !answers[q.id]).length,
+    [template.questions, answers]
+  )
+
+  const activeBrand = brands[0]
+  const brandLabel = activeBrand?.name || workspace?.name || 'Sua marca'
+  const briefTitle = useMemo(() => {
+    const channelPrefix = answers.channel ? `${answers.channel.split(' ')[0]} · ` : ''
+    return `${channelPrefix}${template.label}`
+  }, [answers.channel, template.label])
+
+  const commitAnswer = (questionId: string, questionText: string, value: string) => {
+    const clean = value.trim()
+    if (!clean) return
+    setAnswers((curr) => ({ ...curr, [questionId]: clean }))
+    setSubmittedRounds((curr) => {
+      const last = curr[curr.length - 1]
+      if (last && last.pairs.length < 4) {
+        return [...curr.slice(0, -1), { ...last, pairs: [...last.pairs, { question: questionText, answer: clean }] }]
+      }
+      return [...curr, { id: `round-${curr.length + 1}`, pairs: [{ question: questionText, answer: clean }] }]
+    })
+    setSelectedChoice('')
+    setCustomDraft('')
+    setCurrentIdx(0)
+  }
+
+  const handleNextQuestion = () => {
+    if (!activeQuestion) return
+    const val = activeQuestion.kind === 'choice'
+      ? (selectedChoice === '__custom__' ? customDraft : selectedChoice)
+      : customDraft
+    if (!val.trim()) {
+      handleSkipQuestion()
+      return
+    }
+    commitAnswer(activeQuestion.id, activeQuestion.question, val)
+  }
+
+  const handleSkipQuestion = () => {
+    if (!activeQuestion) return
+    setSkippedIds((curr) => (curr.includes(activeQuestion.id) ? curr : [...curr, activeQuestion.id]))
+    setSelectedChoice('')
+    setCustomDraft('')
+    setCurrentIdx(0)
+  }
+
+  const handleChatSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!chatInput.trim()) return
+    const text = chatInput.trim()
+    setPromptHistory((curr) => [...curr, text])
+    const detected = prefillFromPrompt(text)
+    if (Object.keys(detected).length > 0) {
+      setAnswers((curr) => ({ ...curr, ...detected }))
+    } else if (activeQuestion) {
+      commitAnswer(activeQuestion.id, activeQuestion.question, text)
+    }
+    setChatInput('')
+  }
+
+  const buildBriefMarkdown = () => {
+    const lines = [
+      `# ${briefTitle}`,
+      '',
+      `## Escopo`,
+      `${promptHistory[0]}`,
+      '',
+      `## Entregáveis`,
+      `- ${template.defaultDeliverable}`,
+      ...template.questions
+        .filter((q) => q.section === 'open' && answers[q.id])
+        .map((q) => `- ${q.summaryPrefix}: ${answers[q.id]}`),
+      '',
+      `## Entrega técnica`,
+      answers.exports || 'A confirmar',
+      '',
+      `## Referências`,
+      answers.references || 'Seguir Brand Kit oficial',
+      '',
+      `## Objetivo e estratégia`,
+      template.defaultObjective,
+      '',
+      `## Direção criativa`,
+      `${template.defaultCreativeDirection}${answers.layout ? ` Layout: ${answers.layout}` : ''}`,
+      '',
+      `## Direção de copy`,
+      answers.copy || 'Sem copy definida no momento',
+    ]
+    return lines.join('\n')
+  }
+
+  const handleSubmitBrief = async () => {
+    setSubmittingProject(true)
+    try {
+      const created = await addProject({
+        name: briefTitle,
+        service: template.serviceName,
+        description: promptHistory[0],
+        overview: buildBriefMarkdown(),
+        objective: template.defaultObjective,
+        audience: `Público-alvo de ${brandLabel}`,
+        tone: 'Alinhado ao Brand Kit',
+      })
+      notify('Briefing enviado e projeto criado com sucesso!')
+      navigate(`/projetos/${created.id}`)
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : 'Não foi possível criar o projeto agora.')
+    } finally {
+      setSubmittingProject(false)
+    }
+  }
+
+  return (
+    <div className={`brief-ai-shell${showDraftPane ? '' : ' is-single'}`}>
+      {/* LEFT PANE: CONVERSATION + STEP QUESTIONS */}
+      <section className="brief-ai-chat">
+        <header className="brief-ai-topbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button type="button" className="ui-icon" aria-label="Voltar" onClick={() => navigate(-1)}>
+              <ChevronLeft size={16} />
+            </button>
+            <strong>Briefing · {briefTitle}</strong>
+          </div>
+          <div className="ui-tools">
+            <select
+              aria-label="Família de serviço"
+              className="brief-ai-family-select"
+              value={familyId}
+              onChange={(e) => {
+                setFamilyId(e.target.value as BriefFamilyId)
+                setSkippedIds([])
+                setCurrentIdx(0)
+              }}
+            >
+              {Object.values(BRIEF_FAMILY_TEMPLATES).map((fam) => (
+                <option key={fam.id} value={fam.id}>{fam.serviceName}</option>
+              ))}
+            </select>
+            {!showDraftPane && (
+              <button type="button" className="ui-button compact" onClick={() => setShowDraftPane(true)}>
+                Abrir rascunho
+              </button>
+            )}
+          </div>
+        </header>
+
+        <div className="brief-ai-scroll">
+          <div className="brief-ai-thread">
+            <div className="brief-ai-user-bubble">{promptHistory[0]}</div>
+
+            <div className="brief-ai-status-line">
+              <CheckCircle2 size={15} strokeWidth={1.8} />
+              <strong>Abordagem pronta</strong>
+            </div>
+
+            <p className="brief-ai-prose">
+              Estou montando o briefing de <strong>{template.label}</strong> para <strong>{brandLabel}</strong>. O Brand Brain já trouxe o contexto da marca e o rascunho está aberto ao lado para revisão ao vivo.
+            </p>
+
+            <div className="brief-ai-status-line">
+              <CheckCircle2 size={15} strokeWidth={1.8} />
+              <strong>Briefing iniciado</strong>
+              <ChevronRight size={14} />
+            </div>
+
+            <button type="button" className="brief-ai-doc-pill" onClick={() => setShowDraftPane(true)}>
+              <span className="brief-ai-doc-icon"><FileText size={16} /></span>
+              <span>
+                <strong>{briefTitle} <span className="ui-badge">Rascunho</span></strong>
+                <small>BRIEFING · {openGapsCount === 0 ? 'Completo' : `${openGapsCount} gap(s) em aberto`}</small>
+              </span>
+              <ChevronRight size={15} style={{ marginLeft: 'auto', color: 'var(--muted)' }} />
+            </button>
+
+            <p className="brief-ai-prose" style={{ color: 'var(--muted)', fontSize: 13 }}>
+              {openGapsCount > 0
+                ? 'O briefing vai sendo preenchido automaticamente enquanto coletamos os detalhes abaixo.'
+                : 'Todos os pontos essenciais foram coletados! Revise o rascunho ao lado e clique em "Enviar briefing do projeto".'}
+            </p>
+
+            {submittedRounds.map((round) => (
+              <div key={round.id} className="brief-ai-round-wrap">
+                <div className="brief-ai-answers-bubble">
+                  {round.pairs.map((pair, idx) => (
+                    <div key={idx} className="brief-ai-answer-pair">
+                      <small>{pair.question}</small>
+                      <strong>{pair.answer}</strong>
+                    </div>
+                  ))}
+                </div>
+                <div className="brief-ai-status-line" style={{ marginTop: 10 }}>
+                  <CheckCircle2 size={14} strokeWidth={1.8} />
+                  <span>Respostas aplicadas no briefing</span>
+                </div>
+              </div>
+            ))}
+
+            {activeQuestion && (
+              <div className="brief-ai-qcard">
+                <div className="brief-ai-qcard__head">
+                  <span>Perguntas sobre seu briefing</span>
+                  <span className="brief-ai-qcard__pager">
+                    <button
+                      type="button"
+                      className="ui-icon"
+                      disabled={safeIdx === 0}
+                      onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                      aria-label="Pergunta anterior"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <span>{safeIdx + 1} de {roundQuestions.length}</span>
+                    <button
+                      type="button"
+                      className="ui-icon"
+                      disabled={safeIdx >= roundQuestions.length - 1}
+                      onClick={() => setCurrentIdx((i) => Math.min(roundQuestions.length - 1, i + 1))}
+                      aria-label="Próxima pergunta"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </span>
+                </div>
+
+                <h3>{activeQuestion.question}</h3>
+
+                {activeQuestion.kind === 'choice' && activeQuestion.options ? (
+                  <div className="brief-ai-options">
+                    {activeQuestion.options.map((opt, idx) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        className={`brief-ai-opt${selectedChoice === opt ? ' is-selected' : ''}`}
+                        onClick={() => {
+                          setSelectedChoice(opt)
+                          setCustomDraft('')
+                        }}
+                      >
+                        <span className="brief-ai-opt__key">{LETTERS[idx]}</span>
+                        <span>{opt}</span>
+                      </button>
+                    ))}
+                    <div
+                      className={`brief-ai-opt brief-ai-opt--input${selectedChoice === '__custom__' ? ' is-selected' : ''}`}
+                      onClick={() => setSelectedChoice('__custom__')}
+                    >
+                      <span className="brief-ai-opt__key">{LETTERS[activeQuestion.options.length] || 'D'}</span>
+                      <input
+                        value={customDraft}
+                        onFocus={() => setSelectedChoice('__custom__')}
+                        onChange={(e) => {
+                          setSelectedChoice('__custom__')
+                          setCustomDraft(e.target.value)
+                        }}
+                        placeholder="Digite sua resposta"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <textarea
+                    className="brief-ai-textarea"
+                    rows={3}
+                    value={customDraft}
+                    onChange={(e) => setCustomDraft(e.target.value)}
+                    placeholder={activeQuestion.placeholder || 'Digite sua resposta'}
+                  />
+                )}
+
+                <div className="brief-ai-qcard__foot">
+                  <button type="button" className="brief-ai-skip" onClick={handleSkipQuestion}>
+                    Pular
+                  </button>
+                  <button type="button" className="ui-button primary" onClick={handleNextQuestion}>
+                    {safeIdx === roundQuestions.length - 1 ? 'Continuar' : 'Próxima'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <form className="brief-ai-composer-wrap" onSubmit={handleChatSubmit}>
+          <div className="brief-ai-composer">
+            <input
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              placeholder="Digite um ajuste ou detalhe extra para o briefing..."
+            />
+            <button type="submit" className="brief-ai-send" disabled={!chatInput.trim()} aria-label="Enviar">
+              <ArrowUp size={15} />
+            </button>
+          </div>
+          <small>A IA preenche os gaps automaticamente. Revise o rascunho antes de enviar.</small>
+        </form>
+      </section>
+
+      {/* RIGHT PANE: LIVE BRIEF DRAFT WITH RED GAP TAGS */}
+      {showDraftPane && (
+        <aside className="brief-ai-draft" aria-label="Rascunho do briefing">
+          <header className="brief-ai-draft__head">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+              <Sparkles size={15} strokeWidth={1.8} />
+              <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{briefTitle}</strong>
+              <span className="ui-badge">Rascunho</span>
+            </div>
+            <button type="button" className="ui-icon" aria-label="Fechar painel" onClick={() => setShowDraftPane(false)}>
+              <X size={16} />
+            </button>
+          </header>
+
+          <div className="brief-ai-toolbar">
+            <div className="brief-ai-toolbar__icons" aria-hidden="true">
+              <RotateCcw size={14} />
+              <Bold size={14} />
+              <Italic size={14} />
+              <Underline size={14} />
+              <List size={14} />
+              <ListOrdered size={14} />
+              <Link2 size={14} />
+              <Paperclip size={14} />
+            </div>
+            {openGapsCount > 0 ? (
+              <span className="brief-ai-gap-counter">
+                <b>{openGapsCount}</b> Gaps
+              </span>
+            ) : (
+              <span className="ui-badge ui-badge--green">✓ Sem gaps</span>
+            )}
+          </div>
+
+          <div className="brief-ai-draft__body">
+            <h1>{template.label}</h1>
+
+            <section>
+              <h2>Escopo</h2>
+              <p>
+                {promptHistory[0]} <span className="brief-ai-cite">1</span>{' '}
+                {projects.length > 0
+                  ? `Com base nos ${projects.length} projeto(s) anteriores de ${brandLabel}, trata-se de uma nova criação.`
+                  : `Nova criação alinhada às diretrizes de ${brandLabel}.`}{' '}
+                <span className="brief-ai-cite">2</span>
+              </p>
+            </section>
+
+            <section>
+              <h2>Entregáveis</h2>
+              <ul>
+                <li>{template.defaultDeliverable}. <span className="brief-ai-cite">3</span></li>
+              </ul>
+
+              <h3 className="brief-ai-sub">Itens em aberto:</h3>
+              <div className="brief-ai-gaps-stack">
+                {template.questions
+                  .filter((q) => q.section === 'open')
+                  .map((q) =>
+                    answers[q.id] ? (
+                      <p key={q.id} className="brief-ai-filled">
+                        <strong>{q.summaryPrefix}:</strong> {answers[q.id]}
+                      </p>
+                    ) : (
+                      <div key={q.id} className="brief-ai-gap-tag">{q.gapLabel}</div>
+                    )
+                  )}
+              </div>
+            </section>
+
+            <section>
+              <h2>Entrega técnica</h2>
+              {template.questions
+                .filter((q) => q.section === 'technical')
+                .map((q) =>
+                  answers[q.id] ? (
+                    <p key={q.id} className="brief-ai-filled">{answers[q.id]}</p>
+                  ) : (
+                    <div key={q.id} className="brief-ai-gap-tag">{q.gapLabel}</div>
+                  )
+                )}
+            </section>
+
+            <section>
+              <h2>Ativos de referência</h2>
+              {template.questions
+                .filter((q) => q.section === 'reference')
+                .map((q) =>
+                  answers[q.id] ? (
+                    <p key={q.id} className="brief-ai-filled">{answers[q.id]}</p>
+                  ) : (
+                    <div key={q.id} className="brief-ai-gap-tag">{q.gapLabel}</div>
+                  )
+                )}
+            </section>
+
+            <section>
+              <h2>Briefing</h2>
+              <h3 className="brief-ai-sub">Objetivo e estratégia</h3>
+              <p>
+                {template.defaultObjective} <span className="brief-ai-cite">4</span>
+              </p>
+
+              <h3 className="brief-ai-sub">Direção criativa</h3>
+              <p>
+                {template.defaultCreativeDirection} <span className="brief-ai-cite">5</span>
+              </p>
+              {template.questions
+                .filter((q) => q.section === 'layout')
+                .map((q) =>
+                  answers[q.id] ? (
+                    <p key={q.id} className="brief-ai-filled"><strong>Direção de layout:</strong> {answers[q.id]}</p>
+                  ) : (
+                    <div key={q.id} className="brief-ai-gap-tag">{q.gapLabel}</div>
+                  )
+                )}
+
+              <h3 className="brief-ai-sub">Direção de copy</h3>
+              {template.questions
+                .filter((q) => q.section === 'copy')
+                .map((q) =>
+                  answers[q.id] ? (
+                    <p key={q.id} className="brief-ai-filled">{answers[q.id]}</p>
+                  ) : (
+                    <div key={q.id} className="brief-ai-gap-tag">{q.gapLabel}</div>
+                  )
+                )}
+            </section>
+          </div>
+
+          <footer className="brief-ai-draft__foot">
+            <button
+              type="button"
+              className="ui-icon"
+              aria-label="Copiar briefing"
+              onClick={() => {
+                void navigator.clipboard?.writeText(buildBriefMarkdown())
+                notify('Rascunho do briefing copiado.')
+              }}
+            >
+              <Copy size={15} />
+            </button>
+            <button
+              type="button"
+              className="ui-icon"
+              aria-label="Baixar briefing"
+              onClick={() => {
+                const blob = new Blob([buildBriefMarkdown()], { type: 'text/markdown;charset=utf-8' })
+                const a = document.createElement('a')
+                a.href = URL.createObjectURL(blob)
+                a.download = 'briefing-allyo.md'
+                a.click()
+                URL.revokeObjectURL(a.href)
+              }}
+            >
+              <Download size={15} />
+            </button>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="ui-button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(window.location.href)
+                  notify('Link do briefing copiado.')
+                }}
+              >
+                <Share2 size={14} /> Compartilhar
+              </button>
+              <button
+                type="button"
+                className="ui-button primary"
+                disabled={submittingProject}
+                onClick={() => void handleSubmitBrief()}
+              >
+                {submittingProject ? 'Enviando...' : 'Enviar briefing do projeto'}
+              </button>
+            </div>
+          </footer>
+        </aside>
+      )}
+    </div>
+  )
+}

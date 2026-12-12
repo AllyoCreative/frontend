@@ -4678,6 +4678,499 @@ div.balance-disclosure {
   }
 }
 
+/* ==========================================================================
+   BRIEF ASSISTANT SPLIT-PANE (CHAT + LIVE GAPS DRAFT)
+   ========================================================================== */
+
+.brief-ai-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.95fr);
+  height: calc(100svh - 24px);
+  min-height: 640px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.brief-ai-shell.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.brief-ai-chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  background: #fff;
+}
+
+.brief-ai-topbar {
+  min-height: 54px;
+  padding: 8px 20px;
+  border-bottom: 1px solid #eff0ee;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brief-ai-topbar strong {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.brief-ai-family-select {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #e2e4e2;
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.brief-ai-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 28px 18px;
+}
+
+.brief-ai-thread {
+  width: min(100%, 640px);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.brief-ai-user-bubble {
+  align-self: flex-end;
+  max-width: 82%;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: #f1f2f0;
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.brief-ai-status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: #464b48;
+}
+
+.brief-ai-status-line strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.brief-ai-prose {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #2b302d;
+}
+
+.brief-ai-doc-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 420px);
+  padding: 12px 14px;
+  border: 1px solid #e5e7e5;
+  border-radius: 12px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.brief-ai-doc-pill:hover {
+  background: #f8f9f8;
+}
+
+.brief-ai-doc-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #f2f4f2;
+  color: #3a403d;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.brief-ai-doc-pill strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.brief-ai-doc-pill small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.brief-ai-round-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.brief-ai-answers-bubble {
+  align-self: flex-end;
+  width: min(100%, 440px);
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #f1f2f0;
+  display: grid;
+  gap: 10px;
+}
+
+.brief-ai-answer-pair small {
+  display: block;
+  font-size: 12px;
+  color: #656a67;
+}
+
+.brief-ai-answer-pair strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  margin-top: 2px;
+}
+
+.brief-ai-qcard {
+  margin-top: 10px;
+  padding: 18px 20px;
+  border: 1px solid #e4e6e4;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 3px 12px #00000008;
+}
+
+.brief-ai-qcard__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.brief-ai-qcard__pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.brief-ai-qcard h3 {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.brief-ai-options {
+  display: grid;
+  gap: 8px;
+}
+
+.brief-ai-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid #e4e6e4;
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  font-size: 13.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.brief-ai-opt:hover,
+.brief-ai-opt.is-selected {
+  background: #f1f3f1;
+  border-color: #214a3f;
+}
+
+.brief-ai-opt__key {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #eff1ef;
+  color: #464b48;
+  font-size: 11px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.brief-ai-opt--input input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.brief-ai-textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #dfe1df;
+  border-radius: 10px;
+  background: #f8f9f8;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+  resize: vertical;
+}
+
+.brief-ai-textarea:focus {
+  outline: none;
+  border-color: #214a3f;
+  background: #fff;
+}
+
+.brief-ai-qcard__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.brief-ai-skip {
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: #464b48;
+  cursor: pointer;
+  padding: 6px 10px;
+}
+
+.brief-ai-composer-wrap {
+  padding: 10px 28px 14px;
+  border-top: 1px solid #f0f1ef;
+  text-align: center;
+}
+
+.brief-ai-composer {
+  width: min(100%, 640px);
+  margin: 0 auto 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 16px;
+  border: 1px solid #dfe1df;
+  border-radius: 999px;
+  background: #fff;
+}
+
+.brief-ai-composer input {
+  flex: 1;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.brief-ai-send {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--green);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.brief-ai-send:disabled {
+  background: #eceeed;
+  color: #aeb2af;
+}
+
+.brief-ai-composer-wrap small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* Right Draft Pane */
+.brief-ai-draft {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border-left: 1px solid var(--line);
+  background: #fff;
+  min-width: 0;
+}
+
+.brief-ai-draft__head {
+  min-height: 54px;
+  padding: 8px 18px;
+  border-bottom: 1px solid #eff0ee;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.brief-ai-toolbar {
+  padding: 8px 18px;
+  border-bottom: 1px solid #eff0ee;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.brief-ai-toolbar__icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: #5c615e;
+}
+
+.brief-ai-gap-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fce8e6;
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.brief-ai-gap-counter b {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #c53929;
+  color: #fff;
+  font-size: 10.5px;
+}
+
+.brief-ai-draft__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 26px 32px;
+}
+
+.brief-ai-draft__body h1 {
+  margin: 0 0 20px;
+  font: 500 22px/1.2 "Inter Tight", Inter, sans-serif;
+  color: var(--ink);
+}
+
+.brief-ai-draft__body section {
+  margin-bottom: 20px;
+}
+
+.brief-ai-draft__body h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.brief-ai-sub {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #3a3f3d;
+}
+
+.brief-ai-draft__body p,
+.brief-ai-draft__body li {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #3f4441;
+  margin: 0 0 8px;
+}
+
+.brief-ai-draft__body ul {
+  margin: 0 0 10px;
+  padding-left: 18px;
+}
+
+.brief-ai-cite {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #eceeed;
+  color: #5b615e;
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.brief-ai-gaps-stack {
+  display: grid;
+  gap: 8px;
+}
+
+.brief-ai-gap-tag {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #fbeae8;
+  color: #a4372c;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.brief-ai-filled {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  color: var(--ink) !important;
+}
+
+.brief-ai-draft__foot {
+  padding: 12px 18px;
+  border-top: 1px solid #eff0ee;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+}
+
+@media (max-width: 980px) {
+  .brief-ai-shell {
+    grid-template-columns: 1fr;
+    height: auto;
+    overflow: visible;
+  }
+  .brief-ai-draft {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
 @media (max-width: 960px) {
   .acc-profile-sec,
   .acc-plan-layout,

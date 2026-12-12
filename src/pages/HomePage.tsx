@@ -316,8 +316,9 @@ export function HomePage() {
       setIsLaunchingStudio(false)
       const modePrefix = composerMode ? `[${composerMode}] ` : ''
       const filesSuffix = attachedFileNames.length > 0 ? ` (Anexos: ${attachedFileNames.join(', ')})` : ''
-      setActiveStudioPrompt(`${modePrefix}${targetPrompt}${filesSuffix}`)
-    }, 640)
+      const composed = `${modePrefix}${targetPrompt}${filesSuffix}`
+      navigate(`/briefing-ia?prompt=${encodeURIComponent(composed)}`)
+    }, 420)
   }
 
   const selectModeAndPrompt = (mode: string, presetText?: string) => {

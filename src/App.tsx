@@ -21,6 +21,7 @@ const LibraryPage = lazy(() => import('./pages/LibraryPage').then((module) => ({
 const LoopsPage = lazy(() => import('./pages/LoopsPage').then((module) => ({ default: module.LoopsPage })))
 const PerformancePage = lazy(() => import('./pages/PerformancePage').then((module) => ({ default: module.PerformancePage })))
 const InspirationPage = lazy(() => import('./pages/InspirationPage').then((module) => ({ default: module.InspirationPage })))
+const BriefAssistantPage = lazy(() => import('./pages/BriefAssistantPage').then((module) => ({ default: module.BriefAssistantPage })))
 
 const IMPERSONATION_STORAGE_KEY = 'allyo-impersonation'
 
@@ -167,6 +168,7 @@ export default function App() {
                   <Route path="/loops/:id" element={<LoopsPage />} />
                   <Route path="/performance" element={<PerformancePage />} />
                   <Route path="/inspiration" element={<InspirationPage />} />
+                  <Route path="/briefing-ia" element={<BriefAssistantPage />} />
                   <Route path="/conta" element={<AccountPage onLogout={logout} />} />
                   <Route path="/perfil" element={<ProfilePage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
