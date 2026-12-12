@@ -2,20 +2,23 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
-import { Building2, Check, ChevronRight, CircleDollarSign, Download, Eye, FileText, Layers3, LogOut, Pencil, Plus, ReceiptText, ShoppingBag, Sparkles, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { BarChart3, Building2, Check, ChevronRight, CircleDollarSign, CreditCard, Download, Eye, FileText, Layers3, LogOut, Pencil, PlugZap, Plus, ReceiptText, ShoppingBag, Sparkles, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { allyoPlanEntitlements } from '../config/allyoPlans'
-import { api, type ManagedBrandSummary } from '../services/api'
+import { api, type AccountAnalyticsSummary, type DataSourceConnectionItem, type ManagedBrandSummary } from '../services/api'
 
-type AccountTab = 'visao' | 'creditos' | 'contratos' | 'time' | 'marcas'
+type AccountTab = 'visao' | 'analytics' | 'creditos' | 'contratos' | 'faturas' | 'time' | 'marcas' | 'fontes'
 const TEAM_COLORS = ['#cfe8df', '#d9defb', '#f7d5e8', '#f8e5bd', '#cfe5f4', '#dcebc8']
 
 const accountNav: Array<{ id: AccountTab; icon: LucideIcon; label: string }> = [
   { id: 'visao', icon: Layers3, label: 'Visão geral' },
+  { id: 'analytics', icon: BarChart3, label: 'Uso e analytics' },
   { id: 'creditos', icon: CircleDollarSign, label: 'Créditos' },
   { id: 'contratos', icon: FileText, label: 'Planos e contratos' },
+  { id: 'faturas', icon: CreditCard, label: 'Faturas e pagamento' },
   { id: 'time', icon: Users, label: 'Time' },
   { id: 'marcas', icon: Building2, label: 'Marcas' },
+  { id: 'fontes', icon: PlugZap, label: 'Fontes de dados' },
 ]
 
 const CONTRACT_STATUS_LABELS = { VIGENTE: 'Contrato vigente', EM_RENOVACAO: 'Contrato em renovação', SUSPENSO: 'Contrato suspenso', ENCERRADO: 'Contrato encerrado' } as const
@@ -63,6 +66,9 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   const [newTeam, setNewTeam] = useState('')
   const [teamColor, setTeamColor] = useState(TEAM_COLORS[0])
   const [saving, setSaving] = useState(false)
+  const [dataSources, setDataSources] = useState<DataSourceConnectionItem[]>([])
+  const [analytics, setAnalytics] = useState<AccountAnalyticsSummary | null>(null)
+  const [connectingProvider, setConnectingProvider] = useState<string | null>(null)
 
   const accountWorkspace = account?.workspace
   const teams = useMemo(() => account?.teams ?? [], [account?.teams])
@@ -99,6 +105,49 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   const editingTeam = teams.find((team) => team.id === editingTeamId)
   const assignedMembers = useMemo(() => new Set(teams.flatMap((team) => team.memberIds)).size, [teams])
   const hasOpenModal = showInvite || showBrand || showTeam || showCredits || Boolean(editingTeam)
+
+  useEffect(() => {
+    if (tab !== 'fontes' && tab !== 'analytics') return
+    let active = true
+    if (tab === 'fontes') {
+      api.getDataSources().then((res) => {
+        if (active) setDataSources(res.connections || [])
+      }).catch(() => {
+        if (active) setDataSources([])
+      })
+    } else if (tab === 'analytics') {
+      api.getAccountAnalytics().then((res) => {
+        if (active) setAnalytics(res)
+      }).catch(() => {
+        if (active) setAnalytics(null)
+      })
+    }
+    return () => { active = false }
+  }, [tab])
+
+  const handleConnectSandboxSource = async (provider: string, label: string, category: string) => {
+    setConnectingProvider(provider)
+    try {
+      await api.connectDataSource({ provider, label, category, accountIdentifier: `Sandbox · ${workspace?.name || 'Allyo'}` })
+      const res = await api.getDataSources()
+      setDataSources(res.connections || [])
+      notify(`${label} conectado em modo de teste (sandbox).`)
+    } catch {
+      notify(`Não foi possível conectar ${label}.`)
+    } finally {
+      setConnectingProvider(null)
+    }
+  }
+
+  const handleDisconnectSource = async (id: string, label: string) => {
+    try {
+      await api.disconnectDataSource(id)
+      setDataSources((curr) => curr.filter((item) => item.id !== id))
+      notify(`${label} desconectado.`)
+    } catch {
+      notify(`Não foi possível desconectar ${label}.`)
+    }
+  }
 
   const openTab = (nextTab: AccountTab) => {
     setSearchParams(nextTab === 'visao' ? {} : { tab: nextTab }, { replace: true })
@@ -278,6 +327,106 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
     {tab === 'marcas' && <section className="account-section">
       <header className="account-section__header"><div><h2>Marcas gerenciadas</h2><p>{isLiteBrandLimitReached ? 'Seu plano Lite inclui 1 Brand Kit.' : 'Cada marca possui seu próprio Brand Kit e recursos.'}</p></div><button className="primary-button" type="button" onClick={openNewBrand} disabled={isLiteBrandLimitReached} title={isLiteBrandLimitReached ? 'O plano Lite permite apenas 1 Brand Kit' : undefined}><Plus size={16} /> Nova marca</button></header>
       <div className="managed-brand-grid">{brands.map((brand) => <article key={brand.id}><span style={{ background: brand.color }}>{brand.initials}</span><div><h3>{brand.name}</h3><p>{brand.description}</p></div><div className="managed-brand-actions"><button type="button" onClick={() => openBrandEditor(brand)} aria-label={`Editar ${brand.name}`}><Pencil size={15} /></button><button type="button" onClick={() => removeBrand(brand)} aria-label={`Arquivar ${brand.name}`}><Trash2 size={15} /></button><button className="secondary-button" type="button" onClick={() => navigate(`/brand-kit?marca=${encodeURIComponent(brand.id)}`)}>Gerenciar <ChevronRight size={14} /></button></div></article>)}{brands.length === 0 && <EmptyState icon={<Building2 size={24} />} title="Nenhuma marca cadastrada" text="Crie a primeira marca para liberar seu Brand Kit." />}</div>
+    </section>}
+
+    {tab === 'analytics' && <section className="account-section">
+      <header className="account-section__header"><div><h2>Uso e analytics do workspace</h2><p>Resumo consolidado de projetos, tarefas e consumo por equipe.</p></div></header>
+      <div className="account-metric-grid">
+        <article><span>Projetos registrados</span><strong>{analytics?.projectsCount ?? 0}</strong><small>Total no workspace</small></article>
+        <article><span>Tarefas operacionais</span><strong>{analytics?.tasksCount ?? 0}</strong><small>Todas as frentes</small></article>
+        <article><span>Créditos utilizados</span><strong>{analytics?.creditsUsed ?? creditsUsed}</strong><small>Débitos no extrato: {analytics?.totalDebitRecorded ?? 0}</small></article>
+        <article><span>Saldo restante</span><strong>{analytics?.creditsAvailable ?? credits}</strong><small>De {analytics?.creditAllowance ?? allowance} contratados</small></article>
+      </div>
+      <div className="allyo-card" style={{ marginTop: 14 }}>
+        <h3 style={{ margin: '0 0 10px', fontSize: 16 }}>Uso por equipe</h3>
+        {(analytics?.teamUsage || []).length === 0 ? (
+          <p style={{ margin: 0, color: '#647069' }}>Nenhuma equipe cadastrada ainda.</p>
+        ) : (
+          <div className="floating-panel__list">
+            {analytics!.teamUsage.map((team) => (
+              <div key={team.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', border: '1px solid #ecefe9', borderRadius: 10 }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <i style={{ width: 10, height: 10, borderRadius: '50%', background: team.color }} />
+                  <strong>{team.name}</strong>
+                </span>
+                <strong>{team.creditsUsed} créditos</strong>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>}
+
+    {tab === 'fontes' && <section className="account-section">
+      <header className="account-section__header"><div><h2>Fontes de dados e integrações</h2><p>Conectores operam em modo sandbox para validação segura sem disparos externos.</p></div></header>
+      <div className="allyo-grid-3">
+        {[
+          { provider: 'meta-ads', label: 'Meta Ads', category: 'ads', description: 'Campanhas de Instagram e Facebook Ads (modo teste).' },
+          { provider: 'google-ads', label: 'Google Ads', category: 'ads', description: 'Indicadores de pesquisa, display e YouTube (modo teste).' },
+          { provider: 'google-analytics', label: 'Google Analytics', category: 'analytics', description: 'Conversões e sessões de landing pages (modo teste).' },
+          { provider: 'linkedin-ads', label: 'LinkedIn Ads', category: 'ads', description: 'Geração de demanda B2B (modo teste).' },
+          { provider: 'slack', label: 'Slack', category: 'collaboration', description: 'Notificações de revisão e entregas (modo teste).' },
+          { provider: 'figma', label: 'Figma', category: 'collaboration', description: 'Importação de referências e kits de UI (modo teste).' },
+        ].map((catalogSource) => {
+          const activeConn = dataSources.find((c) => c.provider === catalogSource.provider && c.status === 'conectado')
+          return (
+            <article key={catalogSource.provider} className="allyo-card" style={{ display: 'grid', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <strong>{catalogSource.label}</strong>
+                <span className={`allyo-status-tag ${activeConn ? 'allyo-status-tag--conectado' : ''}`}>
+                  {activeConn ? `Conectado (${activeConn.mode})` : 'Desconectado'}
+                </span>
+              </div>
+              <p style={{ margin: 0, fontSize: 13, color: '#5c6862' }}>{catalogSource.description}</p>
+              {activeConn ? (
+                <button type="button" className="secondary-button" onClick={() => handleDisconnectSource(activeConn.id, catalogSource.label)}>
+                  Desconectar
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={connectingProvider === catalogSource.provider}
+                  onClick={() => handleConnectSandboxSource(catalogSource.provider, catalogSource.label, catalogSource.category)}
+                >
+                  {connectingProvider === catalogSource.provider ? 'Conectando...' : 'Conectar (Sandbox)'}
+                </button>
+              )}
+            </article>
+          )
+        })}
+      </div>
+    </section>}
+
+    {tab === 'faturas' && <section className="account-section">
+      <header className="account-section__header"><div><h2>Faturas e método de pagamento</h2><p>Histórico comercial sincronizado do contrato vigente. Nenhuma cobrança automática é disparada em ambiente de teste.</p></div></header>
+      <div className="allyo-grid-2">
+        <article className="allyo-card">
+          <span className="allyo-status-tag allyo-status-tag--ativo">Gestão comercial ManySpace</span>
+          <h3 style={{ margin: '10px 0 6px', fontSize: 16 }}>Condição de pagamento vigente</h3>
+          <p style={{ margin: 0, fontSize: 13, color: '#5c6862' }}>
+            Plano <strong>{plan}</strong> · Status: <strong>{PLAN_STATUS_LABELS[planStatus]}</strong>. Ajustes de cobrança e notas fiscais são sincronizados pelo seu atendimento comercial.
+          </p>
+        </article>
+        <article className="allyo-card">
+          <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Histórico de faturamento ({contracts.length})</h3>
+          {contracts.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 13, color: '#5c6862' }}>Nenhuma fatura ou aditivo contratual registrado ainda.</p>
+          ) : (
+            <div className="floating-panel__list">
+              {contracts.map((contract) => (
+                <div key={contract.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid #ecefe9' }}>
+                  <span>
+                    <strong style={{ display: 'block', fontSize: 13 }}>{contract.title}</strong>
+                    <small style={{ color: '#647069' }}>{formatDate(contract.startsAt)} · {contract.status}</small>
+                  </span>
+                  <strong>{contract.amountCents ? formatCurrency(contract.amountCents) : 'Sob contrato'}</strong>
+                </div>
+              ))}
+            </div>
+          )}
+        </article>
+      </div>
     </section>}
 
     {showInvite && <Modal onClose={() => setShowInvite(false)} labelId="invite-title"><form onSubmit={submitInvite}><ModalHeader id="invite-title" title="Convidar usuário" text="O usuário receberá acesso ao workspace." onClose={() => setShowInvite(false)} /><label>Nome<input value={inviteName} onChange={(event) => setInviteName(event.target.value)} required /></label><label>E-mail<input type="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} required /></label><label>Função<select value={inviteRole} onChange={(event) => setInviteRole(event.target.value)}><option>Membro</option><option>Gestor</option><option>Aprovador</option></select></label><ModalFooter onClose={() => setShowInvite(false)} saving={saving} action="Enviar convite" /></form></Modal>}

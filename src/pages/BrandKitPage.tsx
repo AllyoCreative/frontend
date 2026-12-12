@@ -84,6 +84,7 @@ export function BrandKitPage() {
   const [newColorHex, setNewColorHex] = useState('#004c46')
   const [saving, setSaving] = useState(false)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [sectionTab, setSectionTab] = useState<'overview' | 'identity' | 'design' | 'strategy' | 'files'>('overview')
   const [query, setQuery] = useState('')
   const [dragging, setDragging] = useState(false)
   const dragDepth = useRef(0)
@@ -94,6 +95,12 @@ export function BrandKitPage() {
   const activeFolder = folderState?.brandId === selectedBrandId ? folderState.folder : null
   const selectedFolder = folders.find((folder) => folder.id === activeFolder)
   const selectedBrand = brands.find((brand) => brand.id === selectedBrandId)
+  const visibleFolders = folders.filter((folder) => {
+    if (sectionTab === 'identity') return folder.preview === 'logos' || folder.preview === 'colors' || folder.preview === 'type'
+    if (sectionTab === 'design') return folder.preview === 'ui' || folder.preview === 'images'
+    if (sectionTab === 'strategy') return /estrat|voz|guia|tom/i.test(`${folder.name} ${folder.description}`)
+    return true
+  })
 
   useEffect(() => {
     let active = true
@@ -250,8 +257,29 @@ export function BrandKitPage() {
         <p>Todos os recursos oficiais da marca, organizados em um só lugar.</p>
       </header>
 
+      <div className="allyo-pills" role="tablist" aria-label="Seções do Brand Kit" style={{ marginBottom: 18 }}>
+        {([
+          ['overview', 'Visão geral'],
+          ['identity', 'Identidade'],
+          ['design', 'Design'],
+          ['strategy', 'Estratégia'],
+          ['files', 'Arquivos'],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={sectionTab === key}
+            className={`allyo-pill-btn${sectionTab === key ? ' active' : ''}`}
+            onClick={() => setSectionTab(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       <div className="brand-folder-grid" aria-label="Pastas do Brand Kit">
-        {folders.map((folder) => <button
+        {visibleFolders.map((folder) => <button
           type="button"
           key={folder.id}
           className={`brand-folder brand-folder--${folder.preview}`}

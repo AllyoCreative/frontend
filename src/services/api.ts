@@ -390,6 +390,171 @@ export function resolveStorageUrl(url?: string | null): string {
   return url
 }
 
+export interface InboxConversationItem {
+  id: string
+  sourceType: 'project' | 'thread'
+  projectId: string | null
+  threadId: string | null
+  title: string
+  subtitle: string
+  status: string
+  pinned: boolean
+  unreadCount: number
+  messageCount: number
+  lastMessageText: string
+  lastMessageAuthor: string
+  lastMessageAt: string
+  projectRoute: string | null
+}
+
+export interface InboxThreadMessage {
+  id: string
+  threadId: string
+  authorName: string
+  authorRole: string
+  initials: string
+  text: string
+  attachments: Array<{ name: string; url?: string }>
+  mine: boolean
+  createdAt: string
+}
+
+export interface GlobalLibraryItem {
+  id: string
+  type: 'files' | 'designs' | 'brand' | 'reports'
+  title: string
+  subtitle: string
+  status: string
+  projectId: string | null
+  projectName: string | null
+  brandId: string | null
+  brandName: string | null
+  folderName: string | null
+  contentType: string
+  fileUrl: string | null
+  thumbnailUrl: string | null
+  sizeBytes: number | null
+  favorite: boolean
+  createdAt: string
+}
+
+export interface LoopRunItem {
+  id: string
+  loopId: string
+  idempotencyKey: string
+  status: 'agendado' | 'executado' | 'falhou' | 'sem_fonte'
+  summary: string
+  reportPayload: string
+  errorMessage?: string | null
+  startedAt: string
+  finishedAt?: string | null
+  createdAt: string
+}
+
+export interface WorkspaceLoopItem {
+  id: string
+  name: string
+  description: string
+  prompt: string
+  cadence: 'Diário' | 'Semanal' | 'Mensal'
+  timezone: string
+  status: 'ativo' | 'pausado'
+  sourceType: 'internal_projects' | 'brand_kit' | 'external_ads'
+  brandId?: string | null
+  lastRunAt?: string | null
+  nextRunAt?: string | null
+  createdAt: string
+  runs: LoopRunItem[]
+}
+
+export interface DataSourceConnectionItem {
+  id: string
+  provider: string
+  label: string
+  category: string
+  status: string
+  mode: string
+  config: string
+  lastSyncAt?: string | null
+  updatedAt: string
+}
+
+export interface PerformanceOverviewResponse {
+  period: '7d' | '30d' | '90d'
+  hasExternalSources: boolean
+  connectedSources: DataSourceConnectionItem[]
+  internalMetrics: {
+    projectsTotal: number
+    projectsActive: number
+    tasksTotal: number
+    completedTasks: number
+    designsTotal: number
+    approvedDesigns: number
+    approvalRate: number
+    creditsSpentInPeriod: number
+  }
+  byProject: Array<{
+    projectId: string
+    name: string
+    service: string
+    status: string
+    progress: number
+    tasksCount: number
+    designsCount: number
+    approvedCount: number
+  }>
+  demoData: {
+    isDemo: boolean
+    label: string
+    kpis: Array<{ label: string; value: string; delta: string }>
+    campaigns: Array<{ id: string; name: string; channel: string; spend: string; ctr: string; roas: string; status: string }>
+  } | null
+}
+
+export interface InspirationItemSummary {
+  id: string
+  title: string
+  brandName: string
+  category: string
+  channel: string
+  format: string
+  summary: string
+  accent: string
+  source: 'catalog_allyo' | 'workspace_asset' | 'fixture_local'
+  catalogCode?: string
+  bookmarked: boolean
+  collectionId: string | null
+}
+
+export interface InspirationCollectionSummary {
+  id: string
+  name: string
+  description: string
+  createdAt: string
+  _count?: { bookmarks: number }
+}
+
+export interface WorkspaceNotificationItem {
+  id: string
+  title: string
+  body: string
+  route: string
+  read: boolean
+  createdAt: string
+}
+
+export interface AccountAnalyticsSummary {
+  creditsAvailable: number
+  creditAllowance: number
+  creditsUsed: number
+  totalDebitRecorded: number
+  projectsCount: number
+  tasksCount: number
+  projectsByStatus: Record<string, number>
+  tasksByStatus: Record<string, number>
+  teamUsage: Array<{ id: string; name: string; color: string; creditsUsed: number }>
+}
+
 export const api = {
   // Storage helper
   resolveStorageUrl,
@@ -747,5 +912,191 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
+  },
+
+  // Inbox Global
+  async getInbox(params?: { search?: string; filter?: string }) {
+    const qs = new URLSearchParams()
+    if (params?.search) qs.set('search', params.search)
+    if (params?.filter) qs.set('filter', params.filter)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request<{ items: InboxConversationItem[]; totalUnread: number }>(`/inbox${suffix}`)
+  },
+
+  async createInboxThread(data: { title: string; kind?: 'account' | 'support' | 'briefing'; initialMessage?: string }) {
+    return request<{ id: string; title: string }>('/inbox/threads', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  async getInboxThreadMessages(threadId: string) {
+    return request<{ thread: { id: string; title: string; kind: string; pinned: boolean; unreadCount: number }; messages: InboxThreadMessage[] }>(`/inbox/threads/${threadId}/messages`)
+  },
+
+  async sendInboxThreadMessage(threadId: string, data: { text: string; clientMessageId?: string }) {
+    return request<InboxThreadMessage>(`/inbox/threads/${threadId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  async updateInboxThread(threadId: string, data: { pinned?: boolean; unreadCount?: number }) {
+    return request<{ id: string; pinned: boolean; unreadCount: number }>(`/inbox/threads/${threadId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+
+  async markInboxProjectRead(projectId: string) {
+    return request<{ id: string; unread: number }>(`/inbox/projects/${projectId}/read`, {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    })
+  },
+
+  // Library Global
+  async getLibrary(params?: { search?: string; type?: string; brandId?: string; projectId?: string; status?: string; sort?: string }) {
+    const qs = new URLSearchParams()
+    if (params?.search) qs.set('search', params.search)
+    if (params?.type) qs.set('type', params.type)
+    if (params?.brandId) qs.set('brandId', params.brandId)
+    if (params?.projectId) qs.set('projectId', params.projectId)
+    if (params?.status) qs.set('status', params.status)
+    if (params?.sort) qs.set('sort', params.sort)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request<{
+      items: GlobalLibraryItem[]
+      brands: Array<{ id: string; name: string; color: string }>
+      projects: Array<{ id: string; name: string }>
+      counts: Record<string, number>
+    }>(`/library${suffix}`)
+  },
+
+  // Loops
+  async getLoops() {
+    return request<{ loops: WorkspaceLoopItem[]; defaultTimezone: string }>('/loops')
+  },
+
+  async createLoop(data: {
+    name: string
+    description?: string
+    prompt: string
+    cadence: 'Diário' | 'Semanal' | 'Mensal'
+    timezone: string
+    sourceType: 'internal_projects' | 'brand_kit' | 'external_ads'
+    brandId?: string | null
+  }) {
+    return request<WorkspaceLoopItem>('/loops', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  async updateLoop(id: string, data: Partial<WorkspaceLoopItem>) {
+    return request<WorkspaceLoopItem>(`/loops/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+
+  async deleteLoop(id: string) {
+    return request<{ deleted: boolean; id: string }>(`/loops/${id}`, {
+      method: 'DELETE',
+    })
+  },
+
+  async runLoop(id: string, data?: { idempotencyKey?: string; simulateStatus?: 'executado' | 'agendado' | 'falhou' }) {
+    return request<LoopRunItem>(`/loops/${id}/run`, {
+      method: 'POST',
+      body: JSON.stringify(data || {}),
+    })
+  },
+
+  // Performance
+  async getPerformanceOverview(params?: { period?: '7d' | '30d' | '90d'; demo?: boolean }) {
+    const qs = new URLSearchParams()
+    if (params?.period) qs.set('period', params.period)
+    if (params?.demo) qs.set('demo', 'true')
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request<PerformanceOverviewResponse>(`/performance/overview${suffix}`)
+  },
+
+  // Inspiration
+  async getInspiration(params?: { search?: string; category?: string; channel?: string; savedOnly?: boolean; collectionId?: string }) {
+    const qs = new URLSearchParams()
+    if (params?.search) qs.set('search', params.search)
+    if (params?.category) qs.set('category', params.category)
+    if (params?.channel) qs.set('channel', params.channel)
+    if (params?.savedOnly) qs.set('savedOnly', 'true')
+    if (params?.collectionId) qs.set('collectionId', params.collectionId)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request<{
+      items: InspirationItemSummary[]
+      collections: InspirationCollectionSummary[]
+      categories: string[]
+      channels: string[]
+      bookmarkedCount: number
+    }>(`/inspiration${suffix}`)
+  },
+
+  async saveInspirationBookmark(data: { itemId: string; title: string; brandName: string; category: string; collectionId?: string | null }) {
+    return request<{ id: string }>('/inspiration/bookmarks', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  async removeInspirationBookmark(itemId: string) {
+    return request<{ removed: boolean }>(`/inspiration/bookmarks/${encodeURIComponent(itemId)}`, {
+      method: 'DELETE',
+    })
+  },
+
+  async createInspirationCollection(data: { name: string; description?: string }) {
+    return request<InspirationCollectionSummary>('/inspiration/collections', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  async deleteInspirationCollection(id: string) {
+    return request<{ deleted: boolean }>(`/inspiration/collections/${id}`, {
+      method: 'DELETE',
+    })
+  },
+
+  // Notifications
+  async getNotifications() {
+    return request<{ items: WorkspaceNotificationItem[]; unreadCount: number }>('/notifications')
+  },
+
+  async markAllNotificationsRead() {
+    return request<{ ok: boolean }>('/notifications/read-all', {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    })
+  },
+
+  // Account Data Sources & Analytics
+  async getDataSources() {
+    return request<{ connections: DataSourceConnectionItem[] }>('/account/data-sources')
+  },
+
+  async connectDataSource(data: { provider: string; label: string; category?: string; accountIdentifier?: string }) {
+    return request<DataSourceConnectionItem>('/account/data-sources', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  async disconnectDataSource(id: string) {
+    return request<{ disconnected: boolean }>(`/account/data-sources/${id}`, {
+      method: 'DELETE',
+    })
+  },
+
+  async getAccountAnalytics() {
+    return request<AccountAnalyticsSummary>('/account/analytics')
   },
 }

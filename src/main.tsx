@@ -12,6 +12,7 @@ import './styles/global.css'
 import './styles/figma-theme.css'
 import './styles/format-configurator.css'
 import './styles/brief-studio.css'
+import './styles/superside-shell.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -327,6 +327,9 @@ export function NewProjectPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const fixedProjectId = searchParams.get('projectId') || ''
+  const initialServiceParam = searchParams.get('servico') || ''
+  const initialPromptParam = searchParams.get('prompt') || ''
+  const initialRefParam = searchParams.get('ref') || ''
   const { addProject, notify, account, refreshAccount, projects } = useApp()
   const [products, setProducts] = useState<CatalogProduct[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -501,6 +504,31 @@ export function NewProjectPage() {
     })
     return () => { active = false }
   }, [])
+
+  const queryPrefillRef = useRef(false)
+  useEffect(() => {
+    if (!loaded || queryPrefillRef.current || products.length === 0) return
+    if (!initialServiceParam && !initialPromptParam && !initialRefParam) return
+    queryPrefillRef.current = true
+    if (initialServiceParam) {
+      const targetNorm = normalizeText(initialServiceParam)
+      const matched = products.find(
+        (p) =>
+          normalizeText(p.code) === targetNorm ||
+          normalizeText(p.name) === targetNorm ||
+          normalizeText(p.name).includes(targetNorm)
+      )
+      if (matched) {
+        selectProduct(matched)
+        if (initialPromptParam) setOverview(initialPromptParam)
+        if (initialRefParam) setReferenceLinks([initialRefParam])
+        return
+      }
+      setCatalogSearch(initialServiceParam)
+    }
+    if (initialPromptParam) setOverview(initialPromptParam)
+    if (initialRefParam) setReferenceLinks([initialRefParam])
+  })
 
   useEffect(() => {
     if (!selected || step === 'catalog' || step === 'success') return

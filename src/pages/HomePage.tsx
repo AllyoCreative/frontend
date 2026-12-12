@@ -1,21 +1,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AtSign, ChevronRight, Link2, Loader2, Mic } from 'lucide-react'
+import {
+  ArrowLeft,
+  AtSign,
+  BarChart3,
+  BookOpen,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Image as ImageIcon,
+  Link2,
+  Loader2,
+  Mic,
+  Palette,
+  Paperclip,
+  Plus,
+  Sparkles,
+  X,
+} from 'lucide-react'
 import { useApp, type ProjectWithTasks } from '../AppContext'
 import { figmaAsset } from '../assets/figma'
 import { StatusPill } from '../components/StatusPill'
 import { AllyoBriefStudio } from '../components/briefStudio/AllyoBriefStudio'
 import { useSpeechToText } from '../components/briefStudio/useSpeechToText'
-import { api, type ClientDashboardSummary } from '../services/api'
+import { api, type CatalogProduct, type ClientDashboardSummary, type DataSourceConnectionItem } from '../services/api'
 
 type AssetName = Parameters<typeof figmaAsset>[0]
+type HomePopoverId = 'credits' | 'add' | 'sources' | 'create' | 'brief' | 'analyze' | null
+type AddViewId = 'main' | 'brand' | 'people'
 
 const recentTimestamp = (item: { updatedAt?: string; createdAt?: string }) => new Date(item.updatedAt || item.createdAt || 0).getTime() || 0
 
-const suggestions: Array<{ label: string; asset: AssetName }> = [
-  { label: 'Sobre a Allyo (8)', asset: 'home.imgGroup3' },
-  { label: 'Insights do projeto', asset: 'home.imgVector11' },
-  { label: 'Elaborar um briefing', asset: 'home.imgVector12' },
+const BRIEF_FALLBACK_SERVICES: Array<{ code: string; name: string; category: string; credits: number; slaHours: number }> = [
+  { code: 'social-post', name: 'Posts e Carrosséis Sociais', category: 'Redes Sociais', credits: 2, slaHours: 48 },
+  { code: 'ad-creative', name: 'Criativos para Anúncios', category: 'Performance', credits: 3, slaHours: 48 },
+  { code: 'landing-page', name: 'Landing Page de Conversão', category: 'Web & Digital', credits: 6, slaHours: 72 },
+  { code: 'video-reels', name: 'Vídeos Curtos e Reels', category: 'Vídeo & Motion', credits: 5, slaHours: 72 },
+  { code: 'pitch-deck', name: 'Apresentação e Pitch Deck', category: 'Apresentações', credits: 4, slaHours: 48 },
+  { code: 'branding-kit', name: 'Desdobramento de Identidade', category: 'Marca', credits: 4, slaHours: 48 },
 ]
 
 function FigmaIcon({ asset, className = '' }: { asset: AssetName; className?: string }) {
@@ -23,11 +46,18 @@ function FigmaIcon({ asset, className = '' }: { asset: AssetName; className?: st
 }
 
 export function HomePage() {
-  const { projects, currentUser, account, allyoTeam, notify } = useApp()
+  const { projects, currentUser, account, allyoTeam, brands, members, notify } = useApp()
   const navigate = useNavigate()
   const [prompt, setPrompt] = useState('')
   const [speechBasePrompt, setSpeechBasePrompt] = useState('')
   const [linkedRefProjectId, setLinkedRefProjectId] = useState('')
+  const [composerMode, setComposerMode] = useState<string | null>(null)
+  const [attachedFileNames, setAttachedFileNames] = useState<string[]>([])
+  const [openPopover, setOpenPopover] = useState<HomePopoverId>(null)
+  const [addView, setAddView] = useState<AddViewId>('main')
+  const [briefPage, setBriefPage] = useState(0)
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([])
+  const [dataSources, setDataSources] = useState<DataSourceConnectionItem[]>([])
   const [activeStudioPrompt, setActiveStudioPrompt] = useState<string | null>(null)
   const [isLaunchingStudio, setIsLaunchingStudio] = useState(false)
   const [launchStatusText, setLaunchStatusText] = useState('Iniciando o Allyo Brief Studio...')
@@ -39,7 +69,10 @@ export function HomePage() {
   } | null>(null)
   const [mentionIndex, setMentionIndex] = useState(0)
   const [dashboard, setDashboard] = useState<ClientDashboardSummary | null>(null)
+
   const promptInputRef = useRef<HTMLInputElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const lastPopoverTriggerRef = useRef<HTMLButtonElement | null>(null)
 
   const handleSpeechTranscript = useCallback(
     (transcript: string, isFinal: boolean) => {
@@ -83,13 +116,61 @@ export function HomePage() {
     api.getClientDashboard().then((summary) => {
       if (active) setDashboard(summary)
     }).catch(() => {
-      // A lista de projetos continua sendo usada como fallback offline.
+      // Fallback para lista de projetos local
+    })
+    api.getCatalog().then((res) => {
+      if (active && res.products) setCatalogProducts(res.products)
+    }).catch(() => {
+      // Fallback para lista resumida
+    })
+    api.getDataSources().then((res) => {
+      if (active && res.connections) setDataSources(res.connections.filter((c) => c.status === 'conectado'))
+    }).catch(() => {
+      // Offline / mock fallback
     })
     return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    if (!openPopover) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpenPopover(null)
+        setAddView('main')
+        lastPopoverTriggerRef.current?.focus()
+      }
+    }
+    const handleMouseDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (!target) return
+      if (target.closest('.home-popover') || target.closest('[data-home-trigger]')) return
+      setOpenPopover(null)
+      setAddView('main')
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('mousedown', handleMouseDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('mousedown', handleMouseDown)
+    }
+  }, [openPopover])
+
+  const toggleHomePopover = (id: Exclude<HomePopoverId, null>, trigger: HTMLButtonElement | null) => {
+    if (openPopover === id) {
+      setOpenPopover(null)
+      setAddView('main')
+      return
+    }
+    lastPopoverTriggerRef.current = trigger
+    setAddView('main')
+    setOpenPopover(id)
+  }
+
   const tasks = useMemo(() => {
-    if (!dashboard) return [...projectTasks].sort((left, right) => recentTimestamp(right) - recentTimestamp(left)).slice(0, 5)
+    if (!dashboard || !Array.isArray(dashboard.tasks)) {
+      return [...projectTasks].sort((left, right) => recentTimestamp(right) - recentTimestamp(left)).slice(0, 5)
+    }
     const liveTasks = new Map(projectTasks.map((task) => [task.id, task]))
     return dashboard.tasks.map((task) => {
       const liveTask = liveTasks.get(task.id)
@@ -104,14 +185,39 @@ export function HomePage() {
       } : task
     }).sort((left, right) => recentTimestamp(right) - recentTimestamp(left)).slice(0, 5)
   }, [dashboard, projectTasks])
-  const totalTaskCount = dashboard?.metrics.queueCount ?? projectTasks.length
+
+  const totalTaskCount = dashboard?.metrics?.queueCount ?? projectTasks.length
+  const averageRating = dashboard?.metrics?.averageRating ?? null
   const firstName = currentUser?.name ? currentUser.name.split(' ')[0] : 'você'
 
   const availableCredits = account?.workspace.creditsAvailable ?? 0
+  const creditAllowance = account?.workspace.creditAllowance ?? availableCredits
+  const creditBank = account?.workspace.creditBank ?? 0
   const creditsUsed = account?.workspace.creditsUsed ?? 0
   const teams = account?.teams ?? []
-  const totalCredits = Math.max(0, availableCredits + creditsUsed)
-  const percentAvailable = totalCredits > 0 ? Math.min(100, Math.round((availableCredits / totalCredits) * 100)) : 0
+  const totalCredits = Math.max(1, availableCredits + creditsUsed)
+  const percentAvailable = Math.min(100, Math.round((availableCredits / totalCredits) * 100))
+
+  const briefServices = useMemo(() => {
+    if (catalogProducts.length > 0) {
+      return catalogProducts.slice(0, 18).map((item) => ({
+        code: item.code,
+        name: item.name,
+        category: item.category,
+        credits: item.credits.original,
+        slaHours: item.slaHours,
+      }))
+    }
+    return BRIEF_FALLBACK_SERVICES
+  }, [catalogProducts])
+
+  const briefPageSize = 3
+  const briefTotalPages = Math.max(1, Math.ceil(briefServices.length / briefPageSize))
+  const safeBriefPage = Math.min(briefPage, briefTotalPages - 1)
+  const visibleBriefServices = briefServices.slice(
+    safeBriefPage * briefPageSize,
+    safeBriefPage * briefPageSize + briefPageSize
+  )
 
   const detectInlineMention = (value: string, cursor: number) => {
     const slice = value.slice(0, cursor)
@@ -159,7 +265,6 @@ export function HomePage() {
       setMentionMatch(null)
     }
 
-    // Clear linkedRefProjectId if the project name was deleted from the text
     if (linkedRefProjectId) {
       const linkedProj = projects.find((p) => p.id === linkedRefProjectId)
       if (linkedProj && !nextValue.toLowerCase().includes(linkedProj.name.toLowerCase())) {
@@ -185,6 +290,18 @@ export function HomePage() {
     setPrompt(nextPrompt)
     setLinkedRefProjectId(project.id)
     setMentionMatch(null)
+    window.requestAnimationFrame(() => {
+      promptInputRef.current?.focus()
+    })
+  }
+
+  const appendReferenceToPrompt = (tokenText: string) => {
+    setPrompt((curr) => {
+      const base = curr.trim()
+      return base ? `${base} ${tokenText} ` : `${tokenText} `
+    })
+    setOpenPopover(null)
+    setAddView('main')
     window.requestAnimationFrame(() => {
       promptInputRef.current?.focus()
     })
@@ -229,6 +346,7 @@ export function HomePage() {
     if (isLaunchingStudio) return
     stopListening()
     setMentionMatch(null)
+    setOpenPopover(null)
     setIsLaunchingStudio(true)
     setLaunchStatusText('Interpretando sua solicitação...')
     window.setTimeout(() => {
@@ -236,7 +354,9 @@ export function HomePage() {
     }, 340)
     window.setTimeout(() => {
       setIsLaunchingStudio(false)
-      setActiveStudioPrompt(targetPrompt)
+      const modePrefix = composerMode ? `[${composerMode}] ` : ''
+      const filesSuffix = attachedFileNames.length > 0 ? ` (Anexos: ${attachedFileNames.join(', ')})` : ''
+      setActiveStudioPrompt(`${modePrefix}${targetPrompt}${filesSuffix}`)
     }, 680)
   }
 
@@ -271,17 +391,6 @@ export function HomePage() {
     }
   }
 
-  const handleSuggestionClick = (label: string) => {
-    const cleanLabel = label.replace(' (8)', '').trim()
-    if (cleanLabel === 'Elaborar um briefing') {
-      const text = prompt.trim() || 'Me ajude a escrever o briefing para novos anúncios de redes sociais com variações de copy'
-      setPrompt(text)
-      launchStudioWithTransition(text)
-      return
-    }
-    launchStudioWithTransition(cleanLabel)
-  }
-
   return (
     <div className="page home-page" data-node-id="1:16">
       {activeStudioPrompt && (
@@ -293,10 +402,69 @@ export function HomePage() {
       )}
 
       <section className={`home-hero ${isLaunchingStudio ? 'is-launching' : ''}`} data-node-id="9:12">
-        <button className="home-catalog-link" onClick={() => navigate('/novo-projeto')}>
-          Briefing do catálogo
-          <FigmaIcon asset="home.imgEvaDiagonalArrowRightUpFill" />
-        </button>
+        <div className="home-hero__topbar">
+          <button className="home-catalog-link" onClick={() => navigate('/novo-projeto')}>
+            Briefing do catálogo
+            <FigmaIcon asset="home.imgEvaDiagonalArrowRightUpFill" />
+          </button>
+
+          <div className="home-anchor-wrap">
+            <button
+              type="button"
+              className="home-credits-pill"
+              data-home-trigger
+              aria-controls="credits-panel"
+              aria-expanded={openPopover === 'credits'}
+              aria-label={`Créditos disponíveis: ${availableCredits} de ${totalCredits}`}
+              onClick={(e) => toggleHomePopover('credits', e.currentTarget)}
+            >
+              <span
+                className="home-credits-pill__ring"
+                style={{
+                  background: `conic-gradient(#d0f08e ${percentAvailable}%, rgba(255,255,255,0.22) 0)`,
+                }}
+                aria-hidden="true"
+              />
+              <span className="home-credits-pill__meta">
+                <small>Créditos</small>
+                <strong>{availableCredits} disp.</strong>
+              </span>
+              <ChevronDown size={15} />
+            </button>
+
+            {openPopover === 'credits' && (
+              <section id="credits-panel" className="home-popover home-popover--right" aria-labelledby="credits-popover-title" role="dialog">
+                <header className="floating-panel__header">
+                  <h2 id="credits-popover-title">Saldo e Créditos</h2>
+                  <button type="button" className="floating-panel__close" onClick={() => setOpenPopover(null)} aria-label="Fechar resumo de créditos">
+                    ×
+                  </button>
+                </header>
+                <div style={{ display: 'grid', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                    <strong style={{ fontSize: 24 }}>{availableCredits}</strong>
+                    <span style={{ color: '#616d66', fontSize: 13 }}>de {creditAllowance} créditos do ciclo</span>
+                  </div>
+                  <div className="floating-panel__progress-bar">
+                    <i style={{ width: `${percentAvailable}%` }} />
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#53605a' }}>
+                    <span>Usados no ciclo: <strong>{creditsUsed}</strong></span>
+                    <span>Banco acumulado: <strong>{creditBank}</strong></span>
+                  </div>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    style={{ width: '100%', justifyContent: 'center' }}
+                    onClick={() => navigate('/conta?tab=creditos')}
+                  >
+                    Ver extrato e adquirir pacotes
+                  </button>
+                </div>
+              </section>
+            )}
+          </div>
+        </div>
 
         <div className="home-hero__content">
           <h1>Vamos arrasar nessa campanha, {firstName}.</h1>
@@ -306,6 +474,31 @@ export function HomePage() {
               className={`prompt-box ${isListening ? 'is-listening' : ''} ${isLaunchingStudio ? 'is-submitting' : ''}`}
               onSubmit={submitPrompt}
             >
+              <button
+                type="button"
+                className="prompt-mention-trigger"
+                data-home-trigger
+                aria-controls="add-panel"
+                aria-expanded={openPopover === 'add'}
+                aria-label="Adicionar recursos ao prompt"
+                title="Adicionar ao prompt"
+                onClick={(e) => toggleHomePopover('add', e.currentTarget)}
+              >
+                {openPopover === 'add' ? <X size={17} /> : <Plus size={18} />}
+              </button>
+
+              {composerMode && (
+                <button
+                  type="button"
+                  className="composer-mode-chip"
+                  onClick={() => setComposerMode(null)}
+                  aria-label={`Remover modo ${composerMode}`}
+                >
+                  <span>{composerMode}</span>
+                  <X size={12} />
+                </button>
+              )}
+
               <input
                 ref={promptInputRef}
                 value={prompt}
@@ -325,6 +518,18 @@ export function HomePage() {
                   {linkedProjectObj.name}
                 </span>
               )}
+
+              <button
+                type="button"
+                className="composer-sources-btn"
+                data-home-trigger
+                aria-controls="sources-panel"
+                aria-expanded={openPopover === 'sources'}
+                onClick={(e) => toggleHomePopover('sources', e.currentTarget)}
+              >
+                <span>Fontes{dataSources.length > 0 ? ` (${dataSources.length})` : ''}</span>
+                <ChevronDown size={13} />
+              </button>
 
               {projects.length > 0 && (
                 <button
@@ -364,7 +569,176 @@ export function HomePage() {
               </button>
             </form>
 
-            {/* Inline Project Autocomplete Popover when typing @ or "projeto ..." */}
+            {openPopover === 'add' && (
+              <section id="add-panel" className="home-popover home-popover--left" aria-label="Adicionar ao prompt" role="dialog">
+                {addView === 'main' && (
+                  <div className="floating-panel__list">
+                    <button type="button" className="floating-panel__row" onClick={() => { setComposerMode('Elaborar briefing'); setOpenPopover(null) }}>
+                      <span className="floating-panel__row-main"><FileText size={16} /><span>Elaborar briefing</span></span>
+                    </button>
+                    <button type="button" className="floating-panel__row" onClick={() => { setComposerMode('Criar ativo'); setOpenPopover(null) }}>
+                      <span className="floating-panel__row-main"><ImageIcon size={16} /><span>Criar ativo criativo</span></span>
+                    </button>
+                    <button type="button" className="floating-panel__row" onClick={() => { setComposerMode('Insights'); setOpenPopover(null) }}>
+                      <span className="floating-panel__row-main"><Sparkles size={16} /><span>Insights do projeto</span></span>
+                    </button>
+                    <div style={{ height: 1, background: '#ecefe9', margin: '4px 0' }} />
+                    <button type="button" className="floating-panel__row" onClick={() => fileInputRef.current?.click()}>
+                      <span className="floating-panel__row-main"><Paperclip size={16} /><span>Anexar fotos ou arquivos</span></span>
+                    </button>
+                    <button type="button" className="floating-panel__row" onClick={() => navigate('/library')}>
+                      <span className="floating-panel__row-main"><BookOpen size={16} /><span>Adicionar da Biblioteca</span></span>
+                    </button>
+                    <button type="button" className="floating-panel__row" onClick={() => setAddView('brand')}>
+                      <span className="floating-panel__row-main"><Palette size={16} /><span>Referenciar Brand Kit</span></span>
+                      <ChevronRight size={15} />
+                    </button>
+                    <button type="button" className="floating-panel__row" onClick={() => setAddView('people')}>
+                      <span className="floating-panel__row-main"><AtSign size={16} /><span>Referenciar projetos e pessoas</span></span>
+                      <ChevronRight size={15} />
+                    </button>
+                  </div>
+                )}
+
+                {addView === 'brand' && (
+                  <div>
+                    <header className="floating-panel__header">
+                      <button type="button" className="floating-panel__quiet" onClick={() => setAddView('main')}>
+                        <ArrowLeft size={14} style={{ display: 'inline', verticalAlign: 'text-bottom' }} /> Voltar
+                      </button>
+                      <h3>Brand Kits</h3>
+                    </header>
+                    <div className="floating-panel__list">
+                      {brands.length === 0 ? (
+                        <button type="button" className="floating-panel__row" onClick={() => navigate('/brand-kit')}>
+                          Configurar marca no Brand Kit
+                        </button>
+                      ) : (
+                        brands.map((brand) => (
+                          <button
+                            key={brand.id}
+                            type="button"
+                            className="floating-panel__row"
+                            onClick={() => appendReferenceToPrompt(`[Marca: ${brand.name}]`)}
+                          >
+                            <span className="floating-panel__row-main">
+                              <span style={{ width: 10, height: 10, borderRadius: 3, background: brand.color }} />
+                              <span>{brand.name}</span>
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {addView === 'people' && (
+                  <div>
+                    <header className="floating-panel__header">
+                      <button type="button" className="floating-panel__quiet" onClick={() => setAddView('main')}>
+                        <ArrowLeft size={14} style={{ display: 'inline', verticalAlign: 'text-bottom' }} /> Voltar
+                      </button>
+                      <h3>Projetos e pessoas</h3>
+                    </header>
+                    <div className="floating-panel__list">
+                      {projects.slice(0, 4).map((proj) => (
+                        <button
+                          key={proj.id}
+                          type="button"
+                          className="floating-panel__row"
+                          onClick={() => {
+                            setLinkedRefProjectId(proj.id)
+                            appendReferenceToPrompt(`@${proj.name}`)
+                          }}
+                        >
+                          <span className="floating-panel__row-main"><Link2 size={14} /><span>{proj.name}</span></span>
+                        </button>
+                      ))}
+                      {members.slice(0, 4).map((member) => (
+                        <button
+                          key={member.id}
+                          type="button"
+                          className="floating-panel__row"
+                          onClick={() => appendReferenceToPrompt(`@${member.name}`)}
+                        >
+                          <span className="floating-panel__row-main"><AtSign size={14} /><span>{member.name}</span></span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {openPopover === 'sources' && (
+              <section id="sources-panel" className="home-popover home-popover--right" aria-label="Fontes de dados" role="dialog">
+                <header className="floating-panel__header">
+                  <h2>Fontes de dados</h2>
+                  <button type="button" className="floating-panel__quiet" onClick={() => navigate('/conta?tab=fontes')}>
+                    Gerenciar ↗
+                  </button>
+                </header>
+                {dataSources.length === 0 ? (
+                  <div style={{ display: 'grid', gap: 10, padding: '6px 4px' }}>
+                    <p style={{ margin: 0, fontSize: 13, color: '#5c6862' }}>
+                      Nenhuma fonte de mídia conectada neste workspace ainda.
+                    </p>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={() => navigate('/conta?tab=fontes')}
+                    >
+                      Conectar fonte de dados
+                    </button>
+                  </div>
+                ) : (
+                  <div className="floating-panel__list">
+                    {dataSources.map((src) => (
+                      <button
+                        key={src.id}
+                        type="button"
+                        className="floating-panel__row"
+                        onClick={() => appendReferenceToPrompt(`[Fonte: ${src.label}]`)}
+                      >
+                        <span className="floating-panel__row-text">
+                          <strong>{src.label}</strong>
+                          <small>{src.provider} · modo {src.mode}</small>
+                        </span>
+                        <span className="allyo-status-tag allyo-status-tag--conectado">Conectado</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                const files = Array.from(e.target.files || [])
+                if (files.length > 0) {
+                  setAttachedFileNames((prev) => [...prev, ...files.map((f) => f.name)])
+                  notify(`${files.length} arquivo(s) anexado(s) ao prompt.`)
+                }
+                e.target.value = ''
+              }}
+            />
+
+            {attachedFileNames.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                {attachedFileNames.map((fileName, idx) => (
+                  <span key={`${fileName}-${idx}`} className="composer-mode-chip">
+                    <Paperclip size={11} />
+                    <span>{fileName}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Inline Project Autocomplete Popover */}
             {mentionMatch && mentionCandidates.length > 0 && (
               <div className="prompt-mention-popover" role="listbox" aria-label="Projetos para referenciar">
                 <div className="prompt-mention-popover__header">
@@ -399,16 +773,147 @@ export function HomePage() {
             )}
           </div>
 
-          <div className="home-suggestions">
-            <span className="suggestion-label">Sugestões de prompts:</span>
-            <div className="prompt-suggestions">
-              {suggestions.map(({ label, asset }) => (
-                <button key={label} type="button" onClick={() => handleSuggestionClick(label)}>
-                  <FigmaIcon asset={asset} />
-                  <strong>{label}</strong>
-                </button>
-              ))}
+          <div className="home-suggestions home-anchor-wrap">
+            <span className="suggestion-label">Início rápido:</span>
+            <div className="prompt-suggestions" role="group" aria-label="Atalhos de criação e análise">
+              <button
+                type="button"
+                data-home-trigger
+                aria-controls="create-panel"
+                aria-expanded={openPopover === 'create'}
+                onClick={(e) => toggleHomePopover('create', e.currentTarget)}
+              >
+                <Sparkles size={15} />
+                <strong>Criar</strong>
+              </button>
+              <button
+                type="button"
+                data-home-trigger
+                aria-controls="brief-panel"
+                aria-expanded={openPopover === 'brief'}
+                onClick={(e) => toggleHomePopover('brief', e.currentTarget)}
+              >
+                <FileText size={15} />
+                <strong>Briefing</strong>
+              </button>
+              <button
+                type="button"
+                data-home-trigger
+                aria-controls="analyze-panel"
+                aria-expanded={openPopover === 'analyze'}
+                onClick={(e) => toggleHomePopover('analyze', e.currentTarget)}
+              >
+                <BarChart3 size={15} />
+                <strong>Analisar</strong>
+              </button>
             </div>
+
+            {openPopover === 'create' && (
+              <section id="create-panel" className="home-popover home-popover--left home-popover--wide" aria-label="Criar" role="dialog">
+                <header className="floating-panel__header">
+                  <h2><Sparkles size={15} /> Criar com a Allyo</h2>
+                  <button type="button" className="floating-panel__close" onClick={() => setOpenPopover(null)} aria-label="Fechar painel Criar">×</button>
+                </header>
+                <div className="floating-panel__list">
+                  <button
+                    type="button"
+                    className="floating-panel__row"
+                    onClick={() => launchStudioWithTransition('Elaborar um briefing completo de campanha usando o Brand Kit da conta')}
+                  >
+                    <span className="floating-panel__row-text">
+                      <strong>Gerar peças on-brand</strong>
+                      <small>Estruture o briefing no Allyo Studio já alinhado com sua marca.</small>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="floating-panel__row"
+                    onClick={() => navigate('/inspiration')}
+                  >
+                    <span className="floating-panel__row-text">
+                      <strong>Explorar referências e formatos</strong>
+                      <small>Veja formatos validados e crie a partir de uma coleção.</small>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="floating-panel__row"
+                    onClick={() => navigate('/novo-projeto')}
+                  >
+                    <span className="floating-panel__row-text">
+                      <strong>Abrir catálogo completo de serviços</strong>
+                      <small>Escolha entregáveis com cálculo automático de SLA e créditos.</small>
+                    </span>
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {openPopover === 'brief' && (
+              <section id="brief-panel" className="home-popover home-popover--left home-popover--wide" aria-label="Briefing" role="dialog">
+                <header className="floating-panel__header">
+                  <h2><FileText size={15} /> Briefing do catálogo</h2>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 12, color: '#616d66' }}>{safeBriefPage + 1}/{briefTotalPages}</span>
+                    <button
+                      type="button"
+                      className="floating-panel__close"
+                      aria-label="Serviços anteriores"
+                      onClick={() => setBriefPage((p) => (p - 1 + briefTotalPages) % briefTotalPages)}
+                    >
+                      <ChevronLeft size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="floating-panel__close"
+                      aria-label="Próximos serviços"
+                      onClick={() => setBriefPage((p) => (p + 1) % briefTotalPages)}
+                    >
+                      <ChevronRight size={15} />
+                    </button>
+                    <button type="button" className="floating-panel__close" onClick={() => setOpenPopover(null)} aria-label="Fechar painel Briefing">×</button>
+                  </div>
+                </header>
+                <div className="quick-start-grid">
+                  {visibleBriefServices.map((srv) => (
+                    <button
+                      key={srv.code}
+                      type="button"
+                      className="brief-carousel-card"
+                      onClick={() => navigate(`/novo-projeto?servico=${encodeURIComponent(srv.code)}`)}
+                    >
+                      <small>{srv.category}</small>
+                      <strong>{srv.name}</strong>
+                      <span>{srv.credits} cr · SLA {srv.slaHours}h</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {openPopover === 'analyze' && (
+              <section id="analyze-panel" className="home-popover home-popover--left home-popover--wide" aria-label="Analisar" role="dialog">
+                <header className="floating-panel__header">
+                  <h2><BarChart3 size={15} /> Analisar resultados e projetos</h2>
+                  <button type="button" className="floating-panel__close" onClick={() => setOpenPopover(null)} aria-label="Fechar painel Analisar">×</button>
+                </header>
+                <div className="floating-panel__list">
+                  <button type="button" className="floating-panel__row" onClick={() => navigate('/performance')}>
+                    <span>Abrir painel de Performance e métricas do workspace</span>
+                  </button>
+                  <button type="button" className="floating-panel__row" onClick={() => navigate('/loops')}>
+                    <span>Configurar Loop recorrente de diagnóstico semanal</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="floating-panel__row"
+                    onClick={() => launchStudioWithTransition('Analisar andamento e entregas dos projetos abertos neste mês')}
+                  >
+                    <span>Gerar insights sobre meus projetos e entregas em revisão</span>
+                  </button>
+                </div>
+              </section>
+            )}
           </div>
         </div>
 
@@ -423,6 +928,11 @@ export function HomePage() {
             <header className="home-card__header">
               <h2>Suas tarefas</h2>
               <div className="home-task-header-metrics">
+                {averageRating != null && (
+                  <span className="home-rating-summary" style={{ fontSize: 12, fontWeight: 700, color: '#004c46', marginRight: 6 }}>
+                    ★ {averageRating.toFixed(1).replace('.', ',')}
+                  </span>
+                )}
                 {totalTaskCount > 0 && <span className="home-task-count">{totalTaskCount}</span>}
               </div>
             </header>
@@ -479,7 +989,6 @@ export function HomePage() {
                       <small>com prazo de {project.deadline || 'A definir'}</small>
                       <StatusPill status={project.status} />
                     </span>
-
                   </button>
                 ))
               )}
@@ -520,7 +1029,7 @@ export function HomePage() {
                         {member.avatarInitials || memberFirst.slice(0, 2).toUpperCase()}
                       </span>
                       <span><strong>{member.name}</strong><small>{member.jobTitle || (member.role === 'ADMIN' ? 'Administrador' : 'Membro')}</small></span>
-                      <button onClick={() => notify(`Conversa com ${memberFirst} aberta`)}>
+                      <button onClick={() => navigate('/inbox')}>
                         <FigmaIcon asset="home.imgOcticonPlay16" />
                         Falar com {memberFirst}
                       </button>

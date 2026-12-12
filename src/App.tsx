@@ -16,6 +16,11 @@ const BrandBrainPage = lazy(() => import('./pages/BrandBrainPage').then((module)
 const NewProjectPage = lazy(() => import('./pages/NewProjectPage').then((module) => ({ default: module.NewProjectPage })))
 const AccountPage = lazy(() => import('./pages/AccountPage').then((module) => ({ default: module.AccountPage })))
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })))
+const InboxPage = lazy(() => import('./pages/InboxPage').then((module) => ({ default: module.InboxPage })))
+const LibraryPage = lazy(() => import('./pages/LibraryPage').then((module) => ({ default: module.LibraryPage })))
+const LoopsPage = lazy(() => import('./pages/LoopsPage').then((module) => ({ default: module.LoopsPage })))
+const PerformancePage = lazy(() => import('./pages/PerformancePage').then((module) => ({ default: module.PerformancePage })))
+const InspirationPage = lazy(() => import('./pages/InspirationPage').then((module) => ({ default: module.InspirationPage })))
 
 const IMPERSONATION_STORAGE_KEY = 'allyo-impersonation'
 
@@ -150,13 +155,21 @@ export default function App() {
               <AppShell>
                 <Routes>
                   <Route path="/" element={<HomePage />} />
+                  <Route path="/inbox" element={<InboxPage />} />
+                  <Route path="/inbox/:threadId" element={<InboxPage />} />
                   <Route path="/projetos" element={<ProjectsPage />} />
                   <Route path="/projetos/:id" element={<ProjectDetailPage />} />
                   <Route path="/projetos/:id/:tab" element={<ProjectDetailPage />} />
+                  <Route path="/library" element={<LibraryPage />} />
                   <Route path="/brand-kit" element={<BrandKitPage />} />
                   {canAccessBrandBrain && <Route path="/brand-brain" element={<BrandBrainPage />} />}
+                  <Route path="/loops" element={<LoopsPage />} />
+                  <Route path="/loops/:id" element={<LoopsPage />} />
+                  <Route path="/performance" element={<PerformancePage />} />
+                  <Route path="/inspiration" element={<InspirationPage />} />
                   <Route path="/conta" element={<AccountPage onLogout={logout} />} />
                   <Route path="/perfil" element={<ProfilePage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </AppShell>
             )}
