@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Download, FileText, FolderPlus, LayoutGrid, List, Palette, Search, Trash2, Upload, X } from 'lucide-react'
+import { Download, FileText, FolderPlus, LayoutGrid, List, Palette, PanelLeft, Search, Trash2, Upload, X } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { figmaAsset } from '../assets/figma'
 import { SsIcon } from '../components/SupersideIcons'
@@ -283,7 +283,7 @@ export function BrandKitPage() {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <SsIcon id="library" />
+            <PanelLeft size={16} strokeWidth={1.7} />
           </button>
           <h2>Brand Kit</h2>
         </header>

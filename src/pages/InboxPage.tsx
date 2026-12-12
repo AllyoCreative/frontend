@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, PanelLeft } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { SsIcon } from '../components/SupersideIcons'
 import { api, type InboxConversationItem, type InboxThreadMessage } from '../services/api'
@@ -202,7 +202,7 @@ export function InboxPage() {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <SsIcon id="library" />
+            <PanelLeft size={16} strokeWidth={1.7} />
           </button>
           <h2>Inbox</h2>
           <div className="ui-tools">

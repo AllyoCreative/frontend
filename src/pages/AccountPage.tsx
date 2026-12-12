@@ -2,48 +2,79 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  ArrowLeftRight,
+  Box,
   Check,
   ChevronRight,
+  CircleUser,
+  CreditCard,
   Download,
   Eye,
+  File,
+  FileText,
+  LayoutGrid,
   LogOut,
+  PanelLeft,
   Pencil,
+  PieChart,
+  Plug,
+  Radio,
   ReceiptText,
   ShoppingBag,
   Sparkles,
   Trash2,
+  TrendingUp,
+  Users,
   X,
 } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { useApp } from '../AppContext'
-import { SsIcon, type SsIconId } from '../components/SupersideIcons'
+import { SsIcon } from '../components/SupersideIcons'
 import { allyoPlanEntitlements } from '../config/allyoPlans'
 import { api, type AccountAnalyticsSummary, type DataSourceConnectionItem, type ManagedBrandSummary } from '../services/api'
 
-type AccountTab = 'visao' | 'analytics' | 'creditos' | 'contratos' | 'faturas' | 'time' | 'marcas' | 'fontes'
+type AccountTab =
+  | 'visao'
+  | 'analytics'
+  | 'creditos'
+  | 'uso'
+  | 'marcas'
+  | 'time'
+  | 'integracoes'
+  | 'fontes'
+  | 'detalhamentos'
+  | 'contratos'
+  | 'faturas'
+  | 'pagamento'
+
 const TEAM_COLORS = ['#cfe8df', '#d9defb', '#f7d5e8', '#f8e5bd', '#cfe5f4', '#dcebc8']
 
-const ACCOUNT_GROUPS: Array<{ caption: string; items: Array<{ id: AccountTab; icon: SsIconId; label: string }> }> = [
+const ACCOUNT_GROUPS: Array<{ caption: string; items: Array<{ id: AccountTab; icon: LucideIcon; label: string }> }> = [
   {
     caption: 'Visão geral',
     items: [
-      { id: 'visao', icon: 'library', label: 'Visão geral' },
-      { id: 'analytics', icon: 'performance', label: 'Uso e analytics' },
-      { id: 'creditos', icon: 'loop', label: 'Créditos e saldo' },
-      { id: 'marcas', icon: 'account', label: 'Marcas' },
-      { id: 'time', icon: 'invite', label: 'Membros e equipes' },
+      { id: 'visao', icon: LayoutGrid, label: 'Visão geral' },
+      { id: 'analytics', icon: TrendingUp, label: 'Analytics' },
+      { id: 'creditos', icon: ArrowLeftRight, label: 'Saldo' },
+      { id: 'uso', icon: PieChart, label: 'Uso' },
+      { id: 'marcas', icon: CircleUser, label: 'Perfil e marcas' },
+      { id: 'time', icon: Users, label: 'Membros' },
     ],
   },
   {
     caption: 'Conectores',
     items: [
-      { id: 'fontes', icon: 'performance', label: 'Fontes de dados' },
+      { id: 'integracoes', icon: Plug, label: 'Integrações' },
+      { id: 'fontes', icon: Radio, label: 'Fontes de dados' },
+      { id: 'detalhamentos', icon: Box, label: 'Detalhamentos' },
     ],
   },
   {
     caption: 'Cobrança e faturas',
     items: [
-      { id: 'contratos', icon: 'brief', label: 'Plano e contrato' },
-      { id: 'faturas', icon: 'brief', label: 'Faturas e pagamento' },
+      { id: 'contratos', icon: File, label: 'Plano' },
+      { id: 'faturas', icon: FileText, label: 'Faturas' },
+      { id: 'pagamento', icon: CreditCard, label: 'Pagamento' },
     ],
   },
 ]
@@ -135,15 +166,15 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   const hasOpenModal = showInvite || showBrand || showTeam || showCredits || Boolean(editingTeam)
 
   useEffect(() => {
-    if (tab !== 'fontes' && tab !== 'analytics') return
+    if (tab !== 'fontes' && tab !== 'integracoes' && tab !== 'analytics' && tab !== 'uso') return
     let active = true
-    if (tab === 'fontes') {
+    if (tab === 'fontes' || tab === 'integracoes') {
       api.getDataSources().then((res) => {
         if (active) setDataSources(res.connections || [])
       }).catch(() => {
         if (active) setDataSources([])
       })
-    } else if (tab === 'analytics') {
+    } else if (tab === 'analytics' || tab === 'uso') {
       api.getAccountAnalytics().then((res) => {
         if (active) setAnalytics(res)
       }).catch(() => {
@@ -324,7 +355,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <SsIcon id="library" />
+            <PanelLeft size={16} strokeWidth={1.7} />
           </button>
           <h2>{workspace?.name || 'Conta'}</h2>
         </header>
@@ -333,7 +364,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
           {ACCOUNT_GROUPS.map((group) => (
             <div key={group.caption}>
               <small className="nav-caption">{group.caption}</small>
-              {group.items.map(({ id, icon, label }) => (
+              {group.items.map(({ id, icon: Icon, label }) => (
                 <button
                   key={id}
                   type="button"
@@ -341,7 +372,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                   aria-current={tab === id ? 'page' : undefined}
                   onClick={() => openTab(id)}
                 >
-                  <SsIcon id={icon} />
+                  <Icon size={16} strokeWidth={1.7} />
                   <span>{label}</span>
                 </button>
               ))}
@@ -751,6 +782,109 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                   </div>
                 ))
               )}
+            </section>
+          </div>
+        )}
+
+        {tab === 'uso' && (
+          <div className="settings-width">
+            <section className="page-card">
+              <h2>Uso de créditos no período</h2>
+              <p>{statementPeriod} · {creditsUsed} de {allowance} créditos utilizados ({planUsage}%).</p>
+              {creditEntries.length === 0 ? (
+                <div className="ui-empty boxed" style={{ marginTop: 16 }}>
+                  <div className="empty-icon"><PieChart size={18} /></div>
+                  <h2>Sem consumo registrado neste ciclo</h2>
+                  <p>O detalhamento de uso por projeto e entrega aparecerá aqui conforme os créditos forem consumidos.</p>
+                </div>
+              ) : (
+                <div className="member-list" style={{ marginTop: 12 }}>
+                  {creditEntries.map((entry) => (
+                    <div className="member-row" key={entry.id}>
+                      <span>
+                        <strong>{entry.description}</strong>
+                        <small>{formatDate(entry.createdAt, true)} · {entry.type}</small>
+                      </span>
+                      <span className="ui-badge">{entry.status}</span>
+                      <strong>{entry.amount > 0 ? `+${entry.amount}` : entry.amount} cr</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {tab === 'integracoes' && (
+          <div className="settings-width">
+            <section className="page-card">
+              <h2>Mensageria e arquivos</h2>
+              {[
+                { provider: 'slack', label: 'Slack', category: 'collaboration', description: 'Receba alertas de revisões e aprovações direto nos canais do time.' },
+                { provider: 'figma', label: 'Figma', category: 'collaboration', description: 'Importe referências visuais e kits de interface para os projetos.' },
+                { provider: 'google-drive', label: 'Google Drive', category: 'collaboration', description: 'Sincronize arquivos de referência e entregas aprovadas.' },
+              ].map((item) => {
+                const activeConn = dataSources.find((c) => c.provider === item.provider && c.status === 'conectado')
+                return (
+                  <div className="settings-row" key={item.provider}>
+                    <div>
+                      <strong>{item.label}</strong>
+                      <small>{item.description}</small>
+                    </div>
+                    {activeConn ? (
+                      <button type="button" className="ui-button" onClick={() => void handleDisconnectSource(activeConn.id, item.label)}>
+                        Desconectar
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ui-button"
+                        disabled={connectingProvider === item.provider}
+                        onClick={() => void handleConnectSandboxSource(item.provider, item.label, item.category)}
+                      >
+                        {connectingProvider === item.provider ? 'Conectando...' : `Conectar ${item.label}`}
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </section>
+          </div>
+        )}
+
+        {tab === 'detalhamentos' && (
+          <div className="settings-width">
+            <div className="ui-empty boxed">
+              <div className="empty-icon"><Box size={18} /></div>
+              <h2>Nenhum detalhamento personalizado criado</h2>
+              <p>Organize seus relatórios de performance por linha de produto, canal ou campanha assim que conectar suas fontes de dados.</p>
+              <button type="button" className="ui-button primary" onClick={() => openTab('fontes')}>
+                Conectar fonte de dados
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tab === 'pagamento' && (
+          <div className="settings-width">
+            <section className="page-card">
+              <h2>Método de pagamento</h2>
+              <div className="settings-row">
+                <div>
+                  <strong>Gestão comercial Allyo</strong>
+                  <small>Plano {plan} · {PLAN_STATUS_LABELS[planStatus]}. Cobranças e notas fiscais são gerenciadas pelo atendimento comercial.</small>
+                </div>
+                <button type="button" className="ui-button" onClick={() => navigate('/inbox')}>
+                  Falar com atendimento
+                </button>
+              </div>
+            </section>
+            <section className="page-card">
+              <h2>Faturamento da conta</h2>
+              <h3>Workspace</h3>
+              <p>{workspace?.name || 'Minha Conta'}</p>
+              <h3>Contrato</h3>
+              <p>{contractPeriod}</p>
             </section>
           </div>
         )}

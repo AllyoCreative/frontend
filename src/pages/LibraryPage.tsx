@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { PanelLeft } from 'lucide-react'
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
 import { DashedFolderSvg, SsIcon } from '../components/SupersideIcons'
 import { api, type GlobalLibraryItem } from '../services/api'
@@ -169,7 +170,7 @@ export function LibraryPage() {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <SsIcon id="library" />
+            <PanelLeft size={16} strokeWidth={1.7} />
           </button>
           <h2>Biblioteca</h2>
         </header>

@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Trash2 } from 'lucide-react'
+import { PanelLeft, Trash2 } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { SsIcon } from '../components/SupersideIcons'
 import { api, type InspirationCollectionSummary, type InspirationItemSummary } from '../services/api'
@@ -179,7 +179,7 @@ export function InspirationPage() {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <SsIcon id="library" />
+            <PanelLeft size={16} strokeWidth={1.7} />
           </button>
           <h2>Inspiração</h2>
           <div className="ui-tools">

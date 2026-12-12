@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Camera, Check, KeyRound, LockKeyhole, Mail, MessageCircle } from 'lucide-react'
+import { Camera, Check, KeyRound, LockKeyhole, Mail, MessageCircle, PanelLeft } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { SsIcon } from '../components/SupersideIcons'
 import { api, type UserSummary } from '../services/api'
@@ -183,7 +183,7 @@ function ProfileEditor({ currentUser }: { currentUser: UserSummary }) {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <SsIcon id="library" />
+            <PanelLeft size={16} strokeWidth={1.7} />
           </button>
           <h2>Configurações</h2>
         </header>

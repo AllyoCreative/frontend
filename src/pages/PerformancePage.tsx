@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, PanelLeft } from 'lucide-react'
 import { SsIcon } from '../components/SupersideIcons'
 import { api, type PerformanceOverviewResponse } from '../services/api'
 
@@ -44,7 +44,7 @@ export function PerformancePage() {
             aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            <SsIcon id="library" />
+            <PanelLeft size={16} strokeWidth={1.7} />
           </button>
           <h2>Performance</h2>
           <div className="ui-tools">
