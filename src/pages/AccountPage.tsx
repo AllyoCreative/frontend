@@ -3,34 +3,52 @@ import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeftRight,
+  ArrowUpDown,
+  ArrowUpRight,
+  BookOpen,
   Box,
+  Calendar,
   Check,
+  ChevronDown,
+  ChevronLeft,
   ChevronRight,
   CircleUser,
+  Clock,
+  Copy,
   CreditCard,
   Download,
-  Eye,
+  Equal,
   File,
   FileText,
+  Film,
+  Folder,
+  Globe,
+  Image,
+  Info,
   LayoutGrid,
-  LogOut,
+  Megaphone,
+  MessageSquare,
+  Minus,
   PanelLeft,
   Pencil,
   PieChart,
   Plug,
+  Plus,
   Radio,
-  ReceiptText,
-  ShoppingBag,
+  Search,
+  SlidersHorizontal,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   TrendingUp,
+  UserPlus,
   Users,
+  Video,
   X,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useApp } from '../AppContext'
-import { SsIcon } from '../components/SupersideIcons'
-import { allyoPlanEntitlements } from '../config/allyoPlans'
 import { api, type AccountAnalyticsSummary, type DataSourceConnectionItem, type ManagedBrandSummary } from '../services/api'
 
 type AccountTab =
@@ -57,7 +75,7 @@ const ACCOUNT_GROUPS: Array<{ caption: string; items: Array<{ id: AccountTab; ic
       { id: 'analytics', icon: TrendingUp, label: 'Analytics' },
       { id: 'creditos', icon: ArrowLeftRight, label: 'Saldo' },
       { id: 'uso', icon: PieChart, label: 'Uso' },
-      { id: 'marcas', icon: CircleUser, label: 'Perfil e marcas' },
+      { id: 'marcas', icon: CircleUser, label: 'Perfil' },
       { id: 'time', icon: Users, label: 'Membros' },
     ],
   },
@@ -80,14 +98,70 @@ const ACCOUNT_GROUPS: Array<{ caption: string; items: Array<{ id: AccountTab; ic
 ]
 
 const ALL_TABS = ACCOUNT_GROUPS.flatMap((g) => g.items)
-const CONTRACT_STATUS_LABELS = { VIGENTE: 'Contrato vigente', EM_RENOVACAO: 'Contrato em renovação', SUSPENSO: 'Contrato suspenso', ENCERRADO: 'Contrato encerrado' } as const
-const PLAN_STATUS_LABELS = { ATIVO: 'Plano ativo', PAUSADO: 'Plano pausado', CANCELADO: 'Plano cancelado' } as const
+
+const RATE_CARD_CATEGORIES = [
+  {
+    id: 'video-ia',
+    label: 'Vídeo com IA',
+    items: [
+      { icon: Video, title: 'Vídeo conceitual com IA', subtitle: 'Roteiro, cenas geradas por IA e edição final (15–30s)', credits: '12 cr' },
+      { icon: Sparkles, title: 'Variações de criativo em vídeo', subtitle: 'Adaptações de ganchos, legendas e formatos 9:16 / 1:1', credits: '6 cr' },
+    ],
+  },
+  {
+    id: 'social',
+    label: 'Social & display',
+    items: [
+      { icon: Image, title: 'Carrossel para redes sociais', subtitle: 'Até 8 slides com direção de arte, copy e arquivos editáveis', credits: '4 cr' },
+      { icon: LayoutGrid, title: 'Kit de peças estáticas', subtitle: 'Conjunto de 4 peças adaptadas para Feed, Stories e LinkedIn', credits: '5 cr' },
+    ],
+  },
+  {
+    id: 'anuncios',
+    label: 'Anúncios',
+    items: [
+      { icon: Megaphone, title: 'Pacote de criativos para mídia paga', subtitle: '6 variações de alto impacto para Meta Ads e Google Display', credits: '8 cr' },
+      { icon: TrendingUp, title: 'Iteração orientada a performance', subtitle: 'Novos ângulos visuais baseados nos dados de conversão', credits: '5 cr' },
+    ],
+  },
+  {
+    id: 'motion',
+    label: 'Motion & vídeo',
+    items: [
+      { icon: Film, title: 'Motion graphics animado', subtitle: 'Animação de produto ou campanha com trilha e sound design', credits: '10 cr' },
+    ],
+  },
+  {
+    id: 'web',
+    label: 'Web & documentos',
+    items: [
+      { icon: Globe, title: 'Landing page de campanha', subtitle: 'Design completo em Figma responsivo (desktop + mobile)', credits: '14 cr' },
+      { icon: FileText, title: 'Apresentação executiva / Pitch deck', subtitle: 'Até 15 slides com narrativa visual e gráficos sob medida', credits: '9 cr' },
+    ],
+  },
+] as const
+
+const INDUSTRIES = [
+  'Selecione o segmento',
+  'Tecnologia e SaaS',
+  'E-commerce e Varejo',
+  'Serviços Financeiros',
+  'Saúde e Bem-estar',
+  'Educação',
+  'Marketing e Agência',
+  'Indústria e Logística',
+]
 
 function formatDate(value: string | null | undefined, includeTime = false) {
   if (!value) return 'Não informado'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return 'Não informado'
   return new Intl.DateTimeFormat('pt-BR', includeTime ? { dateStyle: 'short', timeStyle: 'short' } : { dateStyle: 'short' }).format(date)
+}
+
+function formatMonthLabel(date: Date) {
+  const raw = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(date)
+  return raw.charAt(0).toUpperCase() + raw.slice(1).replace(' de ', ' ')
 }
 
 function formatCurrency(cents: number) {
@@ -103,13 +177,18 @@ function Modal({ children, className = '', onClose, labelId }: { children: React
   )
 }
 
-export function AccountPage({ onLogout }: { onLogout: () => void }) {
+export function AccountPage({ onLogout: _onLogout }: { onLogout: () => void }) {
+  void _onLogout
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { workspace, members, brands, account, addMember, addBrand, updateBrand, archiveBrand, refreshAccount, notify } = useApp()
+  const { workspace, currentUser, projects, members, brands, account, addMember, addBrand, updateBrand, archiveBrand, refreshAccount, notify } = useApp()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+
   const requestedTab = searchParams.get('tab')
-  const tab: AccountTab = ALL_TABS.some((item) => item.id === requestedTab) ? (requestedTab as AccountTab) : 'visao'
+  const normalizedTab = requestedTab === 'perfil' ? 'marcas' : requestedTab
+  const tab: AccountTab = ALL_TABS.some((item) => item.id === normalizedTab) ? (normalizedTab as AccountTab) : 'visao'
+
+  // Modals
   const [showInvite, setShowInvite] = useState(false)
   const [showBrand, setShowBrand] = useState(false)
   const [editingBrandId, setEditingBrandId] = useState<string | null>(null)
@@ -117,6 +196,8 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   const [showCredits, setShowCredits] = useState(false)
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null)
   const [teamMemberDraft, setTeamMemberDraft] = useState<string[]>([])
+
+  // Forms
   const [inviteName, setInviteName] = useState('')
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState('Membro')
@@ -126,44 +207,93 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   const [newTeam, setNewTeam] = useState('')
   const [teamColor, setTeamColor] = useState(TEAM_COLORS[0])
   const [saving, setSaving] = useState(false)
+
+  // Data & sub-view UI states
   const [dataSources, setDataSources] = useState<DataSourceConnectionItem[]>([])
   const [analytics, setAnalytics] = useState<AccountAnalyticsSummary | null>(null)
   const [connectingProvider, setConnectingProvider] = useState<string | null>(null)
 
+  // Dashboard state
+  const [teamFilter, setTeamFilter] = useState<'all' | 'mine' | 'other'>('all')
+
+  // Analytics state
+  const [analyticsRange, setAnalyticsRange] = useState<'3m' | '6m' | '12m'>('3m')
+  const [analyticsHelpful, setAnalyticsHelpful] = useState<'up' | 'down' | null>(null)
+
+  // Balance state
+  const [monthOffset, setMonthOffset] = useState(0)
+  const [openStarting, setOpenStarting] = useState(false)
+  const [openUsed, setOpenUsed] = useState(false)
+
+  // Usage state
+  const [usageSortDesc, setUsageSortDesc] = useState(true)
+
+  // Profile state
+  const [accountNameDraft, setAccountNameDraft] = useState<string | null>(null)
+  const [industryDraft, setIndustryDraft] = useState(INDUSTRIES[0])
+  const [privacyMode, setPrivacyMode] = useState<'private' | 'request' | 'public'>('request')
+  const [domainInput, setDomainInput] = useState('')
+  const [verifiedDomains, setVerifiedDomains] = useState<string[]>([])
+  const [profileDirty, setProfileDirty] = useState(false)
+
+  // Members state
+  const [memberSearch, setMemberSearch] = useState('')
+
+  // Data sources state
+  const [sourceSearch, setSourceSearch] = useState('')
+  const [sourceTab, setSourceTab] = useState<'all' | 'ads' | 'third_party'>('all')
+
+  // Plan state
+  const [rateCategory, setRateCategory] = useState<string>(RATE_CARD_CATEGORIES[0].id)
+
+  // Invoices state
+  const [invoiceFilter, setInvoiceFilter] = useState<'all' | 'paid' | 'open'>('all')
+
+  // Payment details state
+  const [billingCompanyDraft, setBillingCompanyDraft] = useState<string | null>(null)
+  const [billingStreet, setBillingStreet] = useState('')
+  const [billingZip, setBillingZip] = useState('')
+  const [billingCity, setBillingCity] = useState('')
+  const [billingCountry, setBillingCountry] = useState('Brasil')
+  const [contactFirstDraft, setContactFirstDraft] = useState<string | null>(null)
+  const [contactLastDraft, setContactLastDraft] = useState<string | null>(null)
+  const [contactEmailDraft, setContactEmailDraft] = useState<string | null>(null)
+
+  const accountNameValue = accountNameDraft ?? workspace?.name ?? ''
+  const billingCompany = billingCompanyDraft ?? workspace?.name ?? ''
+  const contactFirst = contactFirstDraft ?? (currentUser?.name || '').split(' ')[0] ?? ''
+  const contactLast = contactLastDraft ?? (currentUser?.name || '').split(' ').slice(1).join(' ') ?? ''
+  const contactEmail = contactEmailDraft ?? currentUser?.email ?? ''
+
   const accountWorkspace = account?.workspace
   const teams = useMemo(() => account?.teams ?? [], [account?.teams])
   const contracts = account?.contracts ?? []
-  const creditEntries = account?.creditTransactions ?? []
+  const creditEntries = useMemo(() => account?.creditTransactions ?? [], [account?.creditTransactions])
   const creditPackages = account?.creditPackages ?? []
   const credits = accountWorkspace?.creditsAvailable ?? workspace?.credits ?? 0
   const allowance = accountWorkspace?.creditAllowance ?? 0
   const creditBank = accountWorkspace?.creditBank ?? 0
   const creditsUsed = accountWorkspace?.creditsUsed ?? 0
   const boosters = accountWorkspace?.monthlyBoosterUnits ?? accountWorkspace?.boosters ?? 0
-  const plan = accountWorkspace?.plan ?? workspace?.plan ?? 'Sem plano'
+  const plan = accountWorkspace?.plan ?? workspace?.plan ?? 'Enterprise'
   const isLiteBrandLimitReached = plan.trim().toLocaleLowerCase('pt-BR') === 'lite' && brands.length >= 1
   const planUsage = allowance > 0 ? Math.min(100, Math.round((creditsUsed / allowance) * 100)) : 0
-  const statementMovement = creditEntries.reduce((total, entry) => total + entry.amount, 0)
-  const statementOpeningBalance = credits - statementMovement
-  const statementPeriod = accountWorkspace?.cycleStart && accountWorkspace?.cycleEnd
-    ? `Período atual: ${formatDate(accountWorkspace.cycleStart)} a ${formatDate(accountWorkspace.cycleEnd)}`
-    : 'Movimentações exibidas'
-  const currentContract = contracts.find((contract) => contract.status === 'Vigente') ?? contracts[0]
-  const contractStatus = accountWorkspace?.contractStatus ?? (currentContract ? 'VIGENTE' : 'ENCERRADO')
-  const planStatus = accountWorkspace?.planStatus ?? 'ATIVO'
-  const boosterIncluded = accountWorkspace?.boosterIncluded ?? (boosters > 0)
-  const contractPeriod = accountWorkspace?.contractEnd
-    ? `${CONTRACT_STATUS_LABELS[contractStatus]} até ${formatDate(accountWorkspace.contractEnd)}`
-    : CONTRACT_STATUS_LABELS[contractStatus]
-  const planEntitlements = allyoPlanEntitlements({
-    plan,
-    creditAllowance: allowance,
-    simultaneousTaskLimit: accountWorkspace?.simultaneousTaskLimit ?? 1,
-    boosterIncluded,
-    monthlyBoosterUnits: boosters,
-  })
+  const activeProjectsCount = projects.filter((p) => p.status !== 'Concluído').length
   const editingTeam = teams.find((team) => team.id === editingTeamId)
   const hasOpenModal = showInvite || showBrand || showTeam || showCredits || Boolean(editingTeam)
+
+  const selectedBalanceDate = useMemo(() => {
+    const now = new Date()
+    return new Date(now.getFullYear(), now.getMonth() + monthOffset, 1)
+  }, [monthOffset])
+
+  const nextBalanceDate = useMemo(() => {
+    const now = new Date()
+    return new Date(now.getFullYear(), now.getMonth() + monthOffset + 1, 1)
+  }, [monthOffset])
+
+  const selectedMonthLabel = formatMonthLabel(selectedBalanceDate)
+  const nextMonthLabel = formatMonthLabel(nextBalanceDate)
 
   useEffect(() => {
     if (tab !== 'fontes' && tab !== 'integracoes' && tab !== 'analytics' && tab !== 'uso') return
@@ -201,7 +331,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
       await api.connectDataSource({ provider, label, category, accountIdentifier: `Sandbox · ${workspace?.name || 'Allyo'}` })
       const res = await api.getDataSources()
       setDataSources(res.connections || [])
-      notify(`${label} conectado em modo de teste (sandbox).`)
+      notify(`${label} conectado em modo sandbox.`)
     } catch {
       notify(`Não foi possível conectar ${label}.`)
     } finally {
@@ -333,17 +463,101 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   }
 
   const downloadStatement = () => {
-    if (creditEntries.length === 0) return notify('Não há movimentações para baixar')
+    if (creditEntries.length === 0) return notify('Não há movimentações para exportar neste período.')
     const rows = creditEntries.map((entry) => [entry.description, entry.type, entry.status, entry.amount, entry.createdAt])
     const csv = [['Atividade', 'Tipo', 'Status', 'Créditos', 'Data'], ...rows].map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\n')
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    link.download = 'extrato-creditos.csv'
+    link.download = 'uso-creditos-allyo.csv'
     link.click()
     URL.revokeObjectURL(link.href)
   }
 
+  const copyMcpUrl = async () => {
+    const url = 'https://mcp.allyo.space/mcp'
+    try {
+      await navigator.clipboard.writeText(url)
+      notify('URL do conector MCP copiada.')
+    } catch {
+      notify(url)
+    }
+  }
+
+  const handleAddDomain = () => {
+    const cleaned = domainInput.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
+    if (!cleaned || !cleaned.includes('.')) return notify('Informe um domínio válido (ex.: suaempresa.com.br).')
+    if (verifiedDomains.includes(cleaned)) return notify('Domínio já adicionado.')
+    setVerifiedDomains((curr) => [...curr, cleaned])
+    setDomainInput('')
+    setProfileDirty(true)
+  }
+
+  const handleSaveProfile = () => {
+    setProfileDirty(false)
+    notify('Configurações de perfil salvas.')
+  }
+
+  const handleCancelProfile = () => {
+    setAccountNameDraft(null)
+    setIndustryDraft(INDUSTRIES[0])
+    setPrivacyMode('request')
+    setProfileDirty(false)
+  }
+
+  // Filtered teams for Dashboard
+  const visibleTeams = useMemo(() => {
+    if (teamFilter === 'mine' && currentUser) {
+      return teams.filter((t) => t.memberIds.includes(currentUser.id))
+    }
+    if (teamFilter === 'other' && currentUser) {
+      return teams.filter((t) => !t.memberIds.includes(currentUser.id))
+    }
+    return teams
+  }, [teams, teamFilter, currentUser])
+
+  // Filtered members for Members tab
+  const filteredMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase()
+    if (!q) return members
+    return members.filter((m) => m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q))
+  }, [members, memberSearch])
+
+  const adminMembers = useMemo(
+    () => filteredMembers.filter((m) => m.role === 'ADMIN' || m.id === currentUser?.id || (m.jobTitle || '').toLowerCase().includes('admin') || (m.jobTitle || '').toLowerCase().includes('gestor')),
+    [filteredMembers, currentUser]
+  )
+  const regularMembers = useMemo(
+    () => filteredMembers.filter((m) => !adminMembers.some((a) => a.id === m.id)),
+    [filteredMembers, adminMembers]
+  )
+
+  // Filtered usage entries
+  const sortedUsageEntries = useMemo(() => {
+    const list = [...creditEntries]
+    list.sort((a, b) => {
+      const diff = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      return usageSortDesc ? -diff : diff
+    })
+    return list
+  }, [creditEntries, usageSortDesc])
+
+  // Filtered data sources
+  const activeDataSources = useMemo(() => {
+    const q = sourceSearch.trim().toLowerCase()
+    return dataSources.filter((src) => {
+      if (src.status !== 'conectado') return false
+      if (sourceTab === 'ads' && src.category !== 'ads') return false
+      if (sourceTab === 'third_party' && src.category === 'ads') return false
+      if (q && !src.label.toLowerCase().includes(q) && !src.provider.toLowerCase().includes(q)) return false
+      return true
+    })
+  }, [dataSources, sourceSearch, sourceTab])
+
+  const activeRateGroup = RATE_CARD_CATEGORIES.find((c) => c.id === rateCategory) ?? RATE_CARD_CATEGORIES[0]
   const currentHeading = ALL_TABS.find((t) => t.id === tab)?.label || 'Conta'
+  const workspaceInitial = (accountNameValue || workspace?.name || 'A')[0]?.toUpperCase() || 'A'
+  const primaryTeam = teams[0]
+  const monthsLabel = analyticsRange === '3m' ? 'últimos 3 meses' : analyticsRange === '6m' ? 'últimos 6 meses' : 'últimos 12 meses'
 
   return (
     <div className="page-split">
@@ -385,102 +599,211 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
         <header className="page-heading">
           <h1>{currentHeading}</h1>
           <div className="ui-tools">
-            {tab === 'time' && (
+            {tab === 'analytics' && (
+              <div className="acc-segmented" role="group" aria-label="Período">
+                {(['3m', '6m', '12m'] as const).map((period) => (
+                  <button
+                    key={period}
+                    type="button"
+                    className={analyticsRange === period ? 'is-active' : ''}
+                    onClick={() => setAnalyticsRange(period)}
+                  >
+                    {period}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {tab === 'uso' && (
               <>
-                <button type="button" className="ui-button" onClick={() => setShowTeam(true)}>
-                  <SsIcon id="add" /> Criar equipe
+                <button type="button" className="ui-icon" aria-label="Filtrar" onClick={() => notify('Filtro por período ativo.')}>
+                  <SlidersHorizontal size={15} />
                 </button>
-                <button type="button" className="ui-button primary" onClick={() => setShowInvite(true)}>
-                  <SsIcon id="invite" /> Convidar membro
+                <button
+                  type="button"
+                  className="ui-icon"
+                  aria-label="Ordenar"
+                  onClick={() => setUsageSortDesc((v) => !v)}
+                  title={usageSortDesc ? 'Mais recentes primeiro' : 'Mais antigos primeiro'}
+                >
+                  <ArrowUpDown size={15} />
+                </button>
+                <button type="button" className="ui-button" onClick={downloadStatement}>
+                  <Download size={14} /> Exportar CSV
                 </button>
               </>
             )}
+
             {tab === 'marcas' && (
-              <button
-                type="button"
-                className="ui-button primary"
-                onClick={openNewBrand}
-                disabled={isLiteBrandLimitReached}
-              >
-                <SsIcon id="add" /> Nova marca
-              </button>
+              <>
+                <button type="button" className="ui-button" disabled={!profileDirty} onClick={handleCancelProfile}>
+                  Cancelar
+                </button>
+                <button type="button" className="ui-button primary" disabled={!profileDirty} onClick={handleSaveProfile}>
+                  Salvar alterações
+                </button>
+              </>
             )}
-            {tab === 'creditos' && (
-              <button
-                type="button"
-                className="ui-button primary"
-                onClick={() => setShowCredits(true)}
-                disabled={creditPackages.length === 0}
-              >
-                <ShoppingBag size={15} /> Comprar créditos
-              </button>
+
+            {tab === 'time' && (
+              <>
+                <button type="button" className="ui-icon" aria-label="Filtrar membros" onClick={() => notify('Exibindo todos os papéis.')}>
+                  <SlidersHorizontal size={15} />
+                </button>
+                <label className="ui-search" aria-label="Buscar por nome ou e-mail">
+                  <Search size={14} />
+                  <input
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                    placeholder="Buscar por nome ou e-mail"
+                  />
+                </label>
+                <button type="button" className="ui-button primary" onClick={() => setShowInvite(true)}>
+                  <UserPlus size={14} /> Convidar membros
+                </button>
+              </>
             )}
-            <button type="button" className="ui-button" onClick={onLogout}>
-              <LogOut size={15} /> Sair
-            </button>
+
+            {tab === 'fontes' && (
+              <>
+                <label className="ui-search" aria-label="Buscar fontes">
+                  <Search size={14} />
+                  <input
+                    value={sourceSearch}
+                    onChange={(e) => setSourceSearch(e.target.value)}
+                    placeholder="Buscar fontes"
+                  />
+                </label>
+                <details className="ui-dropdown">
+                  <summary className="ui-button primary">
+                    Conectar fonte <ChevronDown size={14} />
+                  </summary>
+                  <div className="ui-menu">
+                    {[
+                      { provider: 'meta-ads', label: 'Meta Ads', category: 'ads' },
+                      { provider: 'google-ads', label: 'Google Ads', category: 'ads' },
+                      { provider: 'linkedin-ads', label: 'LinkedIn Ads', category: 'ads' },
+                      { provider: 'google-analytics', label: 'Google Analytics', category: 'analytics' },
+                    ].map((src) => (
+                      <button
+                        key={src.provider}
+                        type="button"
+                        disabled={connectingProvider === src.provider}
+                        onClick={() => void handleConnectSandboxSource(src.provider, src.label, src.category)}
+                      >
+                        <span>{src.label}</span>
+                        <Plus size={13} />
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              </>
+            )}
+
+            {tab === 'faturas' && (
+              <details className="ui-dropdown">
+                <summary className="ui-button">
+                  {invoiceFilter === 'all' ? 'Todas as faturas' : invoiceFilter === 'paid' ? 'Pagas' : 'Em aberto'} <ChevronDown size={14} />
+                </summary>
+                <div className="ui-menu">
+                  <button type="button" aria-pressed={invoiceFilter === 'all'} onClick={() => setInvoiceFilter('all')}>Todas as faturas</button>
+                  <button type="button" aria-pressed={invoiceFilter === 'paid'} onClick={() => setInvoiceFilter('paid')}>Pagas</button>
+                  <button type="button" aria-pressed={invoiceFilter === 'open'} onClick={() => setInvoiceFilter('open')}>Em aberto</button>
+                </div>
+              </details>
+            )}
           </div>
         </header>
 
+        {/* 1. DASHBOARD */}
         {tab === 'visao' && (
           <>
             <div className="account-summary">
               <section>
-                <p><SsIcon id="loop" /> Saldo</p>
+                <p><ArrowLeftRight size={15} strokeWidth={1.7} /> Saldo</p>
                 <strong>{credits} cr</strong>
-                <small>{allowance} contratados · {creditBank} no banco</small>
-                <button type="button" onClick={() => openTab('creditos')}>Ver extrato</button>
+                <small>Disponível para projetos</small>
+                <button type="button" onClick={() => openTab('creditos')}>Ver saldo</button>
               </section>
               <section>
-                <p><SsIcon id="performance" /> Uso no ciclo</p>
+                <p><PieChart size={15} strokeWidth={1.7} /> Uso</p>
                 <strong>{creditsUsed} cr</strong>
-                <small>{planUsage}% da franquia utilizada · {plan}</small>
-                <button type="button" onClick={() => openTab('analytics')}>Ver analytics</button>
+                <small>{activeProjectsCount} projeto(s) em andamento</small>
+                <button type="button" onClick={() => navigate('/projetos')}>Ver projetos</button>
               </section>
               <section>
-                <p><SsIcon id="brief" /> Contrato</p>
-                <strong>{plan}</strong>
-                <small>{PLAN_STATUS_LABELS[planStatus]} · {contractPeriod.toLocaleLowerCase('pt-BR')}</small>
-                <button type="button" onClick={() => openTab('contratos')}>Ver contrato</button>
+                <p><TrendingUp size={15} strokeWidth={1.7} /> Analytics</p>
+                <div className="acc-mini-bar">
+                  <strong>{planUsage}%</strong>
+                  <span className="acc-mini-bar__track">
+                    <span className="acc-mini-bar__fill" style={{ width: `${planUsage}%` }} />
+                  </span>
+                </div>
+                <small>Uso de saldo no ciclo atual</small>
+                <button type="button" onClick={() => openTab('analytics')}>Ver analytics</button>
               </section>
             </div>
 
             <section className="teams-section">
               <div className="ui-bar">
-                <h2>Equipes e marcas</h2>
-                <div className="ui-tools">
-                  <button type="button" className="ui-button" onClick={() => setShowTeam(true)}>
-                    <SsIcon id="add" /> Criar equipe
-                  </button>
-                  <button type="button" className="ui-button" onClick={() => openTab('marcas')}>
-                    Gerenciar marcas ({brands.length})
-                  </button>
-                </div>
+                <h2>Equipes</h2>
+                <button type="button" className="ui-button" onClick={() => setShowTeam(true)}>
+                  <Plus size={14} /> Criar equipe
+                </button>
+              </div>
+
+              <div className="acc-tabs-row" role="tablist" aria-label="Filtro de equipes">
+                <button type="button" className={`acc-tab-pill${teamFilter === 'all' ? ' is-active' : ''}`} onClick={() => setTeamFilter('all')}>Todas as equipes</button>
+                <button type="button" className={`acc-tab-pill${teamFilter === 'mine' ? ' is-active' : ''}`} onClick={() => setTeamFilter('mine')}>Minhas equipes</button>
+                <button type="button" className={`acc-tab-pill${teamFilter === 'other' ? ' is-active' : ''}`} onClick={() => setTeamFilter('other')}>Outras equipes</button>
               </div>
 
               <section className="page-card muted-card">
-                <h2>Equipes com saldo compartilhado</h2>
+                <div className="acc-shared-head">
+                  <h2>Equipes com saldo compartilhado</h2>
+                  <div className="acc-shared-bal">
+                    <strong>{credits} cr</strong>
+                    <small>Disponível</small>
+                  </div>
+                </div>
+
                 <div className="team-tiles">
-                  {teams.length === 0 ? (
-                    <p style={{ margin: 0 }}>Nenhuma equipe criada ainda.</p>
+                  {visibleTeams.length === 0 ? (
+                    <button type="button" className="team-tile" onClick={() => setShowTeam(true)}>
+                      <div className="acc-team-tile-head">
+                        <span className="acc-team-sq" style={{ background: '#e7ece6' }}>{workspaceInitial}</span>
+                        <span>
+                          <strong>{workspace?.name || 'Equipe principal'}</strong>
+                          <small>{activeProjectsCount} projeto(s) em andamento</small>
+                        </span>
+                        <span className="acc-team-count"><Users size={13} /> {members.length || 1}</span>
+                      </div>
+                      <strong>{creditsUsed} cr</strong>
+                      <small>Total usado</small>
+                    </button>
                   ) : (
-                    teams.map((team) => (
+                    visibleTeams.map((team) => (
                       <button
                         key={team.id}
                         type="button"
                         className="team-tile"
                         onClick={() => openTeamEditor(team.id)}
                       >
-                        <span className="initial-badge" style={{ background: team.color }}>{team.name[0]}</span>
-                        <span>
-                          <strong>{team.name}</strong>
-                          <small>{team.memberIds.length} membro(s)</small>
-                        </span>
+                        <div className="acc-team-tile-head">
+                          <span className="acc-team-sq" style={{ background: team.color || '#e7ece6' }}>{team.name[0]?.toUpperCase()}</span>
+                          <span>
+                            <strong>{team.name}</strong>
+                            <small>{activeProjectsCount} projeto(s) em andamento</small>
+                          </span>
+                          <span className="acc-team-count"><Users size={13} /> {team.memberIds.length}</span>
+                        </div>
                         <strong>{team.creditsUsed} cr</strong>
-                        <small>Total utilizado</small>
+                        <small>Total usado</small>
                       </button>
                     ))
                   )}
                 </div>
+
                 <div className="end-row">
                   <button type="button" className="breadcrumb-link" onClick={() => openTab('creditos')}>
                     Detalhes do saldo →
@@ -488,348 +811,674 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                 </div>
               </section>
             </section>
+
+            <section className="acc-resources-sec">
+              <h2>Recursos</h2>
+              <div className="acc-resources-grid">
+                <button type="button" className="acc-resource-card" onClick={() => openTab('contratos')}>
+                  <span className="acc-resource-icon"><BookOpen size={17} strokeWidth={1.7} /></span>
+                  <span>
+                    <strong>Guia de equipes e saldo</strong>
+                    <small>Entenda como os créditos e equipes funcionam no seu plano.</small>
+                  </span>
+                </button>
+                <button type="button" className="acc-resource-card" onClick={() => navigate('/inbox')}>
+                  <span className="acc-resource-icon"><MessageSquare size={17} strokeWidth={1.7} /></span>
+                  <span>
+                    <strong>Compartilhe seu feedback</strong>
+                    <small>Converse com nossa equipe e ajude a evoluir o Allyo Space.</small>
+                  </span>
+                </button>
+              </div>
+            </section>
           </>
         )}
 
+        {/* 2. ANALYTICS */}
         {tab === 'analytics' && (
-          <div className="analytic-grid">
-            <section className="page-card chart-card chart-large muted-card">
-              <h2>Consumo da conta</h2>
-              <small style={{ color: 'var(--muted)' }}>
-                Créditos usados neste ciclo: {analytics?.creditsUsed ?? creditsUsed} de {analytics?.creditAllowance ?? allowance} contratados
-              </small>
-              <div className="example-bars" aria-label="Evolução do consumo">
-                <i style={{ height: `${Math.max(15, Math.min(95, planUsage || 25))}%` }} />
-                <i style={{ height: '42%' }} />
-                <i style={{ height: '65%' }} />
-                <i style={{ height: '50%' }} />
-              </div>
-            </section>
-
-            <section className="page-card chart-card chart-medium muted-card">
-              <h2>Atividade de projetos</h2>
-              <small style={{ color: 'var(--muted)' }}>Totais registrados no workspace</small>
-              <p style={{ marginTop: 18 }}><strong>{analytics?.projectsCount ?? 0}</strong> projetos</p>
-              <p><strong>{analytics?.tasksCount ?? 0}</strong> tarefas operacionais</p>
-              <p><strong>{analytics?.totalDebitRecorded ?? 0}</strong> débitos lançados</p>
-            </section>
-
-            <section className="page-card" style={{ gridColumn: '1 / -1' }}>
-              <h2>Uso por equipe</h2>
-              {(analytics?.teamUsage || []).length === 0 ? (
-                <p>Nenhuma equipe cadastrada ainda.</p>
-              ) : (
-                <div className="member-list">
-                  {analytics!.teamUsage.map((team) => (
-                    <div key={team.id} className="member-row">
-                      <span className="initial-badge" style={{ background: team.color }}>{team.name[0]}</span>
-                      <span><strong>{team.name}</strong></span>
-                      <strong>{team.creditsUsed} créditos</strong>
-                    </div>
-                  ))}
+          <>
+            <div className="analytic-grid">
+              <section className="page-card chart-card chart-large acc-chart-card">
+                <div className="acc-chart-card__head">
+                  <div>
+                    <h2>Uso da conta</h2>
+                    <span className="acc-chart-card__sub">
+                      Saldo usado sobre saldo contratado ({monthsLabel}) <Info size={13} />
+                    </span>
+                  </div>
                 </div>
-              )}
-            </section>
-          </div>
-        )}
+                {(analytics?.creditsUsed ?? creditsUsed) > 0 ? (
+                  <div className="example-bars" aria-label="Evolução do consumo">
+                    <i style={{ height: `${Math.max(18, Math.min(92, planUsage))}%` }} />
+                    <i style={{ height: '42%' }} />
+                    <i style={{ height: '65%' }} />
+                    <i style={{ height: '50%' }} />
+                  </div>
+                ) : (
+                  <div className="acc-chart-empty">
+                    <Folder size={22} strokeWidth={1.5} />
+                    <span>Aparece aqui assim que projetos utilizarem o saldo.</span>
+                  </div>
+                )}
+              </section>
 
-        {tab === 'creditos' && (
-          <div className="balance-width">
-            <section className="page-card muted-card" style={{ padding: 0 }}>
-              <div className="month-row">
-                <strong>{statementPeriod}</strong>
-                <button type="button" className="ui-button compact" style={{ marginLeft: 'auto' }} onClick={downloadStatement}>
-                  <Download size={13} /> Baixar CSV
+              <section className="page-card chart-card chart-medium acc-chart-card">
+                <div className="acc-chart-card__head">
+                  <div>
+                    <button type="button" className="breadcrumb-link" onClick={() => navigate('/projetos')} style={{ textAlign: 'left' }}>
+                      <h2>Atividade de projetos <ChevronRight size={15} /></h2>
+                    </button>
+                    <span className="acc-chart-card__sub">{monthsLabel.charAt(0).toUpperCase() + monthsLabel.slice(1)}</span>
+                  </div>
+                </div>
+                {(analytics?.projectsCount ?? projects.length) > 0 ? (
+                  <div style={{ marginTop: 22, display: 'grid', gap: 10 }}>
+                    <div className="acc-bal-subrow"><span>Projetos registrados</span><strong>{analytics?.projectsCount ?? projects.length}</strong></div>
+                    <div className="acc-bal-subrow"><span>Tarefas operacionais</span><strong>{analytics?.tasksCount ?? 0}</strong></div>
+                    <div className="acc-bal-subrow"><span>Débitos lançados</span><strong>{analytics?.totalDebitRecorded ?? 0}</strong></div>
+                  </div>
+                ) : (
+                  <div className="acc-chart-empty">
+                    <Folder size={22} strokeWidth={1.5} />
+                    <span>Aparece aqui assim que projetos forem criados.</span>
+                  </div>
+                )}
+              </section>
+
+              <section className="page-card chart-card acc-chart-card">
+                <div className="acc-chart-card__head">
+                  <div>
+                    <h2>Uso por usuário</h2>
+                    <span className="acc-chart-card__sub">Usuários mais ativos</span>
+                  </div>
+                </div>
+                <div className="acc-chart-empty">
+                  <Folder size={20} strokeWidth={1.5} />
+                  <span>Sem dados ainda.</span>
+                </div>
+              </section>
+
+              <section className="page-card chart-card acc-chart-card">
+                <div className="acc-chart-card__head">
+                  <div>
+                    <h2>Uso por equipe</h2>
+                    <span className="acc-chart-card__sub">Equipes mais ativas</span>
+                  </div>
+                </div>
+                {(analytics?.teamUsage || []).some((t) => t.creditsUsed > 0) ? (
+                  <div style={{ marginTop: 16, display: 'grid', gap: 10 }}>
+                    {analytics!.teamUsage.map((team) => (
+                      <div key={team.id} className="acc-bal-subrow">
+                        <span>{team.name}</span>
+                        <strong>{team.creditsUsed} cr</strong>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="acc-chart-empty">
+                    <Folder size={20} strokeWidth={1.5} />
+                    <span>Sem dados ainda.</span>
+                  </div>
+                )}
+              </section>
+
+              <section className="page-card chart-card acc-chart-card">
+                <div className="acc-chart-card__head">
+                  <div>
+                    <h2>Uso por serviço</h2>
+                    <span className="acc-chart-card__sub">Serviços mais utilizados</span>
+                  </div>
+                </div>
+                <div className="acc-chart-empty">
+                  <Folder size={20} strokeWidth={1.5} />
+                  <span>Sem dados ainda.</span>
+                </div>
+              </section>
+            </div>
+
+            <footer className="acc-analytics-footer">
+              <span>Última atualização recente</span>
+              <div className="acc-feedback-row">
+                <span>Esta página foi útil?</span>
+                <button
+                  type="button"
+                  className={`acc-feedback-btn${analyticsHelpful === 'up' ? ' is-active' : ''}`}
+                  aria-label="Sim, foi útil"
+                  onClick={() => { setAnalyticsHelpful('up'); notify('Obrigado pelo feedback!') }}
+                >
+                  <ThumbsUp size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={`acc-feedback-btn${analyticsHelpful === 'down' ? ' is-active' : ''}`}
+                  aria-label="Não foi útil"
+                  onClick={() => { setAnalyticsHelpful('down'); notify('Feedback registrado. Obrigado!') }}
+                >
+                  <ThumbsDown size={13} />
                 </button>
               </div>
-              <div className="balance-amount">
-                <p style={{ margin: '0 0 6px' }}>Saldo disponível para novos projetos</p>
-                <strong>{credits} créditos</strong>
-              </div>
-            </section>
-
-            <section className="page-card muted-card">
-              <h2>Detalhamento do saldo</h2>
-              <details className="balance-disclosure" open>
-                <summary>
-                  <span>⊕ Saldo inicial contratado</span>
-                  <strong>{allowance} créditos</strong>
-                </summary>
-                <p>Franquia do plano {plan} · abertura no extrato: {statementOpeningBalance} créditos.</p>
-              </details>
-              <details className="balance-disclosure">
-                <summary>
-                  <span>⊖ Créditos utilizados</span>
-                  <strong>{creditsUsed} créditos</strong>
-                </summary>
-                <p>{creditEntries.length} movimentações registradas neste período.</p>
-              </details>
-              <div className="balance-disclosure">
-                <span>◷ Banco de créditos e Boosters</span>
-                <strong>{creditBank} banco · {boosters} booster(s)</strong>
-              </div>
-            </section>
-
-            <section className="page-card">
-              <h2>Extrato de movimentações</h2>
-              {creditEntries.length === 0 ? (
-                <p>Nenhuma movimentação registrada neste ciclo.</p>
-              ) : (
-                <div className="member-list">
-                  {creditEntries.map((entry) => (
-                    <div className="member-row" key={entry.id}>
-                      <span>
-                        <strong>{entry.description}</strong>
-                        <small>{formatDate(entry.createdAt, true)} · {entry.type}</small>
-                      </span>
-                      <span className="ui-badge">{entry.status}</span>
-                      <strong style={{ color: entry.amount < 0 ? '#b42318' : '#087b57' }}>
-                        {entry.amount > 0 ? `+${entry.amount}` : entry.amount} cr
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          </div>
+            </footer>
+          </>
         )}
 
-        {tab === 'time' && (
-          <div className="settings-width">
-            <section className="page-card">
-              <h2>Membros ({members.length})</h2>
-              {members.length === 0 ? (
-                <p>Nenhum membro cadastrado.</p>
-              ) : (
-                members.map((member) => (
-                  <div className="member-row" key={member.id}>
-                    <span className="initial-badge" style={{ background: member.avatarColor || '#d7ff70' }}>
-                      {member.avatarUrl ? <img src={member.avatarUrl} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%' }} /> : member.avatarInitials}
-                    </span>
-                    <span>
-                      <strong>{member.name}</strong>
-                      <small>{member.email}</small>
-                    </span>
-                    <span className="ui-badge">{member.jobTitle || 'Membro'}</span>
-                  </div>
-                ))
-              )}
-            </section>
-
-            <section className="page-card">
-              <h2>Equipes ({teams.length})</h2>
-              {teams.length === 0 ? (
-                <p>Nenhuma equipe criada.</p>
-              ) : (
-                teams.map((team) => (
-                  <div className="settings-row" key={team.id}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <span className="initial-badge" style={{ background: team.color }}>{team.name[0]}</span>
-                      <span>
-                        <strong>{team.name}</strong>
-                        <small>{team.memberIds.length} membro(s) · {team.creditsUsed} créditos usados</small>
-                      </span>
-                    </span>
-                    <button type="button" className="ui-button" onClick={() => openTeamEditor(team.id)}>
-                      Gerenciar
-                    </button>
-                  </div>
-                ))
-              )}
-            </section>
-          </div>
-        )}
-
-        {tab === 'marcas' && (
-          <div className="settings-width">
-            {isLiteBrandLimitReached && (
-              <p style={{ marginBottom: 14, color: 'var(--muted)' }}>
-                Seu plano Lite inclui 1 Brand Kit.
-              </p>
-            )}
-            <div className="brand-tiles" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
-              {brands.map((brand) => (
-                <article key={brand.id} className="brand-tile">
-                  <div className="sample-mark" style={{ background: brand.color || '#1a1fd3' }}>
-                    <span>{brand.initials}</span>
-                  </div>
-                  <div className="tile-caption">
-                    <strong>{brand.name}</strong>
-                    <small>{brand.description || 'Brand Kit oficial'}</small>
-                  </div>
-                  <div className="ui-tools" style={{ padding: '6px 8px 4px' }}>
-                    <button type="button" className="ui-icon" onClick={() => openBrandEditor(brand)} aria-label={`Editar ${brand.name}`}>
-                      <Pencil size={14} />
-                    </button>
-                    <button type="button" className="ui-icon" onClick={() => void removeBrand(brand)} aria-label={`Arquivar ${brand.name}`}>
-                      <Trash2 size={14} />
-                    </button>
-                    <button type="button" className="ui-button compact" onClick={() => navigate(`/brand-kit?marca=${encodeURIComponent(brand.id)}`)}>
-                      Abrir <ChevronRight size={13} />
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {tab === 'fontes' && (
-          <div className="settings-width">
-            <p style={{ color: 'var(--muted)', marginBottom: 16 }}>
-              Conectores operam em modo sandbox neste ambiente para validação segura sem disparos externos.
-            </p>
-            {[
-              { provider: 'meta-ads', label: 'Meta Ads', category: 'ads', description: 'Campanhas de Instagram e Facebook Ads (modo teste).' },
-              { provider: 'google-ads', label: 'Google Ads', category: 'ads', description: 'Indicadores de pesquisa, display e YouTube (modo teste).' },
-              { provider: 'google-analytics', label: 'Google Analytics', category: 'analytics', description: 'Conversões e sessões de landing pages (modo teste).' },
-              { provider: 'linkedin-ads', label: 'LinkedIn Ads', category: 'ads', description: 'Geração de demanda B2B (modo teste).' },
-              { provider: 'slack', label: 'Slack', category: 'collaboration', description: 'Notificações de revisão e entregas (modo teste).' },
-              { provider: 'figma', label: 'Figma', category: 'collaboration', description: 'Importação de referências e kits de UI (modo teste).' },
-            ].map((catalogSource) => {
-              const activeConn = dataSources.find((c) => c.provider === catalogSource.provider && c.status === 'conectado')
-              return (
-                <section key={catalogSource.provider} className="page-card">
-                  <div className="settings-row" style={{ borderBottom: 0, padding: 0 }}>
-                    <div>
-                      <strong>{catalogSource.label}</strong>
-                      <small>{catalogSource.description}</small>
-                    </div>
-                    <div className="ui-tools">
-                      <span className={`ui-badge ${activeConn ? 'ui-badge--green' : ''}`}>
-                        {activeConn ? `Conectado (${activeConn.mode})` : 'Desconectado'}
-                      </span>
-                      {activeConn ? (
-                        <button type="button" className="ui-button" onClick={() => void handleDisconnectSource(activeConn.id, catalogSource.label)}>
-                          Desconectar
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="ui-button primary"
-                          disabled={connectingProvider === catalogSource.provider}
-                          onClick={() => void handleConnectSandboxSource(catalogSource.provider, catalogSource.label, catalogSource.category)}
-                        >
-                          {connectingProvider === catalogSource.provider ? 'Conectando...' : 'Conectar (Sandbox)'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </section>
-              )
-            })}
-          </div>
-        )}
-
-        {tab === 'contratos' && (
-          <div className="settings-width">
-            <section className="page-card">
-              <div className="settings-row">
-                <div>
-                  <strong>Plano {plan}</strong>
-                  <small>
-                    {CONTRACT_STATUS_LABELS[contractStatus]} · {PLAN_STATUS_LABELS[planStatus]}
-                    {accountWorkspace?.contractStart ? ` · desde ${formatDate(accountWorkspace.contractStart)}` : ''}
-                  </small>
-                </div>
-                {currentContract?.documentUrl && (
-                  <a className="ui-button" href={currentContract.documentUrl} target="_blank" rel="noreferrer">
-                    <Eye size={14} /> Visualizar contrato
-                  </a>
+        {/* 3. BALANCE */}
+        {tab === 'creditos' && (
+          <div className="balance-width">
+            <section className="page-card muted-card acc-bal-card">
+              <div className="month-row">
+                <button
+                  type="button"
+                  className="ui-icon"
+                  aria-label="Mês anterior"
+                  title="Mês anterior"
+                  onClick={() => setMonthOffset((m) => m - 1)}
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <strong style={{ fontSize: 14 }}>{selectedMonthLabel}</strong>
+                {monthOffset < 0 && (
+                  <button
+                    type="button"
+                    className="ui-icon"
+                    aria-label="Próximo mês"
+                    title="Próximo mês"
+                    onClick={() => setMonthOffset((m) => Math.min(0, m + 1))}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
                 )}
               </div>
-              <div className="settings-row">
-                <div>
-                  <strong>Limites operacionais</strong>
-                  <small>
-                    {accountWorkspace?.simultaneousTaskLimit ?? 1} tarefa(s) simultânea(s) ·{' '}
-                    {boosterIncluded ? `${boosters} Booster(s) por ciclo` : 'Booster não incluso'}
+
+              <div className="balance-amount">
+                <p style={{ margin: '0 0 6px', fontSize: 13 }}>
+                  {monthOffset === 0
+                    ? `Disponível para novos projetos · ${selectedMonthLabel}`
+                    : `Saldo de fechamento · ${selectedMonthLabel}`}
+                </p>
+                <strong>{monthOffset === 0 ? `${credits} cr` : `${allowance} cr`}</strong>
+                {monthOffset < 0 && (
+                  <small style={{ display: 'block', marginTop: 8, color: 'var(--muted)', fontSize: 12.5 }}>
+                    Transferido para {nextMonthLabel}
                   </small>
-                </div>
-                <strong>{creditsUsed} / {allowance} cr usados</strong>
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-                {planEntitlements.map((benefit) => (
-                  <span key={benefit.label} className={`ui-badge ${benefit.included ? 'ui-badge--green' : ''}`}>
-                    {benefit.included ? '✓' : '×'} {benefit.label}
-                  </span>
-                ))}
+                )}
               </div>
             </section>
 
-            <section className="page-card">
-              <h2>Histórico de contratos</h2>
-              {contracts.length === 0 ? (
-                <p>Nenhum histórico de contrato registrado.</p>
-              ) : (
-                contracts.map((contract) => (
-                  <div className="settings-row" key={contract.id}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <ReceiptText size={17} />
-                      <span>
-                        <strong>{contract.title}</strong>
-                        <small>{formatDate(contract.startsAt)}{contract.endsAt ? ` — ${formatDate(contract.endsAt)}` : ''} · {contract.changeType}</small>
+            <section className="page-card muted-card acc-bal-card">
+              <div style={{ padding: '20px 24px 4px' }}>
+                <h2 style={{ margin: 0, fontSize: 16 }}>Detalhes do saldo</h2>
+              </div>
+
+              <div className="acc-bal-list">
+                {/* Starting balance */}
+                <div className="acc-bal-item">
+                  <button
+                    type="button"
+                    className="acc-bal-trigger"
+                    aria-expanded={openStarting}
+                    onClick={() => setOpenStarting((v) => !v)}
+                  >
+                    <span className="acc-bal-left">
+                      <span className="acc-bal-dot acc-bal-dot--plus"><Plus size={14} strokeWidth={2.2} /></span>
+                      <span className="acc-bal-label">
+                        <strong>Saldo inicial</strong>
                       </span>
                     </span>
-                    <div className="ui-tools">
-                      <span className={`ui-badge ${contract.status === 'Vigente' ? 'ui-badge--green' : ''}`}>{contract.status}</span>
-                      {contract.documentUrl && (
-                        <a className="ui-icon" href={contract.documentUrl} target="_blank" rel="noreferrer" aria-label={`Visualizar ${contract.title}`}>
-                          <Eye size={15} />
-                        </a>
+                    <span className="acc-bal-right">
+                      {allowance} cr
+                      <ChevronDown size={15} style={{ transform: openStarting ? 'rotate(180deg)' : undefined, transition: 'transform 140ms ease' }} />
+                    </span>
+                  </button>
+
+                  {openStarting && (
+                    <div className="acc-bal-tree">
+                      <div className="acc-bal-subrow">
+                        <span>Franquia do plano {plan}</span>
+                        <strong>{allowance} cr</strong>
+                      </div>
+                      <div className="acc-bal-subrow">
+                        <span>Banco acumulado</span>
+                        <strong>{creditBank} cr</strong>
+                      </div>
+                      <div className="acc-bal-subrow">
+                        <span>Boosters e ajustes</span>
+                        <strong>{boosters > 0 ? `${boosters} booster(s)` : '0 cr'}</strong>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Used balance */}
+                <div className="acc-bal-item">
+                  <button
+                    type="button"
+                    className="acc-bal-trigger"
+                    aria-expanded={openUsed}
+                    onClick={() => setOpenUsed((v) => !v)}
+                  >
+                    <span className="acc-bal-left">
+                      <span className="acc-bal-dot acc-bal-dot--minus"><Minus size={14} strokeWidth={2.2} /></span>
+                      <span className="acc-bal-label">
+                        <strong>Saldo utilizado</strong>
+                        <small>{creditEntries.length} lançamento(s)</small>
+                      </span>
+                    </span>
+                    <span className="acc-bal-right">
+                      {monthOffset === 0 ? `${creditsUsed} cr` : '0 cr'}
+                      <ChevronDown size={15} style={{ transform: openUsed ? 'rotate(180deg)' : undefined, transition: 'transform 140ms ease' }} />
+                    </span>
+                  </button>
+
+                  {openUsed && (
+                    <div className="acc-bal-tree">
+                      {monthOffset === 0 && creditEntries.length > 0 ? (
+                        creditEntries.map((entry) => (
+                          <div className="acc-bal-subrow" key={entry.id}>
+                            <span>{entry.description} · {formatDate(entry.createdAt)}</span>
+                            <strong>{entry.amount > 0 ? `+${entry.amount}` : entry.amount} cr</strong>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="acc-bal-subrow">
+                          <span>Nenhuma cobrança registrada neste mês.</span>
+                          <strong>0 cr</strong>
+                        </div>
                       )}
                     </div>
+                  )}
+                </div>
+
+                {/* In-progress or Remaining */}
+                <div className="acc-bal-item">
+                  <div className="acc-bal-trigger acc-bal-trigger--static">
+                    <span className="acc-bal-left">
+                      {monthOffset === 0 ? (
+                        <span className="acc-bal-dot acc-bal-dot--clock"><Clock size={14} strokeWidth={2} /></span>
+                      ) : (
+                        <span className="acc-bal-dot acc-bal-dot--eq"><Equal size={14} strokeWidth={2} /></span>
+                      )}
+                      <span className="acc-bal-label">
+                        <strong>{monthOffset === 0 ? 'Saldo em andamento' : 'Saldo restante'}</strong>
+                        <small>
+                          {monthOffset === 0
+                            ? `${activeProjectsCount} projeto(s) em andamento`
+                            : `Transferido para ${nextMonthLabel}`}
+                        </small>
+                      </span>
+                    </span>
+                    <span className="acc-bal-right">
+                      {monthOffset === 0 ? '0 cr' : `${allowance} cr`}
+                    </span>
                   </div>
-                ))
-              )}
+                </div>
+              </div>
             </section>
           </div>
         )}
 
+        {/* 4. USAGE */}
         {tab === 'uso' && (
-          <div className="settings-width">
-            <section className="page-card">
-              <h2>Uso de créditos no período</h2>
-              <p>{statementPeriod} · {creditsUsed} de {allowance} créditos utilizados ({planUsage}%).</p>
-              {creditEntries.length === 0 ? (
-                <div className="ui-empty boxed" style={{ marginTop: 16 }}>
-                  <div className="empty-icon"><PieChart size={18} /></div>
-                  <h2>Sem consumo registrado neste ciclo</h2>
-                  <p>O detalhamento de uso por projeto e entrega aparecerá aqui conforme os créditos forem consumidos.</p>
+          <>
+            <div className="acc-filter-bar">
+              <button
+                type="button"
+                className="acc-filter-chip"
+                onClick={() => setMonthOffset((m) => (m === 0 ? -1 : 0))}
+              >
+                <Calendar size={14} /> {selectedMonthLabel}
+              </button>
+              <button
+                type="button"
+                className="ui-icon"
+                aria-label="Adicionar filtro"
+                onClick={() => notify('Novos filtros de projeto e equipe disponíveis conforme o consumo.')}
+              >
+                <Plus size={15} />
+              </button>
+            </div>
+
+            {sortedUsageEntries.length === 0 ? (
+              <div className="ui-empty boxed">
+                <div className="empty-icon"><PieChart size={18} strokeWidth={1.6} /></div>
+                <h2>Sem consumo em {selectedMonthLabel}</h2>
+                <p>Projetos que consumirem créditos neste período aparecerão aqui.</p>
+              </div>
+            ) : (
+              <section className="page-card" style={{ padding: '8px 16px' }}>
+                {sortedUsageEntries.map((entry) => (
+                  <div className="member-row" key={entry.id}>
+                    <span>
+                      <strong>{entry.description}</strong>
+                      <small>{formatDate(entry.createdAt, true)} · {entry.type}</small>
+                    </span>
+                    <span className="ui-badge">{entry.status}</span>
+                    <strong>{entry.amount > 0 ? `+${entry.amount}` : entry.amount} cr</strong>
+                  </div>
+                ))}
+              </section>
+            )}
+          </>
+        )}
+
+        {/* 5. PROFILE */}
+        {tab === 'marcas' && (
+          <>
+            <div className="acc-profile-card">
+              <div className="acc-profile-sec">
+                <div className="acc-profile-meta">
+                  <strong>Detalhes da conta</strong>
+                  <p>Como sua conta aparece para os membros.</p>
                 </div>
-              ) : (
-                <div className="member-list" style={{ marginTop: 12 }}>
-                  {creditEntries.map((entry) => (
-                    <div className="member-row" key={entry.id}>
-                      <span>
-                        <strong>{entry.description}</strong>
-                        <small>{formatDate(entry.createdAt, true)} · {entry.type}</small>
-                      </span>
-                      <span className="ui-badge">{entry.status}</span>
-                      <strong>{entry.amount > 0 ? `+${entry.amount}` : entry.amount} cr</strong>
+
+                <div>
+                  <div className="acc-logo-row">
+                    <div className="acc-logo-box">{workspaceInitial}</div>
+                    <button
+                      type="button"
+                      className="ui-button"
+                      onClick={() => notify('Envie o logo da conta no Brand Kit ou fale com o suporte para atualizar.')}
+                    >
+                      Alterar logo
+                    </button>
+                  </div>
+
+                  <div className="acc-field-grid-2">
+                    <div className="acc-field">
+                      <label htmlFor="acc-name-input">Nome da conta</label>
+                      <input
+                        id="acc-name-input"
+                        value={accountNameValue}
+                        onChange={(e) => { setAccountNameDraft(e.target.value); setProfileDirty(true) }}
+                      />
                     </div>
+                    <div className="acc-field">
+                      <label htmlFor="acc-industry-select">Segmento da empresa</label>
+                      <select
+                        id="acc-industry-select"
+                        value={industryDraft}
+                        onChange={(e) => { setIndustryDraft(e.target.value); setProfileDirty(true) }}
+                      >
+                        {INDUSTRIES.map((ind) => (
+                          <option key={ind} value={ind}>{ind}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="acc-profile-sec">
+                <div className="acc-profile-meta">
+                  <strong>Configurações de privacidade</strong>
+                  <p>Quem pode encontrar e entrar nesta conta.</p>
+                </div>
+
+                <div>
+                  <div className="acc-radio-group" role="radiogroup" aria-label="Privacidade da conta">
+                    <label className={`acc-radio-row${privacyMode === 'private' ? ' is-selected' : ''}`}>
+                      <input
+                        type="radio"
+                        name="account-privacy"
+                        checked={privacyMode === 'private'}
+                        onChange={() => { setPrivacyMode('private'); setProfileDirty(true) }}
+                      />
+                      <span>
+                        <strong>Privado</strong>
+                        <small>Apenas pessoas convidadas podem entrar.</small>
+                      </span>
+                    </label>
+                    <label className={`acc-radio-row${privacyMode === 'request' ? ' is-selected' : ''}`}>
+                      <input
+                        type="radio"
+                        name="account-privacy"
+                        checked={privacyMode === 'request'}
+                        onChange={() => { setPrivacyMode('request'); setProfileDirty(true) }}
+                      />
+                      <span>
+                        <strong>Entrada por solicitação</strong>
+                        <small>Pessoas com domínio verificado podem solicitar entrada.</small>
+                      </span>
+                    </label>
+                    <label className={`acc-radio-row${privacyMode === 'public' ? ' is-selected' : ''}`}>
+                      <input
+                        type="radio"
+                        name="account-privacy"
+                        checked={privacyMode === 'public'}
+                        onChange={() => { setPrivacyMode('public'); setProfileDirty(true) }}
+                      />
+                      <span>
+                        <strong>Público para a organização</strong>
+                        <small>Qualquer pessoa com domínio verificado pode entrar.</small>
+                      </span>
+                    </label>
+                  </div>
+
+                  <div>
+                    <strong style={{ display: 'block', fontSize: 13.5, marginBottom: 3 }}>Domínios de e-mail verificados</strong>
+                    <p style={{ margin: '0 0 8px', fontSize: 12.5, color: 'var(--muted)' }}>
+                      Pessoas com estes domínios podem solicitar entrada na conta.
+                    </p>
+                    {verifiedDomains.length === 0 ? (
+                      <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--muted)' }}>
+                        Nenhum domínio verificado ainda.
+                      </p>
+                    ) : (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                        {verifiedDomains.map((d) => (
+                          <span key={d} className="ui-badge ui-badge--green">{d}</span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="acc-domain-row">
+                      <input
+                        value={domainInput}
+                        onChange={(e) => setDomainInput(e.target.value)}
+                        placeholder="suaempresa.com.br"
+                      />
+                      <button type="button" className="ui-button" onClick={handleAddDomain}>
+                        <Plus size={14} /> Adicionar domínio
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {brands.length > 0 && (
+              <section className="page-card">
+                <div className="ui-bar" style={{ marginBottom: 14 }}>
+                  <h2 style={{ margin: 0 }}>Marcas vinculadas ({brands.length})</h2>
+                  <button
+                    type="button"
+                    className="ui-button"
+                    onClick={openNewBrand}
+                    disabled={isLiteBrandLimitReached}
+                  >
+                    <Plus size={14} /> Nova marca
+                  </button>
+                </div>
+                <div className="brand-tiles" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
+                  {brands.map((brand) => (
+                    <article key={brand.id} className="brand-tile">
+                      <div className="sample-mark" style={{ background: brand.color || '#1a1fd3' }}>
+                        <span>{brand.initials}</span>
+                      </div>
+                      <div className="tile-caption">
+                        <strong>{brand.name}</strong>
+                        <small>{brand.description || 'Brand Kit oficial'}</small>
+                      </div>
+                      <div className="ui-tools" style={{ padding: '6px 8px 4px' }}>
+                        <button type="button" className="ui-icon" onClick={() => openBrandEditor(brand)} aria-label={`Editar ${brand.name}`}>
+                          <Pencil size={14} />
+                        </button>
+                        <button type="button" className="ui-icon" onClick={() => void removeBrand(brand)} aria-label={`Arquivar ${brand.name}`}>
+                          <Trash2 size={14} />
+                        </button>
+                        <button type="button" className="ui-button compact" onClick={() => navigate(`/brand-kit?marca=${encodeURIComponent(brand.id)}`)}>
+                          Abrir <ChevronRight size={13} />
+                        </button>
+                      </div>
+                    </article>
                   ))}
                 </div>
-              )}
-            </section>
-          </div>
+              </section>
+            )}
+          </>
         )}
 
+        {/* 6. MEMBERS */}
+        {tab === 'time' && (
+          <>
+            <div className="acc-kpi-strip">
+              <div className="acc-kpi-card">
+                <strong>{adminMembers.length}</strong>
+                <div className="acc-kpi-card__foot">
+                  <span>Admins</span>
+                  {adminMembers[0] && (
+                    <span className="initial-badge" style={{ width: 22, height: 22, fontSize: 10, background: adminMembers[0].avatarColor || '#e4e0ec' }}>
+                      {adminMembers[0].avatarInitials}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="acc-kpi-card">
+                <strong>{regularMembers.length}</strong>
+                <div className="acc-kpi-card__foot"><span>Usuários</span></div>
+              </div>
+              <div className="acc-kpi-card">
+                <strong>0</strong>
+                <div className="acc-kpi-card__foot"><span>Usuários convidados</span></div>
+              </div>
+            </div>
+
+            <div className="acc-members-head">
+              <span>Nome</span>
+              <span>Equipes</span>
+              <span>Papel</span>
+            </div>
+
+            <details className="acc-members-group" open>
+              <summary>
+                <ChevronDown size={14} /> Admins <span style={{ color: 'var(--muted)', fontWeight: 400 }}>{adminMembers.length}</span>
+              </summary>
+              {adminMembers.map((member) => {
+                const memberTeams = teams.filter((t) => t.memberIds.includes(member.id))
+                return (
+                  <div className="acc-members-row" key={member.id}>
+                    <div className="acc-member-cell">
+                      <span className="initial-badge" style={{ background: member.avatarColor || '#e4e0ec' }}>
+                        {member.avatarUrl ? <img src={member.avatarUrl} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%' }} /> : member.avatarInitials}
+                      </span>
+                      <div>
+                        <strong>
+                          {member.name}
+                          {member.id === currentUser?.id && <span className="ui-badge">Você</span>}
+                        </strong>
+                        <small>{member.email}</small>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      {memberTeams.length > 0 ? memberTeams.map((t) => (
+                        <span key={t.id} className="acc-team-chip-badge">
+                          <span className="acc-team-sq" style={{ width: 20, height: 20, fontSize: 10, borderRadius: 5, background: t.color || '#e7ece6' }}>{t.name[0]}</span>
+                          {t.name}
+                        </span>
+                      )) : (
+                        <span className="acc-team-chip-badge">
+                          <span className="acc-team-sq" style={{ width: 20, height: 20, fontSize: 10, borderRadius: 5, background: '#e7ece6' }}>{workspaceInitial}</span>
+                          {workspace?.name || 'Geral'}
+                        </span>
+                      )}
+                    </div>
+                    <span style={{ fontSize: 13, color: '#454a47' }}>Admin</span>
+                  </div>
+                )
+              })}
+            </details>
+
+            {regularMembers.length > 0 && (
+              <details className="acc-members-group" open>
+                <summary>
+                  <ChevronDown size={14} /> Usuários <span style={{ color: 'var(--muted)', fontWeight: 400 }}>{regularMembers.length}</span>
+                </summary>
+                {regularMembers.map((member) => {
+                  const memberTeams = teams.filter((t) => t.memberIds.includes(member.id))
+                  return (
+                    <div className="acc-members-row" key={member.id}>
+                      <div className="acc-member-cell">
+                        <span className="initial-badge" style={{ background: member.avatarColor || '#d7ff70' }}>
+                          {member.avatarUrl ? <img src={member.avatarUrl} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%' }} /> : member.avatarInitials}
+                        </span>
+                        <div>
+                          <strong>{member.name}</strong>
+                          <small>{member.email}</small>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        {memberTeams.length > 0 ? memberTeams.map((t) => (
+                          <span key={t.id} className="acc-team-chip-badge">
+                            <span className="acc-team-sq" style={{ width: 20, height: 20, fontSize: 10, borderRadius: 5, background: t.color || '#e7ece6' }}>{t.name[0]}</span>
+                            {t.name}
+                          </span>
+                        )) : <span style={{ color: 'var(--muted)', fontSize: 12.5 }}>—</span>}
+                      </div>
+                      <span style={{ fontSize: 13, color: '#454a47' }}>{member.jobTitle || 'Membro'}</span>
+                    </div>
+                  )
+                })}
+              </details>
+            )}
+          </>
+        )}
+
+        {/* 7. INTEGRATIONS */}
         {tab === 'integracoes' && (
           <div className="settings-width">
+            <h2 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 12px', color: '#464b48' }}>Assistentes de IA</h2>
             <section className="page-card">
-              <h2>Mensageria e arquivos</h2>
+              <div className="settings-row" style={{ borderBottom: 0, padding: 0, alignItems: 'flex-start' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <strong style={{ fontSize: 15 }}>Allyo MCP</strong>
+                    <span className="ui-badge ui-badge--green">Beta</span>
+                  </div>
+                  <small style={{ marginTop: 4 }}>Adicione este endereço ao Claude ou ChatGPT como conector personalizado.</small>
+                </div>
+                <button
+                  type="button"
+                  className="ui-button compact"
+                  onClick={() => notify('Copie a URL abaixo e cole em Configurações > Conectores no seu assistente de IA.')}
+                >
+                  Como conectar <ArrowUpRight size={13} />
+                </button>
+              </div>
+              <div className="acc-copy-bar">
+                <span>https://mcp.allyo.space/mcp</span>
+                <button type="button" className="ui-icon" aria-label="Copiar URL MCP" onClick={() => void copyMcpUrl()}>
+                  <Copy size={14} />
+                </button>
+              </div>
+              <small style={{ color: 'var(--muted)', fontSize: 12 }}>
+                Permite consultar projetos, Brand Kits e aprovações diretamente pelo seu assistente de IA.
+              </small>
+            </section>
+
+            <h2 style={{ fontSize: 14, fontWeight: 600, margin: '24px 0 12px', color: '#464b48' }}>Mensageria e arquivos</h2>
+            <section className="page-card" style={{ padding: '6px 20px' }}>
               {[
-                { provider: 'slack', label: 'Slack', category: 'collaboration', description: 'Receba alertas de revisões e aprovações direto nos canais do time.' },
-                { provider: 'figma', label: 'Figma', category: 'collaboration', description: 'Importe referências visuais e kits de interface para os projetos.' },
-                { provider: 'google-drive', label: 'Google Drive', category: 'collaboration', description: 'Sincronize arquivos de referência e entregas aprovadas.' },
+                { provider: 'slack', label: 'Slack', badge: '#', color: '#4a154b', category: 'collaboration', description: 'Receba atualizações de projetos e responda aprovações no Slack.' },
+                { provider: 'google-drive', label: 'Google Drive', badge: 'G', color: '#1a73e8', category: 'collaboration', description: 'Anexe referências e salve entregas aprovadas direto no seu Drive.' },
+                { provider: 'figma', label: 'Figma', badge: 'F', color: '#0acf83', category: 'collaboration', description: 'Importe bibliotecas de componentes e referências visuais.' },
               ].map((item) => {
                 const activeConn = dataSources.find((c) => c.provider === item.provider && c.status === 'conectado')
                 return (
                   <div className="settings-row" key={item.provider}>
-                    <div>
-                      <strong>{item.label}</strong>
-                      <small>{item.description}</small>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <span className="acc-app-icon" style={{ color: item.color }}>{item.badge}</span>
+                      <div>
+                        <strong>{item.label}</strong>
+                        <small>{item.description}</small>
+                      </div>
                     </div>
                     {activeConn ? (
                       <button type="button" className="ui-button" onClick={() => void handleDisconnectSource(activeConn.id, item.label)}>
@@ -842,7 +1491,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                         disabled={connectingProvider === item.provider}
                         onClick={() => void handleConnectSandboxSource(item.provider, item.label, item.category)}
                       >
-                        {connectingProvider === item.provider ? 'Conectando...' : `Conectar ${item.label}`}
+                        {connectingProvider === item.provider ? 'Conectando...' : 'Conectar'}
                       </button>
                     )}
                   </div>
@@ -852,68 +1501,315 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
           </div>
         )}
 
-        {tab === 'detalhamentos' && (
-          <div className="settings-width">
-            <div className="ui-empty boxed">
-              <div className="empty-icon"><Box size={18} /></div>
-              <h2>Nenhum detalhamento personalizado criado</h2>
-              <p>Organize seus relatórios de performance por linha de produto, canal ou campanha assim que conectar suas fontes de dados.</p>
-              <button type="button" className="ui-button primary" onClick={() => openTab('fontes')}>
-                Conectar fonte de dados
-              </button>
+        {/* 8. DATA SOURCES */}
+        {tab === 'fontes' && (
+          <>
+            <div className="acc-team-chip-line">
+              <span>Equipe</span>
+              <span className="acc-team-chip-badge">
+                <span className="acc-team-sq" style={{ width: 20, height: 20, fontSize: 10, borderRadius: 5, background: primaryTeam?.color || '#e7ece6' }}>
+                  {(primaryTeam?.name || workspace?.name || 'A')[0]?.toUpperCase()}
+                </span>
+                {primaryTeam?.name || workspace?.name || 'Geral'}
+              </span>
             </div>
+
+            <div className="acc-subbar">
+              <div className="acc-tabs-row" style={{ margin: 0 }}>
+                <button type="button" className={`acc-tab-pill${sourceTab === 'all' ? ' is-active' : ''}`} onClick={() => setSourceTab('all')}>Todas</button>
+                <button type="button" className={`acc-tab-pill${sourceTab === 'ads' ? ' is-active' : ''}`} onClick={() => setSourceTab('ads')}>Contas de anúncios</button>
+                <button type="button" className={`acc-tab-pill${sourceTab === 'third_party' ? ' is-active' : ''}`} onClick={() => setSourceTab('third_party')}>Terceiros</button>
+              </div>
+              <div className="ui-tools">
+                <button type="button" className="ui-icon" aria-label="Filtrar fontes" onClick={() => notify('Exibindo conectores da equipe.')}>
+                  <SlidersHorizontal size={15} />
+                </button>
+                <button type="button" className="ui-icon" aria-label="Ordenar fontes" onClick={() => notify('Ordenado por nome.')}>
+                  <ArrowUpDown size={15} />
+                </button>
+              </div>
+            </div>
+
+            {activeDataSources.length === 0 ? (
+              <div className="ui-empty boxed">
+                <div className="empty-icon"><Radio size={18} strokeWidth={1.6} /></div>
+                <h2>Nenhuma fonte de dados ainda</h2>
+                <p>Conecte uma conta de anúncios ou ferramenta de terceiros para que relatórios e IA leiam seus dados de performance.</p>
+              </div>
+            ) : (
+              <section className="page-card" style={{ padding: '6px 20px' }}>
+                {activeDataSources.map((conn) => (
+                  <div className="settings-row" key={conn.id}>
+                    <div>
+                      <strong>{conn.label}</strong>
+                      <small>{conn.mode === 'sandbox' ? 'Sandbox' : conn.mode} · Conectado</small>
+                    </div>
+                    <div className="ui-tools">
+                      <span className="ui-badge ui-badge--green">Conectado ({conn.mode})</span>
+                      <button type="button" className="ui-button" onClick={() => void handleDisconnectSource(conn.id, conn.label)}>
+                        Desconectar
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+          </>
+        )}
+
+        {/* 9. CUSTOM BREAKDOWNS */}
+        {tab === 'detalhamentos' && (
+          <div className="ui-empty boxed">
+            <div className="empty-icon"><Box size={18} strokeWidth={1.6} /></div>
+            <h2>Nenhum detalhamento personalizado ainda</h2>
+            <p>Organize seus relatórios de performance por linha de produto, canal ou campanha assim que conectar suas fontes de dados.</p>
+            <button type="button" className="ui-button primary" onClick={() => openTab('fontes')}>
+              Conectar fonte de dados
+            </button>
           </div>
         )}
 
+        {/* 10. PLAN */}
+        {tab === 'contratos' && (
+          <div className="acc-plan-layout">
+            <div>
+              <section className="page-card">
+                <div className="settings-row" style={{ paddingTop: 0 }}>
+                  <div>
+                    <span className="acc-plan-eyebrow">ALLYO {plan.toUpperCase()}</span>
+                    <strong style={{ fontSize: 18 }}>Seu plano</strong>
+                  </div>
+                  <div className="ui-tools">
+                    <span className="ui-badge">{accountWorkspace?.contractEnd ? `Até ${formatDate(accountWorkspace.contractEnd)}` : 'Ciclo ativo'}</span>
+                    <button type="button" className="acc-plan-blue-btn" onClick={() => navigate('/inbox')}>
+                      Gerenciar plano
+                    </button>
+                  </div>
+                </div>
+
+                <div className="settings-row">
+                  <div>
+                    <strong>Plataforma</strong>
+                    <small>Mensalidade fixa · {accountWorkspace?.simultaneousTaskLimit ?? 1} tarefa(s) simultânea(s)</small>
+                  </div>
+                  <strong style={{ fontSize: 18 }}>{allowance} cr / mês</strong>
+                </div>
+
+                <div className="settings-row">
+                  <div>
+                    <strong>Pesquisa e relatório de conceitos</strong>
+                    <small>Mensal · incluso no plano</small>
+                  </div>
+                  <span style={{ color: 'var(--muted)', fontSize: 13 }}>Incluso</span>
+                </div>
+
+                <div className="settings-row">
+                  <div>
+                    <strong>Produção criativa</strong>
+                    <small>Consumido do seu saldo mensal</small>
+                  </div>
+                  <span style={{ color: 'var(--muted)', fontSize: 13 }}>Por demanda</span>
+                </div>
+
+                <div className="settings-row">
+                  <div>
+                    <strong>Precisa de mais volume?</strong>
+                    <small>Expanda créditos ou adicione novas frentes criativas com nossa equipe.</small>
+                  </div>
+                  <button type="button" className="ui-button" onClick={() => navigate('/inbox')}>
+                    Falar com a equipe
+                  </button>
+                </div>
+              </section>
+
+              <section className="page-card">
+                <h2 style={{ marginBottom: 4 }}>Tabela de serviços</h2>
+                <p style={{ marginTop: 0, fontSize: 13 }}>
+                  Todo serviço inclui direção criativa, arquivos editáveis e duas rodadas de ajustes.
+                </p>
+
+                <div className="acc-tabs-row" style={{ marginTop: 14 }}>
+                  {RATE_CARD_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      className={`acc-tab-pill${rateCategory === cat.id ? ' is-active' : ''}`}
+                      onClick={() => setRateCategory(cat.id)}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  {activeRateGroup.items.map((item) => {
+                    const ItemIcon = item.icon
+                    return (
+                      <div className="acc-rate-row" key={item.title}>
+                        <div className="acc-rate-left">
+                          <span className="acc-rate-icon"><ItemIcon size={16} strokeWidth={1.7} /></span>
+                          <div>
+                            <strong style={{ display: 'block', fontSize: 13.5 }}>{item.title}</strong>
+                            <small style={{ color: 'var(--muted)', fontSize: 12.5 }}>{item.subtitle}</small>
+                          </div>
+                        </div>
+                        <strong style={{ whiteSpace: 'nowrap', fontSize: 13.5 }}>{item.credits}</strong>
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
+            </div>
+
+            <aside className="page-card acc-budget-card">
+              <h2 style={{ marginBottom: 4 }}>Saldo mensal</h2>
+              <small style={{ color: 'var(--muted)', display: 'block', marginBottom: 6 }}>Disponível</small>
+              <strong style={{ fontSize: 34, fontWeight: 600, display: 'block', lineHeight: 1.1 }}>{credits} cr</strong>
+
+              <div className="acc-budget-bar" aria-label="Uso do saldo">
+                <span style={{ width: `${planUsage}%` }} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--muted)', marginBottom: 16 }}>
+                <span>{creditsUsed} cr usados</span>
+                <span>{credits} cr restantes</span>
+              </div>
+
+              <button
+                type="button"
+                className="ui-button primary"
+                style={{ width: '100%' }}
+                onClick={() => setShowCredits(true)}
+                disabled={creditPackages.length === 0}
+              >
+                <Plus size={14} /> Adicionar créditos
+              </button>
+
+              <div style={{ borderTop: '1px solid var(--line)', marginTop: 18, paddingTop: 16 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <strong style={{ fontSize: 13.5 }}>Banco de créditos</strong>
+                  <strong style={{ fontSize: 14 }}>{creditBank} cr</strong>
+                </div>
+                <small style={{ color: 'var(--muted)', fontSize: 12, lineHeight: 1.5, display: 'block' }}>
+                  Créditos extras e saldos acumulados ficam disponíveis para projetos futuros conforme as regras do contrato.
+                </small>
+              </div>
+            </aside>
+          </div>
+        )}
+
+        {/* 11. INVOICES */}
+        {tab === 'faturas' && (
+          <>
+            {contracts.length === 0 ? (
+              <div className="ui-empty boxed">
+                <div className="empty-icon"><FileText size={18} strokeWidth={1.6} /></div>
+                <h2>Nenhuma fatura disponível ainda</h2>
+                <p>Suas faturas e documentos contratuais aparecerão aqui assim que forem emitidos.</p>
+              </div>
+            ) : (
+              <section className="page-card" style={{ padding: '6px 20px' }}>
+                {contracts.map((contract) => (
+                  <div className="settings-row" key={contract.id}>
+                    <div>
+                      <strong>{contract.title}</strong>
+                      <small>{formatDate(contract.startsAt)} · {contract.status}</small>
+                    </div>
+                    <div className="ui-tools">
+                      <span className={`ui-badge ${contract.status === 'Vigente' ? 'ui-badge--green' : ''}`}>{contract.status}</span>
+                      <strong>{contract.amountCents ? formatCurrency(contract.amountCents) : 'Sob contrato'}</strong>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+          </>
+        )}
+
+        {/* 12. PAYMENT DETAILS */}
         {tab === 'pagamento' && (
           <div className="settings-width">
             <section className="page-card">
-              <h2>Método de pagamento</h2>
-              <div className="settings-row">
-                <div>
-                  <strong>Gestão comercial Allyo</strong>
-                  <small>Plano {plan} · {PLAN_STATUS_LABELS[planStatus]}. Cobranças e notas fiscais são gerenciadas pelo atendimento comercial.</small>
+              <div className="settings-row" style={{ borderBottom: 0, padding: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <span className="acc-app-icon"><CreditCard size={17} strokeWidth={1.7} /></span>
+                  <div>
+                    <strong>Método de pagamento</strong>
+                    <small>Plano {plan} · Cobranças e notas fiscais gerenciadas pela Allyo.</small>
+                  </div>
                 </div>
                 <button type="button" className="ui-button" onClick={() => navigate('/inbox')}>
-                  Falar com atendimento
+                  Atualizar pagamento <ArrowUpRight size={14} />
                 </button>
               </div>
             </section>
-            <section className="page-card">
-              <h2>Faturamento da conta</h2>
-              <h3>Workspace</h3>
-              <p>{workspace?.name || 'Minha Conta'}</p>
-              <h3>Contrato</h3>
-              <p>{contractPeriod}</p>
-            </section>
-          </div>
-        )}
 
-        {tab === 'faturas' && (
-          <div className="settings-width">
             <section className="page-card">
-              <h2>Condição de pagamento vigente</h2>
-              <p>
-                Plano <strong>{plan}</strong> · Status: <strong>{PLAN_STATUS_LABELS[planStatus]}</strong>.
-                Faturamento e notas fiscais são sincronizados pelo atendimento comercial sem cobranças automáticas no portal.
-              </p>
-            </section>
-            <section className="page-card">
-              <h2>Histórico de faturamento ({contracts.length})</h2>
-              {contracts.length === 0 ? (
-                <p>Nenhuma fatura ou aditivo contratual registrado ainda.</p>
-              ) : (
-                contracts.map((contract) => (
-                  <div className="settings-row" key={contract.id}>
-                    <span>
-                      <strong>{contract.title}</strong>
-                      <small>{formatDate(contract.startsAt)} · {contract.status}</small>
-                    </span>
-                    <strong>{contract.amountCents ? formatCurrency(contract.amountCents) : 'Sob contrato'}</strong>
+              <h2 style={{ marginBottom: 18 }}>Faturamento da conta</h2>
+              <div className="acc-profile-sec" style={{ padding: 0, gridTemplateColumns: '180px minmax(0, 1fr)', gap: 24 }}>
+                <div className="acc-profile-meta">
+                  <strong>Endereço de cobrança</strong>
+                </div>
+                <div style={{ display: 'grid', gap: 14 }}>
+                  <div className="acc-field">
+                    <label htmlFor="pay-company">Razão social / Empresa</label>
+                    <input id="pay-company" value={billingCompany} onChange={(e) => setBillingCompanyDraft(e.target.value)} />
                   </div>
-                ))
-              )}
+                  <div className="acc-field-grid-2">
+                    <div className="acc-field">
+                      <label htmlFor="pay-street">Rua</label>
+                      <input id="pay-street" value={billingStreet} onChange={(e) => setBillingStreet(e.target.value)} placeholder="Av. Paulista, 1000" />
+                    </div>
+                    <div className="acc-field">
+                      <label htmlFor="pay-zip">CEP</label>
+                      <input id="pay-zip" value={billingZip} onChange={(e) => setBillingZip(e.target.value)} placeholder="00000-000" />
+                    </div>
+                  </div>
+                  <div className="acc-field-grid-2">
+                    <div className="acc-field">
+                      <label htmlFor="pay-city">Cidade</label>
+                      <input id="pay-city" value={billingCity} onChange={(e) => setBillingCity(e.target.value)} placeholder="São Paulo" />
+                    </div>
+                    <div className="acc-field">
+                      <label htmlFor="pay-country">País</label>
+                      <select id="pay-country" value={billingCountry} onChange={(e) => setBillingCountry(e.target.value)}>
+                        <option>Brasil</option>
+                        <option>Estados Unidos</option>
+                        <option>Portugal</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </section>
+
+            <section className="page-card">
+              <h2 style={{ marginBottom: 4 }}>Pessoa de referência</h2>
+              <p style={{ margin: '0 0 16px', fontSize: 13 }}>Quem contatamos sobre faturamento e notas fiscais.</p>
+              <div className="acc-field-grid-3">
+                <div className="acc-field">
+                  <label htmlFor="ref-first">Nome</label>
+                  <input id="ref-first" value={contactFirst} onChange={(e) => setContactFirstDraft(e.target.value)} />
+                </div>
+                <div className="acc-field">
+                  <label htmlFor="ref-last">Sobrenome</label>
+                  <input id="ref-last" value={contactLast} onChange={(e) => setContactLastDraft(e.target.value)} />
+                </div>
+                <div className="acc-field">
+                  <label htmlFor="ref-email">E-mail</label>
+                  <input id="ref-email" type="email" value={contactEmail} onChange={(e) => setContactEmailDraft(e.target.value)} />
+                </div>
+              </div>
+            </section>
+
+            <div className="end-row" style={{ marginTop: 18 }}>
+              <button
+                type="button"
+                className="acc-danger-pill"
+                onClick={() => navigate('/inbox')}
+              >
+                Cancelar assinatura
+              </button>
+            </div>
           </div>
         )}
       </section>
@@ -921,7 +1817,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
       {showInvite && (
         <Modal onClose={() => setShowInvite(false)} labelId="invite-title">
           <form onSubmit={submitInvite}>
-            <ModalHeader id="invite-title" title="Convidar usuário" text="O usuário receberá acesso ao workspace." onClose={() => setShowInvite(false)} />
+            <ModalHeader id="invite-title" title="Convidar membro" text="O usuário receberá acesso ao workspace." onClose={() => setShowInvite(false)} />
             <label>Nome<input value={inviteName} onChange={(event) => setInviteName(event.target.value)} required /></label>
             <label>E-mail<input type="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} required /></label>
             <label>Função<select value={inviteRole} onChange={(event) => setInviteRole(event.target.value)}><option>Membro</option><option>Gestor</option><option>Aprovador</option></select></label>
@@ -980,7 +1876,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
         <Modal className="account-modal--credits" onClose={() => setShowCredits(false)} labelId="credits-title">
           <div>
             <header>
-              <div><Sparkles size={22} /><span><h2 id="credits-title">Comprar créditos extras</h2><p>O pacote selecionado atualiza o saldo e registra a movimentação.</p></span></div>
+              <div><Sparkles size={22} /><span><h2 id="credits-title">Adicionar créditos extras</h2><p>O pacote selecionado atualiza o saldo e registra a movimentação.</p></span></div>
               <button type="button" onClick={() => setShowCredits(false)} aria-label="Fechar"><X size={18} /></button>
             </header>
             <div className="credit-packages">
