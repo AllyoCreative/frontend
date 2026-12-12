@@ -170,9 +170,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <SupersideSprite />
 
       <nav className="rail" aria-label="Navegação principal">
-        <NavLink className="nav-icon logo" to="/" aria-label="Allyo Space Início">
+        <span className="nav-icon logo" aria-label="Allyo">
           <SsIcon id="logo" />
-        </NavLink>
+        </span>
 
         <button
           type="button"

@@ -151,7 +151,7 @@
   height: 20px;
 }
 
-.app-shell--rail .nav-icon:hover,
+.app-shell--rail .nav-icon:not(.logo):hover,
 .app-shell--rail .nav-icon[aria-current="page"],
 .app-shell--rail .nav-icon[aria-expanded="true"],
 .app-shell--rail .setup[aria-expanded="true"] {
@@ -161,10 +161,13 @@
 
 .app-shell--rail .nav-icon.logo {
   color: var(--green);
+  cursor: default;
+  pointer-events: none;
 }
 
-.app-shell--rail .nav-icon.logo:hover {
-  background: #d6d9d4;
+.app-shell--rail .nav-icon.logo .ss-svg {
+  width: 30px;
+  height: 18px;
 }
 
 .app-shell--rail .notifications {
