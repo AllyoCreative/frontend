@@ -1,19 +1,35 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ExternalLink, Inbox as InboxIcon, MessageSquarePlus, Pin, PinOff, Search, Send } from 'lucide-react'
+import {
+  ChevronDown,
+  ExternalLink,
+  Filter,
+  Folder,
+  MessageCircle,
+  MoreHorizontal,
+  PanelLeft,
+  Plus,
+  Search,
+  Send,
+  UserPlus,
+} from 'lucide-react'
 import { useApp } from '../AppContext'
 import { api, type InboxConversationItem, type InboxThreadMessage } from '../services/api'
 import { socket } from '../services/socket'
 
-type InboxFilter = 'all' | 'unread' | 'pinned' | 'projects' | 'account'
+type InboxTab = 'all' | 'account' | 'projects'
+type InboxDropdownFilter = 'all' | 'unread' | 'pinned'
 
 export function InboxPage() {
-  const { notify, projects } = useApp()
+  const { notify, projects, currentUser } = useApp()
   const navigate = useNavigate()
   const { threadId } = useParams()
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [showSearch, setShowSearch] = useState(false)
   const [items, setItems] = useState<InboxConversationItem[]>([])
   const [totalUnread, setTotalUnread] = useState(0)
-  const [filter, setFilter] = useState<InboxFilter>('all')
+  const [tab, setTab] = useState<InboxTab>('all')
+  const [dropdownFilter, setDropdownFilter] = useState<InboxDropdownFilter>('all')
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [selectedId, setSelectedId] = useState<string>(threadId ? `thread:${threadId}` : '')
@@ -25,14 +41,15 @@ export function InboxPage() {
   const [newTitle, setNewTitle] = useState('')
   const [newInitialMessage, setNewInitialMessage] = useState('')
 
+  const activeApiFilter = dropdownFilter !== 'all' ? dropdownFilter : tab
+
   const loadInbox = useCallback(async () => {
     try {
-      const res = await api.getInbox({ search, filter })
+      const res = await api.getInbox({ search, filter: activeApiFilter })
       setItems(res.items)
       setTotalUnread(res.totalUnread)
       setSelectedId((curr) => curr || res.items[0]?.id || '')
     } catch {
-      // Fallback com projetos do AppContext em modo offline/mock
       const fallback: InboxConversationItem[] = projects.map((p) => ({
         id: `project:${p.id}`,
         sourceType: 'project',
@@ -54,11 +71,11 @@ export function InboxPage() {
     } finally {
       setLoading(false)
     }
-  }, [filter, projects, search])
+  }, [activeApiFilter, projects, search])
 
   useEffect(() => {
     let active = true
-    api.getInbox({ search, filter }).then((res) => {
+    api.getInbox({ search, filter: activeApiFilter }).then((res) => {
       if (!active) return
       setItems(res.items)
       setTotalUnread(res.totalUnread)
@@ -87,7 +104,7 @@ export function InboxPage() {
       setLoading(false)
     })
     return () => { active = false }
-  }, [filter, projects, search])
+  }, [activeApiFilter, projects, search])
 
   const selectedItem = items.find((item) => item.id === selectedId) || items[0] || null
 
@@ -184,149 +201,261 @@ export function InboxPage() {
     }
   }
 
+  const initials = currentUser?.avatarInitials || (currentUser?.name ? currentUser.name.slice(0, 2).toUpperCase() : 'VC')
+
   return (
-    <div className="allyo-module-page">
-      <header className="allyo-module-header">
-        <div>
-          <h1>Inbox</h1>
-          <p>
-            Todas as conversas de projetos e atendimentos da conta em um só lugar
-            {totalUnread > 0 ? ` · ${totalUnread} não lida(s)` : ''}.
-          </p>
-        </div>
-        <button type="button" className="primary-button" onClick={() => setShowNewModal(true)}>
-          <MessageSquarePlus size={16} /> Nova conversa
-        </button>
-      </header>
+    <div className="page-split conversation-page">
+      <aside className={`section-sidebar${sidebarCollapsed ? ' collapsed' : ''}`} aria-label="Inbox">
+        <header>
+          <button
+            type="button"
+            className="ui-icon"
+            aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
+            onClick={() => setSidebarCollapsed((c) => !c)}
+          >
+            <PanelLeft size={16} />
+          </button>
+          <h2>Inbox</h2>
+          <div className="ui-tools">
+            <details className="ui-dropdown">
+              <summary className="ui-button" style={{ minHeight: 29, padding: '2px 8px' }} aria-label="Filtrar conversas">
+                <Filter size={14} />
+                <ChevronDown size={12} />
+              </summary>
+              <div className="ui-menu">
+                {([
+                  ['all', 'Todas as conversas'],
+                  ['unread', `Não lidas (${totalUnread})`],
+                  ['pinned', 'Fixadas'],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={dropdownFilter === key}
+                    onClick={(e) => {
+                      setDropdownFilter(key)
+                      e.currentTarget.closest('details')?.removeAttribute('open')
+                    }}
+                  >
+                    <span>{label}</span>
+                    <span aria-hidden="true">{dropdownFilter === key ? '✓' : ''}</span>
+                  </button>
+                ))}
+              </div>
+            </details>
 
-      <div className="allyo-toolbar">
-        <div className="allyo-pills" role="group" aria-label="Filtros da Inbox">
-          {([
-            ['all', 'Todas'],
-            ['unread', 'Não lidas'],
-            ['pinned', 'Fixadas'],
-            ['projects', 'Projetos'],
-            ['account', 'Conta'],
-          ] as const).map(([key, label]) => (
             <button
-              key={key}
               type="button"
-              className={`allyo-pill-btn${filter === key ? ' active' : ''}`}
-              onClick={() => setFilter(key)}
+              className="ui-icon"
+              aria-label="Buscar conversas"
+              onClick={() => setShowSearch((s) => !s)}
             >
-              {label}
+              <Search size={15} />
             </button>
-          ))}
-        </div>
 
-        <label className="allyo-search-input">
-          <Search size={15} color="#6b7670" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar conversas..."
-            aria-label="Buscar conversas"
-          />
-        </label>
-      </div>
+            <button
+              type="button"
+              className="ui-icon primary"
+              aria-label="Nova conversa"
+              onClick={() => setShowNewModal(true)}
+            >
+              <Plus size={16} />
+            </button>
+          </div>
+        </header>
 
-      {loading ? (
-        <div className="allyo-card">Carregando conversas...</div>
-      ) : items.length === 0 ? (
-        <div className="allyo-card" style={{ textAlign: 'center', padding: 48 }}>
-          <InboxIcon size={28} color="#6b7670" style={{ margin: '0 auto 10px' }} />
-          <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Nenhuma conversa encontrada</h2>
-          <p style={{ margin: 0, color: '#6b7670' }}>Ajuste os filtros ou inicie uma nova conversa com a equipe Allyo.</p>
-        </div>
-      ) : (
-        <div className="inbox-layout">
-          <div className="inbox-thread-list" role="listbox" aria-label="Lista de conversas">
-            {items.map((item) => (
+        <div className="sidebar-body">
+          {showSearch && (
+            <label className="ui-search">
+              <Search size={14} />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar na Inbox"
+                aria-label="Buscar conversas"
+              />
+            </label>
+          )}
+
+          <div className="ui-bar">
+            <div className="ui-tabs" role="group" aria-label="Tipo de conversa">
+              {([
+                ['all', 'Todas'],
+                ['account', 'Conversas'],
+                ['projects', 'Projetos'],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="ui-tab"
+                  aria-pressed={tab === key}
+                  onClick={() => {
+                    setDropdownFilter('all')
+                    setTab(key)
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <small className="nav-caption">Atendimento</small>
+          <button
+            type="button"
+            className={`side-link${!selectedItem ? ' is-active' : ''}`}
+            onClick={() => setShowNewModal(true)}
+          >
+            <UserPlus size={15} />
+            <span>Equipe da conta</span>
+          </button>
+
+          <small className="nav-caption">Hoje</small>
+          {loading ? (
+            <div style={{ padding: '10px 9px', fontSize: 12, color: '#585a58' }}>Carregando...</div>
+          ) : items.length === 0 ? (
+            <div style={{ padding: '10px 9px', fontSize: 12, color: '#585a58' }}>Nenhuma conversa encontrada.</div>
+          ) : (
+            items.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                className={`inbox-thread-item${selectedItem?.id === item.id ? ' is-selected' : ''}`}
+                className={`side-link${selectedItem?.id === item.id ? ' is-active' : ''}`}
+                aria-current={selectedItem?.id === item.id ? 'page' : undefined}
                 onClick={() => setSelectedId(item.id)}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <strong style={{ fontSize: 14 }}>{item.title}</strong>
-                  {item.unreadCount > 0 && <span className="allyo-status-tag allyo-status-tag--ativo">{item.unreadCount}</span>}
-                </div>
-                <small style={{ color: '#647069', fontSize: 12 }}>
-                  {item.pinned ? '📌 ' : ''}{item.subtitle} · {item.status}
-                </small>
-                <span style={{ fontSize: 12, color: '#39463f', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {item.lastMessageAuthor}: {item.lastMessageText}
-                </span>
+                {item.sourceType === 'project' ? <Folder size={15} /> : <MessageCircle size={15} />}
+                <span>{item.pinned ? '📌 ' : ''}{item.title}</span>
+                {item.unreadCount > 0 && <small>{item.unreadCount}</small>}
               </button>
-            ))}
-          </div>
+            ))
+          )}
+        </div>
+      </aside>
 
-          {selectedItem && (
-            <section className="inbox-chat-pane" aria-label={`Conversa ${selectedItem.title}`}>
-              <header className="inbox-chat-pane__header">
-                <div>
-                  <h2 style={{ margin: 0, fontSize: 16 }}>{selectedItem.title}</h2>
-                  <small style={{ color: '#647069' }}>{selectedItem.subtitle}</small>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {selectedItem.sourceType === 'thread' && (
-                    <button type="button" className="secondary-button" onClick={() => handleTogglePin(selectedItem)}>
-                      {selectedItem.pinned ? <PinOff size={15} /> : <Pin size={15} />}
-                      {selectedItem.pinned ? 'Desafixar' : 'Fixar'}
-                    </button>
-                  )}
-                  {selectedItem.projectRoute && (
-                    <button type="button" className="secondary-button" onClick={() => navigate(selectedItem.projectRoute!)}>
-                      <ExternalLink size={15} /> Abrir projeto
-                    </button>
-                  )}
-                </div>
-              </header>
-
-              <div className="inbox-chat-pane__messages">
-                {selectedItem.sourceType === 'thread' ? (
-                  messages.length === 0 ? (
-                    <p style={{ color: '#647069', margin: 0 }}>Sem mensagens ainda. Envie a primeira mensagem abaixo.</p>
-                  ) : (
-                    messages.map((msg) => (
-                      <article key={msg.id} className={`inbox-bubble${msg.mine ? ' is-mine' : ''}`}>
-                        <small style={{ opacity: 0.78, fontSize: 11 }}>{msg.authorName} · {msg.authorRole}</small>
-                        <span>{msg.text}</span>
-                      </article>
-                    ))
-                  )
-                ) : projectMessages.length === 0 ? (
-                  <p style={{ color: '#647069', margin: 0 }}>Nenhuma mensagem neste projeto ainda.</p>
-                ) : (
-                  projectMessages.map((msg) => (
-                    <article key={msg.id} className={`inbox-bubble${msg.mine ? ' is-mine' : ''}`}>
-                      <small style={{ opacity: 0.78, fontSize: 11 }}>{msg.person} · {msg.role}</small>
-                      <span>{msg.text}</span>
-                    </article>
-                  ))
+      <section className="page-body">
+        {selectedItem ? (
+          <>
+            <header className="page-breadcrumb">
+              <div>
+                <button type="button" className="breadcrumb-link" onClick={() => setSelectedId('')}>
+                  Inbox
+                </button>
+                <span aria-hidden="true">›</span>
+                <strong>{selectedItem.title}</strong>
+                {selectedItem.subtitle && <span className="ui-badge">{selectedItem.subtitle}</span>}
+              </div>
+              <div className="ui-tools">
+                {selectedItem.projectRoute && (
+                  <button
+                    type="button"
+                    className="ui-button"
+                    onClick={() => navigate(selectedItem.projectRoute!)}
+                  >
+                    <ExternalLink size={14} /> Abrir projeto
+                  </button>
+                )}
+                {selectedItem.sourceType === 'thread' && (
+                  <details className="ui-dropdown">
+                    <summary className="ui-icon" aria-label="Ações da conversa">
+                      <MoreHorizontal size={16} />
+                    </summary>
+                    <div className="ui-menu">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          void handleTogglePin(selectedItem)
+                          e.currentTarget.closest('details')?.removeAttribute('open')
+                        }}
+                      >
+                        {selectedItem.pinned ? 'Desafixar conversa' : 'Fixar conversa'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          void navigator.clipboard?.writeText(window.location.href)
+                          notify('Link da conversa copiado.')
+                          e.currentTarget.closest('details')?.removeAttribute('open')
+                        }}
+                      >
+                        Copiar link
+                      </button>
+                    </div>
+                  </details>
                 )}
               </div>
+            </header>
 
-              <form className="inbox-chat-pane__composer" onSubmit={handleSendMessage}>
+            <div className="conversation">
+              <div className="message-list">
+                <article className="message">
+                  <div className="initial-badge">AL</div>
+                  <div>
+                    <strong>Equipe Allyo</strong>
+                    <p>{selectedItem.lastMessageText || 'Canal de conversa com sua equipe criativa.'}</p>
+                  </div>
+                </article>
+
+                {selectedItem.sourceType === 'thread'
+                  ? messages.map((msg) => (
+                      <article key={msg.id} className="message">
+                        <div className="initial-badge">{msg.mine ? initials : (msg.authorName || 'AL').slice(0, 2).toUpperCase()}</div>
+                        <div>
+                          <strong>{msg.mine ? 'Você' : `${msg.authorName} · ${msg.authorRole}`}</strong>
+                          <p>{msg.text}</p>
+                        </div>
+                      </article>
+                    ))
+                  : projectMessages.map((msg) => (
+                      <article key={msg.id} className="message">
+                        <div className="initial-badge">{msg.mine ? initials : (msg.person || 'AL').slice(0, 2).toUpperCase()}</div>
+                        <div>
+                          <strong>{msg.mine ? 'Você' : `${msg.person} · ${msg.role}`}</strong>
+                          <p>{msg.text}</p>
+                        </div>
+                      </article>
+                    ))}
+              </div>
+
+              <form className="local-compose" onSubmit={handleSendMessage}>
                 <input
                   value={messageDraft}
                   onChange={(e) => setMessageDraft(e.target.value)}
                   placeholder="Escreva uma mensagem..."
                   aria-label="Escreva uma mensagem"
                 />
-                <button type="submit" className="primary-button" disabled={!messageDraft.trim() || sending}>
-                  <Send size={15} /> Enviar
+                <button
+                  type="submit"
+                  className="ui-icon primary"
+                  disabled={!messageDraft.trim() || sending}
+                  aria-label="Enviar mensagem"
+                >
+                  <Send size={15} />
                 </button>
               </form>
-            </section>
-          )}
-        </div>
-      )}
+            </div>
+          </>
+        ) : (
+          <div className="ui-empty" style={{ minHeight: '70svh' }}>
+            <div className="empty-icon"><MessageCircle size={18} /></div>
+            <h2>Selecione ou inicie uma conversa</h2>
+            <p>Todas as conversas de projetos e atendimentos da conta em um só lugar.</p>
+            <button type="button" className="ui-button primary" onClick={() => setShowNewModal(true)}>
+              <Plus size={15} /> Nova conversa
+            </button>
+          </div>
+        )}
+      </section>
 
       {showNewModal && (
-        <div className="account-modal" role="dialog" aria-modal="true" aria-labelledby="new-inbox-title" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowNewModal(false) }}>
+        <div
+          className="account-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-inbox-title"
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setShowNewModal(false) }}
+        >
           <form onSubmit={handleCreateThread}>
             <header>
               <div>
@@ -344,8 +473,8 @@ export function InboxPage() {
               <input value={newInitialMessage} onChange={(e) => setNewInitialMessage(e.target.value)} placeholder="Descreva sua dúvida ou contexto..." />
             </label>
             <footer>
-              <button type="button" className="secondary-button" onClick={() => setShowNewModal(false)}>Cancelar</button>
-              <button type="submit" className="primary-button">Criar conversa</button>
+              <button type="button" className="ui-button" onClick={() => setShowNewModal(false)}>Cancelar</button>
+              <button type="submit" className="ui-button primary">Criar conversa</button>
             </footer>
           </form>
         </div>

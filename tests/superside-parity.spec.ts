@@ -196,20 +196,20 @@ test.describe('Paridade Superside x Allyo Space', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/')
 
-    await expect(page.getByRole('heading', { name: /Vamos arrasar nesta|Vamos arrasar nessa/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Bem-vindo,/ })).toBeVisible()
 
     // Popover de Créditos abre e fecha com Escape
     const creditsTrigger = page.getByRole('button', { name: /Créditos disponíveis:/ })
     await creditsTrigger.click()
-    await expect(page.getByRole('dialog', { name: 'Saldo e Créditos' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Créditos' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Saldo e Créditos' })).toBeHidden()
+    await expect(page.getByRole('dialog', { name: 'Créditos' })).toBeHidden()
     await page.screenshot({ path: '/private/tmp/allyo-visual-qa/home-1440.png', fullPage: true })
 
     // Quick-start Briefing abre carrossel
     await page.getByRole('button', { name: 'Briefing', exact: true }).click()
     await expect(page.getByRole('dialog', { name: 'Briefing' })).toBeVisible()
-    await expect(page.getByText('Posts e Carrosséis Sociais')).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Briefing' }).getByText('Carrossel estratégico')).toBeVisible()
     await page.screenshot({ path: '/private/tmp/allyo-visual-qa/home-brief-popover.png', fullPage: true })
     await page.keyboard.press('Escape')
 
@@ -220,43 +220,44 @@ test.describe('Paridade Superside x Allyo Space', () => {
     await page.screenshot({ path: '/private/tmp/allyo-visual-qa/inbox-1440.png', fullPage: true })
 
     await page.getByRole('link', { name: 'Biblioteca' }).click()
-    await expect(page.getByRole('heading', { name: 'Biblioteca' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Biblioteca completa' })).toBeVisible()
     await expect(page.getByText('Carrossel Hero (v1)')).toBeVisible()
     await page.screenshot({ path: '/private/tmp/allyo-visual-qa/library-1440.png', fullPage: true })
 
-    await page.getByRole('link', { name: 'Loops' }).click()
+    await page.getByRole('button', { name: 'Mais' }).click()
+    await page.getByRole('dialog', { name: 'Mais' }).getByRole('button', { name: 'Loops', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Loops' })).toBeVisible()
     await expect(page.getByText('Checkup Semanal de Projetos')).toBeVisible()
     await page.screenshot({ path: '/private/tmp/allyo-visual-qa/loops-1440.png', fullPage: true })
 
     await page.getByRole('link', { name: 'Performance' }).click()
-    await expect(page.getByRole('heading', { name: 'Performance' })).toBeVisible()
-    await page.getByRole('button', { name: /Visualizar exemplo ilustrativo/ }).click()
-    await expect(page.getByText('Modo de demonstração explícito')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Performance', level: 1 })).toBeVisible()
+    await page.getByRole('button', { name: 'Ver exemplo' }).click()
+    await expect(page.getByRole('heading', { name: 'Visão geral de performance' })).toBeVisible()
     await page.screenshot({ path: '/private/tmp/allyo-visual-qa/performance-1440.png', fullPage: true })
 
     await page.getByRole('link', { name: 'Inspiração' }).click()
-    await expect(page.getByRole('heading', { name: 'Inspiração' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Inspiração', level: 1 })).toBeVisible()
     await expect(page.getByText('Sequência Editorial B2B')).toBeVisible()
     await page.screenshot({ path: '/private/tmp/allyo-visual-qa/inspiration-1440.png', fullPage: true })
 
     await page.getByRole('link', { name: 'Conta' }).click()
-    await expect(page.getByRole('heading', { name: 'Conta' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Visão geral', level: 1 })).toBeVisible()
     await page.getByRole('button', { name: 'Fontes de dados' }).click()
-    await expect(page.getByRole('heading', { name: 'Fontes de dados e integrações' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Fontes de dados', level: 1 })).toBeVisible()
     await page.screenshot({ path: '/private/tmp/allyo-visual-qa/account-sources-1440.png', fullPage: true })
 
     // Verifica Tablet 1024x768 e Mobile 390x844 sem overflow
     await page.setViewportSize({ width: 1024, height: 768 })
     await page.goto('/performance')
-    await expect(page.getByRole('heading', { name: 'Performance' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Performance', level: 1 })).toBeVisible()
     const tabletOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
     expect(tabletOverflow).toBe(false)
     await page.screenshot({ path: '/private/tmp/allyo-visual-qa/performance-1024.png', fullPage: true })
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: /Vamos arrasar/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Bem-vindo,/ })).toBeVisible()
     const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
     expect(mobileOverflow).toBe(false)
     await page.screenshot({ path: '/private/tmp/allyo-visual-qa/home-390.png', fullPage: true })

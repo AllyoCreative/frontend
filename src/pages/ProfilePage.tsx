@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Bell, Camera, Check, KeyRound, LockKeyhole, Mail, MessageCircle, UserRound } from 'lucide-react'
+import { Bell, Camera, Check, KeyRound, LockKeyhole, Mail, MessageCircle, PanelLeft, UserRound } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { api, type UserSummary } from '../services/api'
 
@@ -66,28 +66,21 @@ export function ProfilePage() {
 
   if (isLoading) {
     return (
-      <div className="page profile-page">
-        <div className="loading-screen">
-          <span />
-          <p>Carregando perfil...</p>
-        </div>
-      </div>
+      <section className="page-body">
+        <div className="page-card">Carregando perfil...</div>
+      </section>
     )
   }
 
   if (!currentUser) {
     return (
-      <div className="page profile-page">
-        <div style={{ maxWidth: 440, margin: '80px auto', textAlign: 'center', background: '#141416', border: '1px solid #242426', borderRadius: 16, padding: '36px 28px' }}>
-          <h2 style={{ color: '#ffffff', fontSize: 20, marginBottom: 12 }}>Sessão expirada</h2>
-          <p style={{ color: '#a1a1a6', fontSize: 14, marginBottom: 24, lineHeight: 1.5 }}>
-            Não foi possível carregar as informações do seu perfil. Por favor, acesse novamente com seu e-mail.
-          </p>
-          <button type="button" className="primary-button" style={{ width: '100%' }} onClick={logout}>
-            Entrar novamente
-          </button>
+      <section className="page-body">
+        <div className="ui-empty boxed">
+          <h2>Sessão expirada</h2>
+          <p>Não foi possível carregar as informações do seu perfil. Entre novamente com seu e-mail.</p>
+          <button type="button" className="ui-button primary" onClick={logout}>Entrar novamente</button>
         </div>
-      </div>
+      </section>
     )
   }
 
@@ -96,6 +89,7 @@ export function ProfilePage() {
 
 function ProfileEditor({ currentUser }: { currentUser: UserSummary }) {
   const { updateProfile, notify } = useApp()
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [tab, setTab] = useState<ProfileTab>('dados')
   const [name, setName] = useState(currentUser?.name || '')
   const [phone, setPhone] = useState(currentUser?.phone || '')
@@ -178,64 +172,165 @@ function ProfileEditor({ currentUser }: { currentUser: UserSummary }) {
     await updateProfile({ notificationPreferences: preferences })
   }
 
-  return <div className="page profile-page">
-    <header className="profile-page__header">
-      <div>
-        <span className="eyebrow">Configurações pessoais</span>
-        <h1>Meu perfil</h1>
-        <p>Seus dados, segurança e preferências de comunicação.</p>
-      </div>
-    </header>
-
-    <div className="profile-tabs" role="tablist" aria-label="Seções do perfil">
-      <button className={tab === 'dados' ? 'active' : ''} onClick={() => setTab('dados')} type="button"><UserRound size={17} /> Perfil e segurança</button>
-      <button className={tab === 'preferencias' ? 'active' : ''} onClick={() => setTab('preferencias')} type="button"><Bell size={17} /> Preferências</button>
-    </div>
-
-    {tab === 'dados' ? <form className="profile-form" onSubmit={saveProfile}>
-      <section className="profile-section profile-section--identity">
-        <div className="profile-section__heading">
-          <div><h2>Foto e dados pessoais</h2><p>Estas informações identificam você no seu time.</p></div>
-        </div>
-        <div className="profile-avatar-editor">
-          <button type="button" className="profile-avatar-large" onClick={() => fileInput.current?.click()} aria-label="Alterar foto de perfil">
-            {avatarUrl ? <img src={avatarUrl} alt="Foto de perfil" /> : <span>{initials}</span>}
-            <i><Camera size={15} /></i>
+  return (
+    <div className="page-split">
+      <aside className={`section-sidebar${sidebarCollapsed ? ' collapsed' : ''}`} aria-label="Configurações">
+        <header>
+          <button
+            type="button"
+            className="ui-icon"
+            aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
+            onClick={() => setSidebarCollapsed((c) => !c)}
+          >
+            <PanelLeft size={16} />
           </button>
-          <div><strong>Avatar ou foto</strong><p>{pendingAvatar ? `${pendingAvatar.name} pronto para enviar.` : 'JPG, PNG ou WebP com até 1,5 MB.'}</p><button type="button" className="text-button" onClick={() => fileInput.current?.click()}>Escolher imagem</button></div>
-          <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(event) => handleAvatar(event.target.files?.[0])} />
+          <h2>Configurações</h2>
+        </header>
+        <div className="sidebar-body">
+          <button type="button" className={`side-link${tab === 'dados' ? ' is-active' : ''}`} onClick={() => setTab('dados')}>
+            <UserRound size={15} />
+            <span>Configurações pessoais</span>
+          </button>
+          <button type="button" className={`side-link${tab === 'preferencias' ? ' is-active' : ''}`} onClick={() => setTab('preferencias')}>
+            <Bell size={15} />
+            <span>Notificações</span>
+          </button>
         </div>
-        <div className="profile-fields">
-          <label>Nome completo<input value={name} onChange={(event) => setName(event.target.value)} required /></label>
-          <label>E-mail<input value={currentUser?.email || ''} readOnly /></label>
-          <label>Telefone<input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="(11) 99999-9999" /></label>
-          <label>Fuso horário<select value={timezone} onChange={(event) => setTimezone(event.target.value)}><option value="America/Sao_Paulo">Brasília (GMT-3)</option><option value="America/Fortaleza">Fortaleza (GMT-3)</option><option value="America/Manaus">Manaus (GMT-4)</option><option value="Europe/Lisbon">Lisboa</option></select></label>
-          <label>Idioma<select value={language} onChange={(event) => setLanguage(event.target.value)}><option value="pt">Português (Brasil)</option><option value="en">English</option><option value="es">Español</option></select></label>
-        </div>
-      </section>
+      </aside>
 
-      <section className="profile-section">
-        <div className="profile-section__heading"><div><h2>Trocar senha</h2><p>Crie uma senha segura com no mínimo 8 caracteres.</p></div><LockKeyhole size={20} /></div>
-        <div className="profile-fields profile-fields--password">
-          <label>Nova senha<div className="field-with-icon"><KeyRound size={16} /><input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" /></div></label>
-          <label>Confirmar nova senha<div className="field-with-icon"><KeyRound size={16} /><input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" /></div></label>
-        </div>
-        {passwordError && <p className="form-error">{passwordError}</p>}
-      </section>
+      <section className="page-body">
+        <header className="page-heading">
+          <h1>Configurações pessoais</h1>
+        </header>
 
-      <footer className="profile-save"><button className="primary-button" type="submit" disabled={saving}><Check size={16} /> {saving ? 'Salvando...' : 'Salvar alterações'}</button></footer>
-    </form> : <section className="preferences-panel">
-      <header><div><h2>Preferências de notificações</h2><p>Escolha quais avisos quer receber e por qual canal.</p></div><div className="preference-channel-head"><span><MessageCircle size={17} /> WhatsApp</span><span><Mail size={17} /> E-mail</span></div></header>
-      {preferenceGroups.map((group) => <div className="preference-group" key={group.title}>
-        <aside><h3>{group.title}</h3><p>{group.description}</p></aside>
-        <div className="preference-table">
-          {group.items.map((item) => <div className="preference-row" key={item.key}>
-            <div><strong>{item.title}</strong>{item.recommended && <small>Desativação não recomendada</small>}<p>{item.description}</p></div>
-            {(['whatsapp', 'email'] as Channel[]).map((channel) => <button key={channel} type="button" className={`toggle ${preferences[item.key][channel] ? 'active' : ''}`} role="switch" aria-checked={preferences[item.key][channel]} aria-label={`${item.title} por ${channel}`} onClick={() => togglePreference(item.key, channel)}><span /></button>)}
-          </div>)}
+        <div className="ui-bar">
+          <div className="ui-tabs" role="tablist" aria-label="Seções do perfil">
+            <button type="button" className="ui-tab" aria-pressed={tab === 'dados'} onClick={() => setTab('dados')}>
+              <UserRound size={15} /> Perfil e segurança
+            </button>
+            <button type="button" className="ui-tab" aria-pressed={tab === 'preferencias'} onClick={() => setTab('preferencias')}>
+              <Bell size={15} /> Notificações
+            </button>
+          </div>
         </div>
-      </div>)}
-      <footer><button type="button" className="primary-button" onClick={savePreferences}><Check size={16} /> Salvar preferências</button></footer>
-    </section>}
-  </div>
+
+        {tab === 'dados' ? (
+          <form className="settings-width ui-form" onSubmit={saveProfile}>
+            <section className="page-card">
+              <h2>Foto e dados pessoais</h2>
+              <p>Estas informações identificam você no seu time.</p>
+
+              <div className="profile-avatar-editor" style={{ margin: '14px 0 18px' }}>
+                <button type="button" className="profile-avatar-large" onClick={() => fileInput.current?.click()} aria-label="Alterar foto de perfil">
+                  {avatarUrl ? <img src={avatarUrl} alt="Foto de perfil" /> : <span>{initials}</span>}
+                  <i><Camera size={15} /></i>
+                </button>
+                <div>
+                  <strong>Avatar ou foto</strong>
+                  <p>{pendingAvatar ? `${pendingAvatar.name} pronto para enviar.` : 'JPG, PNG ou WebP com até 1,5 MB.'}</p>
+                  <button type="button" className="ui-button" onClick={() => fileInput.current?.click()}>Escolher imagem</button>
+                </div>
+                <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(event) => handleAvatar(event.target.files?.[0])} />
+              </div>
+
+              <div className="ui-form">
+                <label>Nome completo<input value={name} onChange={(event) => setName(event.target.value)} required /></label>
+                <label>E-mail<input value={currentUser?.email || ''} readOnly /></label>
+                <label>Telefone<input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="(11) 99999-9999" /></label>
+                <label>
+                  Fuso horário
+                  <select value={timezone} onChange={(event) => setTimezone(event.target.value)}>
+                    <option value="America/Sao_Paulo">Brasília (GMT-3)</option>
+                    <option value="America/Fortaleza">Fortaleza (GMT-3)</option>
+                    <option value="America/Manaus">Manaus (GMT-4)</option>
+                    <option value="Europe/Lisbon">Lisboa</option>
+                  </select>
+                </label>
+                <label>
+                  Idioma
+                  <select value={language} onChange={(event) => setLanguage(event.target.value)}>
+                    <option value="pt">Português (Brasil)</option>
+                    <option value="en">English</option>
+                    <option value="es">Español</option>
+                  </select>
+                </label>
+              </div>
+            </section>
+
+            <section className="page-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h2>Trocar senha</h2>
+                <LockKeyhole size={18} />
+              </div>
+              <p>Crie uma senha segura com no mínimo 8 caracteres.</p>
+              <div className="ui-form" style={{ marginTop: 12 }}>
+                <label>
+                  Nova senha
+                  <div className="field-with-icon"><KeyRound size={15} /><input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" /></div>
+                </label>
+                <label>
+                  Confirmar nova senha
+                  <div className="field-with-icon"><KeyRound size={15} /><input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" /></div>
+                </label>
+              </div>
+              {passwordError && <p className="form-error">{passwordError}</p>}
+            </section>
+
+            <button className="ui-button primary" type="submit" disabled={saving}>
+              <Check size={15} /> {saving ? 'Salvando...' : 'Salvar alterações'}
+            </button>
+          </form>
+        ) : (
+          <section className="settings-width page-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <div>
+                <h2>Preferências de notificações</h2>
+                <p style={{ margin: 0 }}>Escolha quais avisos quer receber e por qual canal.</p>
+              </div>
+              <div className="ui-tools">
+                <span className="ui-badge"><MessageCircle size={13} /> WhatsApp</span>
+                <span className="ui-badge"><Mail size={13} /> E-mail</span>
+              </div>
+            </div>
+
+            {preferenceGroups.map((group) => (
+              <div key={group.title} style={{ marginTop: 20 }}>
+                <h3>{group.title}</h3>
+                <p style={{ fontSize: 13 }}>{group.description}</p>
+                {group.items.map((item) => (
+                  <div className="settings-row" key={item.key}>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <small>{item.description}{item.recommended ? ' · Recomendado' : ''}</small>
+                    </div>
+                    <div className="ui-tools">
+                      {(['whatsapp', 'email'] as Channel[]).map((channel) => (
+                        <button
+                          key={channel}
+                          type="button"
+                          className="ui-switch"
+                          role="switch"
+                          aria-checked={preferences[item.key][channel]}
+                          aria-label={`${item.title} por ${channel}`}
+                          onClick={() => togglePreference(item.key, channel)}
+                        >
+                          <span aria-hidden="true">{preferences[item.key][channel] ? '✓' : ''}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))}
+
+            <div style={{ marginTop: 20 }}>
+              <button type="button" className="ui-button primary" onClick={savePreferences}>
+                <Check size={15} /> Salvar preferências
+              </button>
+            </div>
+          </section>
+        )}
+      </section>
+    </div>
+  )
 }

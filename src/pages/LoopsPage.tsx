@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Pause, Play, Plus, Repeat, Trash2 } from 'lucide-react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { PanelRight, Play, Plus, Repeat, Trash2 } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { api, type WorkspaceLoopItem } from '../services/api'
 
@@ -14,10 +14,12 @@ const STATUS_LABELS: Record<string, string> = {
 export function LoopsPage() {
   const { notify, brands } = useApp()
   const navigate = useNavigate()
+  const { id: selectedLoopId } = useParams()
   const [loops, setLoops] = useState<WorkspaceLoopItem[]>([])
   const [defaultTimezone, setDefaultTimezone] = useState('America/Sao_Paulo')
   const [loading, setLoading] = useState(true)
   const [runningId, setRunningId] = useState<string | null>(null)
+  const [showDetailRail, setShowDetailRail] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [name, setName] = useState('')
   const [prompt, setPrompt] = useState('')
@@ -57,7 +59,7 @@ export function LoopsPage() {
     event.preventDefault()
     if (!name.trim() || !prompt.trim()) return
     try {
-      await api.createLoop({
+      const created = await api.createLoop({
         name: name.trim(),
         prompt: prompt.trim(),
         cadence,
@@ -70,6 +72,7 @@ export function LoopsPage() {
       setPrompt('')
       await loadLoops()
       notify('Loop criado com sucesso.')
+      navigate(`/loops/${created.id}`)
     } catch (error: unknown) {
       notify(error instanceof Error ? error.message : 'Erro ao criar Loop.')
     }
@@ -83,6 +86,16 @@ export function LoopsPage() {
       notify(nextStatus === 'ativo' ? 'Loop ativado.' : 'Loop pausado.')
     } catch {
       notify('Não foi possível alterar o status do Loop.')
+    }
+  }
+
+  const handleUpdateCadence = async (loop: WorkspaceLoopItem, nextCadence: 'Diário' | 'Semanal' | 'Mensal', nextTimezone: string) => {
+    try {
+      const updated = await api.updateLoop(loop.id, { cadence: nextCadence, timezone: nextTimezone })
+      setLoops((curr) => curr.map((item) => item.id === loop.id ? updated : item))
+      notify('Agendamento atualizado.')
+    } catch {
+      notify('Não foi possível salvar o agendamento.')
     }
   }
 
@@ -111,124 +124,245 @@ export function LoopsPage() {
       await api.deleteLoop(loop.id)
       setLoops((curr) => curr.filter((item) => item.id !== loop.id))
       notify('Loop removido.')
+      if (selectedLoopId === loop.id) navigate('/loops')
     } catch {
       notify('Não foi possível remover o Loop.')
     }
   }
 
-  return (
-    <div className="allyo-module-page">
-      <header className="allyo-module-header">
-        <div>
-          <h1>Loops</h1>
-          <p>Rotinas automatizadas com fuso do workspace ({defaultTimezone}), histórico idempotente e relatórios recorrentes.</p>
+  const selectedLoop = selectedLoopId ? loops.find((l) => l.id === selectedLoopId) : null
+
+  if (selectedLoopId) {
+    if (loading) {
+      return <section className="page-body"><div className="page-card">Carregando Loop...</div></section>
+    }
+    if (!selectedLoop) {
+      return (
+        <section className="page-body">
+          <div className="ui-empty boxed">
+            <div className="empty-icon"><Repeat size={18} /></div>
+            <h2>Loop não encontrado</h2>
+            <button type="button" className="ui-button" onClick={() => navigate('/loops')}>Voltar para Loops</button>
+          </div>
+        </section>
+      )
+    }
+
+    return (
+      <>
+        <header className="page-breadcrumb">
+          <div>
+            <button type="button" className="breadcrumb-link" onClick={() => navigate('/loops')}>Loops</button>
+            <span aria-hidden="true">›</span>
+            <strong>{selectedLoop.name}</strong>
+          </div>
+          <div className="ui-tools">
+            <span style={{ fontSize: 13, color: 'var(--muted)' }}>
+              {selectedLoop.status === 'ativo' ? 'Ativo' : 'Pausado'}
+            </span>
+            <button
+              type="button"
+              className="ui-switch"
+              role="switch"
+              aria-label={`Alternar status de ${selectedLoop.name}`}
+              aria-checked={selectedLoop.status === 'ativo'}
+              onClick={() => void handleToggleStatus(selectedLoop)}
+            >
+              <span aria-hidden="true">{selectedLoop.status === 'ativo' ? '✓' : ''}</span>
+            </button>
+            <button
+              type="button"
+              className="ui-button primary"
+              disabled={runningId === selectedLoop.id}
+              onClick={() => void handleRunNow(selectedLoop)}
+            >
+              <Play size={14} /> {runningId === selectedLoop.id ? 'Executando...' : 'Executar agora'}
+            </button>
+            <button
+              type="button"
+              className="ui-icon"
+              aria-label={`Excluir ${selectedLoop.name}`}
+              onClick={() => void handleDelete(selectedLoop)}
+            >
+              <Trash2 size={15} />
+            </button>
+          </div>
+        </header>
+
+        <div className="detail-tabs">
+          <span style={{ fontWeight: 500 }}>Execuções ({selectedLoop.runs.length})</span>
+          <button
+            type="button"
+            className="ui-icon"
+            aria-label="Alternar configurações do Loop"
+            onClick={() => setShowDetailRail((r) => !r)}
+          >
+            <PanelRight size={15} />
+          </button>
         </div>
-        <button
-          type="button"
-          className="primary-button"
-          onClick={() => {
-            setTimezone(defaultTimezone)
-            setShowModal(true)
-          }}
-        >
-          <Plus size={16} /> Criar Loop
-        </button>
+
+        <div className={`detail-layout${showDetailRail ? '' : ' wide'}`}>
+          <div className="run-list">
+            {selectedLoop.runs.length === 0 ? (
+              <div className="ui-empty boxed">
+                <div className="empty-icon"><Repeat size={18} /></div>
+                <h2>Nenhuma execução ainda</h2>
+                <p>Clique em "Executar agora" para rodar este Loop imediatamente.</p>
+              </div>
+            ) : (
+              selectedLoop.runs.map((run) => (
+                <article key={run.id}>
+                  <span className={`ui-badge ${run.status === 'executado' ? 'ui-badge--green' : run.status === 'sem_fonte' ? 'ui-badge--amber' : ''}`}>
+                    {STATUS_LABELS[run.status] || run.status}
+                  </span>
+                  <h2>{run.summary}</h2>
+                  {run.errorMessage && <p style={{ color: '#991b1b' }}>{run.errorMessage}</p>}
+                  <div className="ui-tools" style={{ marginTop: 8 }}>
+                    {run.status === 'sem_fonte' && (
+                      <button type="button" className="ui-button" onClick={() => navigate('/conta?tab=fontes')}>
+                        Conectar fonte de dados
+                      </button>
+                    )}
+                    {run.status === 'executado' && (
+                      <button type="button" className="ui-button" onClick={() => navigate('/library?tab=reports')}>
+                        Ver relatório na Biblioteca
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+
+          {showDetailRail && (
+            <aside className="detail-rail">
+              <div className="loop-settings">
+                <h2><Repeat size={17} /> {selectedLoop.name}</h2>
+                <form
+                  className="ui-form page-card"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    const formData = new FormData(e.currentTarget)
+                    void handleUpdateCadence(
+                      selectedLoop,
+                      (formData.get('cadence') as 'Diário' | 'Semanal' | 'Mensal') || 'Semanal',
+                      String(formData.get('timezone') || defaultTimezone)
+                    )
+                  }}
+                >
+                  <label>
+                    Frequência
+                    <select name="cadence" defaultValue={selectedLoop.cadence}>
+                      <option value="Diário">Diário</option>
+                      <option value="Semanal">Semanal</option>
+                      <option value="Mensal">Mensal</option>
+                    </select>
+                  </label>
+                  <label>
+                    Fuso horário
+                    <input name="timezone" defaultValue={selectedLoop.timezone} />
+                  </label>
+                  <label>
+                    Instrução do Loop
+                    <textarea rows={3} readOnly value={selectedLoop.prompt} />
+                  </label>
+                  <button type="submit" className="ui-button primary">Salvar agendamento</button>
+                </form>
+              </div>
+            </aside>
+          )}
+        </div>
+      </>
+    )
+  }
+
+  return (
+    <section className="page-body">
+      <header className="page-heading">
+        <h1>Loops</h1>
+        <div className="ui-tools">
+          <button
+            type="button"
+            className="ui-button primary"
+            onClick={() => {
+              setTimezone(defaultTimezone)
+              setShowModal(true)
+            }}
+          >
+            <Plus size={15} /> Novo Loop
+          </button>
+        </div>
       </header>
 
       {loading ? (
-        <div className="allyo-card">Carregando Loops...</div>
+        <div className="page-card">Carregando Loops...</div>
       ) : loops.length === 0 ? (
-        <div className="allyo-card" style={{ textAlign: 'center', padding: 48 }}>
-          <Repeat size={28} color="#6b7670" style={{ margin: '0 auto 10px' }} />
-          <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Nenhum Loop configurado ainda</h2>
-          <p style={{ margin: '0 0 16px', color: '#6b7670' }}>
-            Automatize diagnósticos semanais dos seus projetos, ativos do Brand Kit ou fontes de mídia conectadas.
+        <div className="ui-empty boxed">
+          <div className="empty-icon"><Repeat size={18} /></div>
+          <h2>Nenhum Loop configurado</h2>
+          <p>
+            Automatize relatórios periódicos sobre seus projetos, ativos do Brand Kit ou fontes de mídia conectadas ({defaultTimezone}).
           </p>
-          <button type="button" className="primary-button" onClick={() => setShowModal(true)}>
-            <Plus size={16} /> Criar primeiro Loop
+          <button type="button" className="ui-button primary" onClick={() => setShowModal(true)}>
+            <Plus size={15} /> Criar primeiro Loop
           </button>
         </div>
       ) : (
-        <div className="floating-panel__list" style={{ gap: 14 }}>
+        <div className="loop-table">
+          <div className="loop-head">
+            <span>Nome</span>
+            <span>Agendamento e fonte</span>
+            <span>Ações</span>
+            <span>Ativo</span>
+          </div>
           {loops.map((loop) => (
-            <article key={loop.id} className="allyo-card" style={{ display: 'grid', gap: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <h2 style={{ margin: 0, fontSize: 17 }}>{loop.name}</h2>
-                    <span className={`allyo-status-tag allyo-status-tag--${loop.status}`}>
-                      {loop.status === 'ativo' ? 'Ativo' : 'Pausado'}
-                    </span>
-                  </div>
-                  <p style={{ margin: '4px 0 0', fontSize: 13, color: '#5c6862' }}>
-                    {loop.cadence} · Fuso: {loop.timezone} · Fonte: {loop.sourceType === 'external_ads' ? 'Mídia externa' : loop.sourceType === 'brand_kit' ? 'Brand Kit' : 'Projetos internos'}
-                  </p>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <button
-                    type="button"
-                    className="primary-button"
-                    disabled={runningId === loop.id}
-                    onClick={() => handleRunNow(loop)}
-                  >
-                    <Play size={14} /> {runningId === loop.id ? 'Executando...' : 'Executar agora'}
-                  </button>
-                  <button type="button" className="secondary-button" onClick={() => handleToggleStatus(loop)}>
-                    {loop.status === 'ativo' ? <Pause size={14} /> : <Play size={14} />}
-                    {loop.status === 'ativo' ? 'Pausar' : 'Ativar'}
-                  </button>
-                  <button type="button" className="secondary-button" aria-label={`Excluir ${loop.name}`} onClick={() => handleDelete(loop)}>
-                    <Trash2 size={14} />
-                  </button>
-                </div>
+            <div key={loop.id} className="loop-row">
+              <button
+                type="button"
+                className="loop-name"
+                onClick={() => navigate(`/loops/${loop.id}`)}
+              >
+                <span className="folder-tint"><Repeat size={14} /></span>
+                <span>{loop.name}</span>
+              </button>
+              <span style={{ color: 'var(--muted)', fontSize: 13 }}>
+                {loop.cadence} · {loop.timezone} · {loop.runs.length} execuções
+              </span>
+              <div className="ui-tools">
+                <button
+                  type="button"
+                  className="ui-button compact"
+                  disabled={runningId === loop.id}
+                  onClick={() => void handleRunNow(loop)}
+                >
+                  {runningId === loop.id ? '...' : 'Executar'}
+                </button>
               </div>
-
-              <div style={{ background: '#f6f8f5', borderRadius: 10, padding: '10px 12px', fontSize: 13, color: '#27352e' }}>
-                {loop.prompt}
-              </div>
-
               <div>
-                <strong style={{ display: 'block', fontSize: 12, color: '#647069', marginBottom: 6 }}>
-                  HISTÓRICO DE EXECUÇÃO ({loop.runs.length})
-                </strong>
-                {loop.runs.length === 0 ? (
-                  <small style={{ color: '#647069' }}>Nenhuma execução realizada ainda.</small>
-                ) : (
-                  <div className="floating-panel__list">
-                    {loop.runs.slice(0, 4).map((run) => (
-                      <div key={run.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 10, border: '1px solid #e7ebe5', flexWrap: 'wrap' }}>
-                        <div>
-                          <span className={`allyo-status-tag allyo-status-tag--${run.status}`}>
-                            {STATUS_LABELS[run.status] || run.status}
-                          </span>
-                          <span style={{ marginLeft: 10, fontSize: 13 }}>{run.summary}</span>
-                          {run.errorMessage && <div style={{ fontSize: 12, color: '#991b1b', marginTop: 2 }}>{run.errorMessage}</div>}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          {run.status === 'sem_fonte' && (
-                            <button type="button" className="secondary-button" onClick={() => navigate('/conta?tab=fontes')}>
-                              Conectar fonte
-                            </button>
-                          )}
-                          {run.status === 'executado' && (
-                            <button type="button" className="secondary-button" onClick={() => navigate('/library')}>
-                              Ver relatório
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <button
+                  type="button"
+                  className="ui-switch"
+                  role="switch"
+                  aria-label={`Alternar ${loop.name}`}
+                  aria-checked={loop.status === 'ativo'}
+                  onClick={() => void handleToggleStatus(loop)}
+                >
+                  <span aria-hidden="true">{loop.status === 'ativo' ? '✓' : ''}</span>
+                </button>
               </div>
-            </article>
+            </div>
           ))}
         </div>
       )}
 
       {showModal && (
-        <div className="account-modal" role="dialog" aria-modal="true" aria-labelledby="new-loop-title" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowModal(false) }}>
+        <div
+          className="account-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-loop-title"
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setShowModal(false) }}
+        >
           <form onSubmit={handleCreateLoop}>
             <header>
               <div>
@@ -275,12 +409,12 @@ export function LoopsPage() {
               </label>
             )}
             <footer>
-              <button type="button" className="secondary-button" onClick={() => setShowModal(false)}>Cancelar</button>
-              <button type="submit" className="primary-button">Criar Loop</button>
+              <button type="button" className="ui-button" onClick={() => setShowModal(false)}>Cancelar</button>
+              <button type="submit" className="ui-button primary">Criar Loop</button>
             </footer>
           </form>
         </div>
       )}
-    </div>
+    </section>
   )
 }

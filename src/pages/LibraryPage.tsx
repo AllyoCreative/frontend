@@ -1,20 +1,39 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { BookOpen, Download, Eye, LayoutGrid, List, Search, Sparkles } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  ArrowUpDown,
+  BookOpen,
+  Brain,
+  ChevronDown,
+  Folder,
+  Heart,
+  MoreHorizontal,
+  PanelLeft,
+  Search,
+} from 'lucide-react'
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
 import { api, type GlobalLibraryItem } from '../services/api'
 
 type LibraryView = 'all' | 'designs' | 'files' | 'brand' | 'reports'
+type SidebarSection = 'full' | 'favorites' | 'brand' | 'projects'
 
 export function LibraryPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [items, setItems] = useState<GlobalLibraryItem[]>([])
   const [counts, setCounts] = useState<Record<string, number>>({})
-  const [typeFilter, setTypeFilter] = useState<LibraryView>('all')
+  const [section, setSection] = useState<SidebarSection>('full')
+  const [typeFilter, setTypeFilter] = useState<LibraryView>(() => {
+    const initialTab = searchParams.get('tab')
+    return initialTab === 'reports' || initialTab === 'designs' || initialTab === 'files' || initialTab === 'brand'
+      ? initialTab
+      : 'all'
+  })
   const [sortBy, setSortBy] = useState<'recent' | 'name'>('recent')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [search, setSearch] = useState('')
-  const [favoritesOnly, setFavoritesOnly] = useState(false)
+  const [finalOnly, setFinalOnly] = useState(false)
   const [loading, setLoading] = useState(true)
   const [previewItem, setPreviewItem] = useState<PreviewableFile | null>(null)
 
@@ -33,143 +52,292 @@ export function LibraryPage() {
     return () => { active = false }
   }, [search, sortBy, typeFilter])
 
-  const visibleItems = favoritesOnly ? items.filter((item) => item.favorite) : items
+  const visibleItems = items.filter((item) => {
+    if (section === 'favorites' && !item.favorite) return false
+    if (section === 'brand' && item.type !== 'brand') return false
+    if (section === 'projects' && item.type === 'brand') return false
+    if (finalOnly && !/aprovad|final|executad/i.test(item.status || '')) return false
+    return true
+  })
+
+  const itemOriginRoute = (item: GlobalLibraryItem) => {
+    if (item.projectId) return `/projetos/${item.projectId}`
+    if (item.brandId) return `/brand-kit?marca=${encodeURIComponent(item.brandId)}`
+    if (item.type === 'reports') return '/loops'
+    return null
+  }
+
+  const sectionTitle = {
+    full: 'Biblioteca completa',
+    favorites: 'Favoritos',
+    brand: 'Marca',
+    projects: 'Projetos',
+  }[section]
+
+  const renderTileVisual = (item: GlobalLibraryItem) => {
+    if (item.type === 'reports') {
+      return (
+        <div className="file-visual report-preview">
+          <small>{item.subtitle}</small>
+          <strong>{item.title}</strong>
+          <span className="ui-badge">✦ IA</span>
+        </div>
+      )
+    }
+    if (item.type === 'brand') {
+      return (
+        <div className="file-visual brief-preview">
+          <span className="ui-badge">{item.status}</span>
+          <strong>{item.title}</strong>
+        </div>
+      )
+    }
+    if (item.fileUrl && item.contentType?.startsWith('image/')) {
+      return (
+        <div className="file-visual folder-preview">
+          <img src={item.fileUrl} alt={item.title} />
+        </div>
+      )
+    }
+    return (
+      <div className="file-visual folder-preview">
+        <Folder size={56} strokeWidth={1.3} />
+      </div>
+    )
+  }
 
   return (
-    <div className="allyo-module-page">
-      <header className="allyo-module-header">
-        <div>
-          <h1>Biblioteca</h1>
-          <p>Todos os arquivos de projetos, entregas aprovadas, ativos de Brand Kit e relatórios do workspace.</p>
-        </div>
-        <button type="button" className="primary-button" onClick={() => navigate('/brand-kit')}>
-          Gerenciar Brand Kit
-        </button>
-      </header>
+    <div className="page-split">
+      <aside className={`section-sidebar${sidebarCollapsed ? ' collapsed' : ''}`} aria-label="Biblioteca">
+        <header>
+          <button
+            type="button"
+            className="ui-icon"
+            aria-label={sidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
+            onClick={() => setSidebarCollapsed((c) => !c)}
+          >
+            <PanelLeft size={16} />
+          </button>
+          <h2>Biblioteca</h2>
+        </header>
 
-      <div className="allyo-toolbar">
-        <div className="allyo-pills" role="group" aria-label="Visões da biblioteca">
+        <div className="sidebar-body">
           {([
-            ['all', `Todos (${counts.all ?? items.length})`],
-            ['designs', `Entregas (${counts.designs ?? 0})`],
-            ['files', `Arquivos (${counts.files ?? 0})`],
-            ['brand', `Brand Kit (${counts.brand ?? 0})`],
-            ['reports', `Relatórios (${counts.reports ?? 0})`],
-          ] as const).map(([key, label]) => (
+            ['full', 'Biblioteca completa', BookOpen, counts.all ?? items.length],
+            ['favorites', 'Favoritos', Heart, items.filter((i) => i.favorite).length],
+            ['brand', 'Marca', Brain, counts.brand ?? 0],
+            ['projects', 'Projetos', Folder, (counts.designs ?? 0) + (counts.files ?? 0)],
+          ] as const).map(([key, label, Icon, count]) => (
             <button
               key={key}
               type="button"
-              className={`allyo-pill-btn${typeFilter === key && !favoritesOnly ? ' active' : ''}`}
+              className={`side-link${section === key ? ' is-active' : ''}`}
+              aria-current={section === key ? 'page' : undefined}
               onClick={() => {
-                setFavoritesOnly(false)
-                setTypeFilter(key)
+                setSection(key)
+                if (key === 'brand') setTypeFilter('brand')
+                else if (key === 'full') setTypeFilter('all')
               }}
             >
-              {label}
+              <Icon size={15} />
+              <span>{label}</span>
+              <small>{count}</small>
             </button>
           ))}
-          <button
-            type="button"
-            className={`allyo-pill-btn${favoritesOnly ? ' active' : ''}`}
-            onClick={() => setFavoritesOnly((curr) => !curr)}
-          >
-            Favoritos
-          </button>
         </div>
+      </aside>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <label className="allyo-search-input">
-            <Search size={15} color="#6b7670" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar na biblioteca..."
-              aria-label="Buscar na biblioteca"
-            />
-          </label>
-
-          <select
-            aria-label="Ordenar biblioteca"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'recent' | 'name')}
-            style={{ height: 38, borderRadius: 10, border: '1px solid #d8dcd5', padding: '0 10px', background: '#fff' }}
-          >
-            <option value="recent">Mais recentes</option>
-            <option value="name">Nome (A-Z)</option>
-          </select>
-
-          <button
-            type="button"
-            className="secondary-button"
-            aria-label="Visualização em grade"
-            onClick={() => setViewMode('grid')}
-          >
-            <LayoutGrid size={16} />
-          </button>
-          <button
-            type="button"
-            className="secondary-button"
-            aria-label="Visualização em lista"
-            onClick={() => setViewMode('list')}
-          >
-            <List size={16} />
-          </button>
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="allyo-card">Carregando itens da biblioteca...</div>
-      ) : visibleItems.length === 0 ? (
-        <div className="allyo-card" style={{ textAlign: 'center', padding: 48 }}>
-          <BookOpen size={28} color="#6b7670" style={{ margin: '0 auto 10px' }} />
-          <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Nenhum ativo encontrado</h2>
-          <p style={{ margin: 0, color: '#6b7670' }}>Envie arquivos em projetos, no Brand Kit ou execute um Loop para gerar relatórios.</p>
-        </div>
-      ) : (
-        <div className={viewMode === 'grid' ? 'allyo-grid-3' : 'floating-panel__list'}>
-          {visibleItems.map((item) => (
-            <article key={item.id} className="allyo-card" style={{ display: 'grid', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                <div style={{ minWidth: 0 }}>
-                  <strong style={{ display: 'block', fontSize: 14, color: '#131f15' }}>{item.title}</strong>
-                  <small style={{ color: '#647069' }}>{item.subtitle}</small>
-                </div>
-                <span className="allyo-status-tag">{item.status}</span>
+      <section className="page-body">
+        <header className="page-heading">
+          <h1>{sectionTitle}</h1>
+          <div className="ui-tools">
+            <label className="ui-search">
+              <Search size={15} />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar na biblioteca"
+                aria-label="Buscar na biblioteca"
+              />
+            </label>
+            <details className="ui-dropdown">
+              <summary className="ui-button primary">
+                Novo <ChevronDown size={14} />
+              </summary>
+              <div className="ui-menu">
+                <button type="button" onClick={() => navigate('/brand-kit')}>Abrir Brand Kit</button>
+                <button type="button" onClick={() => navigate('/novo-projeto')}>Criar briefing</button>
               </div>
+            </details>
+          </div>
+        </header>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-                {item.fileUrl && (
-                  <>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => setPreviewItem({
-                        name: item.title,
-                        url: item.fileUrl ?? undefined,
-                        contentType: item.contentType,
-                        sizeBytes: item.sizeBytes ?? undefined,
-                      })}
-                    >
-                      <Eye size={14} /> Visualizar
-                    </button>
-                    <a className="secondary-button" href={item.fileUrl} target="_blank" rel="noreferrer" download={item.title}>
-                      <Download size={14} /> Baixar
-                    </a>
-                  </>
-                )}
+        <div className="ui-bar">
+          <div className="ui-tabs" role="group" aria-label="Tipos de arquivo">
+            {([
+              ['all', 'Todos os tipos'],
+              ['brand', 'Ativos'],
+              ['designs', 'Entregas'],
+              ['reports', 'Relatórios'],
+              ['files', 'Arquivos'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className="ui-tab"
+                aria-pressed={typeFilter === key}
+                onClick={() => {
+                  setSection('full')
+                  setTypeFilter(key)
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="ui-tools">
+            <button
+              type="button"
+              className="ui-button"
+              aria-pressed={finalOnly}
+              onClick={() => setFinalOnly((f) => !f)}
+            >
+              {finalOnly ? '✓ Final' : 'Final'}
+            </button>
+
+            <details className="ui-dropdown">
+              <summary className="ui-icon" aria-label="Ordenar" title="Ordenar">
+                <ArrowUpDown size={15} />
+              </summary>
+              <div className="ui-menu">
                 <button
                   type="button"
-                  className="secondary-button"
-                  onClick={() => navigate(`/novo-projeto?ref=${encodeURIComponent(item.title)}`)}
+                  aria-pressed={sortBy === 'recent'}
+                  onClick={(e) => {
+                    setSortBy('recent')
+                    e.currentTarget.closest('details')?.removeAttribute('open')
+                  }}
                 >
-                  <Sparkles size={14} /> Usar no briefing
+                  <span>Mais recentes</span>
+                  <span aria-hidden="true">{sortBy === 'recent' ? '✓' : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={sortBy === 'name'}
+                  onClick={(e) => {
+                    setSortBy('name')
+                    e.currentTarget.closest('details')?.removeAttribute('open')
+                  }}
+                >
+                  <span>Nome (A–Z)</span>
+                  <span aria-hidden="true">{sortBy === 'name' ? '✓' : ''}</span>
                 </button>
               </div>
-            </article>
-          ))}
+            </details>
+
+            <div className="ui-tabs" role="group" aria-label="Modo de visualização">
+              <button
+                type="button"
+                className="ui-tab"
+                aria-pressed={viewMode === 'grid'}
+                onClick={() => setViewMode('grid')}
+              >
+                Grade
+              </button>
+              <button
+                type="button"
+                className="ui-tab"
+                aria-pressed={viewMode === 'list'}
+                onClick={() => setViewMode('list')}
+              >
+                Lista
+              </button>
+            </div>
+          </div>
         </div>
-      )}
+
+        {loading ? (
+          <div className="page-card">Carregando itens da biblioteca...</div>
+        ) : visibleItems.length === 0 ? (
+          <div className="ui-empty boxed">
+            <div className="empty-icon"><BookOpen size={18} /></div>
+            <h2>Nenhum item encontrado</h2>
+            <p>Arquivos, entregas aprovadas e relatórios que correspondam a esta visualização aparecerão aqui.</p>
+          </div>
+        ) : (
+          <div className={`library-grid${viewMode === 'list' ? ' list-mode' : ''}`}>
+            {visibleItems.map((item) => {
+              const originRoute = itemOriginRoute(item)
+              return (
+              <article key={item.id} className="library-tile">
+                <button
+                  type="button"
+                  className="tile-open"
+                  onClick={() => {
+                    if (item.fileUrl) {
+                      setPreviewItem({
+                        name: item.title,
+                        url: item.fileUrl,
+                        contentType: item.contentType,
+                        sizeBytes: item.sizeBytes ?? undefined,
+                      })
+                    } else if (originRoute) {
+                      navigate(originRoute)
+                    }
+                  }}
+                >
+                  {renderTileVisual(item)}
+                  <div className="tile-caption">
+                    <strong>{item.title}</strong>
+                    <small>{item.subtitle} · {item.status}</small>
+                  </div>
+                </button>
+
+                <details className="ui-dropdown">
+                  <summary className="ui-icon" aria-label={`Ações para ${item.title}`}>
+                    <MoreHorizontal size={15} />
+                  </summary>
+                  <div className="ui-menu">
+                    {item.fileUrl && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          setPreviewItem({
+                            name: item.title,
+                            url: item.fileUrl ?? undefined,
+                            contentType: item.contentType,
+                            sizeBytes: item.sizeBytes ?? undefined,
+                          })
+                          e.currentTarget.closest('details')?.removeAttribute('open')
+                        }}
+                      >
+                        Visualizar arquivo
+                      </button>
+                    )}
+                    {originRoute && (
+                      <button
+                        type="button"
+                        onClick={() => navigate(originRoute)}
+                      >
+                        Abrir origem
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/novo-projeto?ref=${encodeURIComponent(item.title)}`)}
+                    >
+                      Referenciar no briefing
+                    </button>
+                  </div>
+                </details>
+              </article>
+              )
+            })}
+          </div>
+        )}
+      </section>
 
       {previewItem && <FilePreviewModal file={previewItem} onClose={() => setPreviewItem(null)} />}
     </div>

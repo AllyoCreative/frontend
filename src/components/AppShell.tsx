@@ -7,28 +7,26 @@ import {
   Brain,
   Building2,
   Check,
-  FolderKanban,
+  Folder,
+  HelpCircle,
   Home,
-  Inbox,
   Lightbulb,
-  Menu,
+  LogOut,
+  MessageCircle,
   MoreHorizontal,
   Palette,
-  Pin,
-  PinOff,
-  Plus,
   Repeat,
   Rocket,
+  Search,
   UserPlus,
-  X,
 } from 'lucide-react'
 import { canAccessBrandBrain } from '../config/productAccess'
 import { api, type WorkspaceNotificationItem } from '../services/api'
 import { Logo } from './Logo'
 import { useApp } from '../AppContext'
 
-type RailPanelId = 'notifications' | 'more' | 'setup' | 'account' | null
-type DiscoveryKey = 'loops' | 'performance' | 'inspiration' | 'brand-brain'
+type RailPanelId = 'notifications' | 'more' | 'setup' | 'account' | 'help' | null
+type DiscoveryKey = 'brand-kit' | 'brand-brain' | 'loops' | 'performance' | 'inspiration'
 
 const PINNED_STORAGE_KEY = 'allyo-space:rail-pinned-discovery'
 
@@ -38,37 +36,45 @@ function readPinnedDiscovery(): Record<DiscoveryKey, boolean> {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<Record<DiscoveryKey, boolean>>
       return {
-        loops: parsed.loops ?? true,
+        'brand-kit': parsed['brand-kit'] ?? true,
+        'brand-brain': parsed['brand-brain'] ?? true,
+        loops: parsed.loops ?? false,
         performance: parsed.performance ?? true,
         inspiration: parsed.inspiration ?? true,
-        'brand-brain': parsed['brand-brain'] ?? true,
       }
     }
   } catch {
     // Fallback padrão
   }
-  return { loops: true, performance: true, inspiration: true, 'brand-brain': true }
+  return {
+    'brand-kit': true,
+    'brand-brain': true,
+    loops: false,
+    performance: true,
+    inspiration: true,
+  }
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const [mobileOpen, setMobileOpen] = useState(false)
   const [openPanel, setOpenPanel] = useState<RailPanelId>(null)
   const [pinned, setPinned] = useState<Record<DiscoveryKey, boolean>>(readPinnedDiscovery)
   const [notifications, setNotifications] = useState<WorkspaceNotificationItem[]>([])
   const [unreadNotifications, setUnreadNotifications] = useState(0)
   const [dataSourcesCount, setDataSourcesCount] = useState(0)
   const [accountQuery, setAccountQuery] = useState('')
+  const [tooltip, setTooltip] = useState<{ label: string; top: number; left: number } | null>(null)
   const navigate = useNavigate()
   const location = useLocation()
   const { projects, currentUser, workspace, brands, logout } = useApp()
 
   const shellRef = useRef<HTMLDivElement>(null)
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const isHome = location.pathname === '/'
 
   const go = (path: string) => {
     navigate(path)
-    setMobileOpen(false)
     setOpenPanel(null)
+    setTooltip(null)
   }
 
   useEffect(() => {
@@ -113,6 +119,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [openPanel])
 
   const togglePanel = (panel: Exclude<RailPanelId, null>, trigger: HTMLButtonElement | null) => {
+    setTooltip(null)
     if (openPanel === panel) {
       setOpenPanel(null)
       return
@@ -144,176 +151,134 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const setupSteps = useMemo(() => {
-    const hasBrand = brands.length > 0
     const hasSource = dataSourcesCount > 0
+    const hasBrand = brands.length > 0
     const hasProject = projects.length > 0
     const hasProfile = Boolean(currentUser?.name)
     return [
-      { id: 'brand', label: 'Configurar Brand Kit', done: hasBrand, route: '/brand-kit' },
-      { id: 'source', label: 'Conectar fonte de dados', done: hasSource, route: '/conta?tab=fontes' },
+      { id: 'source', label: 'Conectar fontes de dados', done: hasSource, route: '/conta?tab=fontes' },
+      { id: 'brand', label: 'Criar Brand Kit', done: hasBrand, route: '/brand-kit' },
+      { id: 'report', label: 'Explorar relatórios', done: true, route: '/library?tab=reports' },
       { id: 'brief', label: 'Enviar primeiro briefing', done: hasProject, route: '/novo-projeto' },
-      { id: 'profile', label: 'Completar perfil pessoal', done: hasProfile, route: '/perfil' },
-    ]
+      ...(hasProfile ? [] : [{ id: 'profile', label: 'Completar perfil', done: false, route: '/perfil' }]),
+    ].slice(0, 4)
   }, [brands.length, currentUser?.name, dataSourcesCount, projects.length])
 
   const completedSetupCount = setupSteps.filter((step) => step.done).length
-  const setupProgressPct = Math.round((completedSetupCount / setupSteps.length) * 100)
-
+  const setupProgressPct = Math.round((completedSetupCount / Math.max(1, setupSteps.length)) * 100)
   const initials = currentUser?.avatarInitials || (currentUser?.name ? currentUser.name.slice(0, 2).toUpperCase() : 'AS')
 
   const discoveryItems: Array<{ key: DiscoveryKey; to: string; label: string; icon: typeof Repeat }> = [
+    { key: 'brand-kit', to: '/brand-kit', label: 'Brand Kit', icon: Palette },
+    ...(canAccessBrandBrain ? [{ key: 'brand-brain' as const, to: '/brand-brain', label: 'Brand Brain', icon: Brain }] : []),
     { key: 'loops', to: '/loops', label: 'Loops', icon: Repeat },
     { key: 'performance', to: '/performance', label: 'Performance', icon: BarChart3 },
     { key: 'inspiration', to: '/inspiration', label: 'Inspiração', icon: Lightbulb },
-    ...(canAccessBrandBrain ? [{ key: 'brand-brain' as const, to: '/brand-brain', label: 'Brand Brain', icon: Brain }] : []),
   ]
 
   const primaryItems = [
     { to: '/', label: 'Início', icon: Home, end: true },
-    { to: '/inbox', label: 'Inbox', icon: Inbox, end: false },
-    { to: '/projetos', label: 'Projetos', icon: FolderKanban, end: false },
+    { to: '/inbox', label: 'Inbox', icon: MessageCircle, end: false },
+    { to: '/projetos', label: 'Projetos', icon: Folder, end: false },
     { to: '/library', label: 'Biblioteca', icon: BookOpen, end: false },
-    { to: '/brand-kit', label: 'Brand Kit', icon: Palette, end: false },
   ]
+
+  const showTooltipFor = (label: string, el: HTMLElement | null) => {
+    if (!el || el.getAttribute('aria-expanded') === 'true') return
+    const rect = el.getBoundingClientRect()
+    setTooltip({ label, top: rect.top + rect.height / 2, left: rect.right + 4 })
+  }
 
   return (
     <div ref={shellRef} className="app-shell app-shell--rail">
-      <header className="mobile-header">
-        <button className="icon-button" onClick={() => setMobileOpen(true)} aria-label="Abrir menu">
-          <Menu size={21} />
-        </button>
-        <Logo />
-        <button className="avatar avatar--0" onClick={() => go('/perfil')} aria-label="Abrir perfil">
-          {currentUser?.avatarUrl ? (
-            <img src={currentUser.avatarUrl} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
-          ) : (
-            initials
-          )}
-        </button>
-      </header>
-
-      {mobileOpen && (
-        <>
-          <button className="sidebar-scrim" aria-label="Fechar menu" onClick={() => setMobileOpen(false)} />
-          <aside className="mobile-drawer" aria-label="Menu móvel">
-            <div className="mobile-drawer__header">
-              <Logo />
-              <button className="icon-button" onClick={() => setMobileOpen(false)} aria-label="Fechar menu">
-                <X size={20} />
-              </button>
-            </div>
-            <button type="button" className="new-project-button" onClick={() => go('/novo-projeto')}>
-              <Plus size={18} />
-              <span>Criar novo</span>
-            </button>
-            <nav className="mobile-drawer__nav" aria-label="Navegação principal">
-              {primaryItems.map(({ to, label, icon: Icon, end }) => (
-                <NavLink key={to} to={to} end={end} onClick={() => setMobileOpen(false)}>
-                  <Icon size={18} />
-                  <span>{label}</span>
-                </NavLink>
-              ))}
-              {discoveryItems.map(({ to, label, icon: Icon }) => (
-                <NavLink key={to} to={to} onClick={() => setMobileOpen(false)}>
-                  <Icon size={18} />
-                  <span>{label}</span>
-                </NavLink>
-              ))}
-              <NavLink to="/conta" onClick={() => setMobileOpen(false)}>
-                <Building2 size={18} />
-                <span>Conta</span>
-              </NavLink>
-            </nav>
-          </aside>
-        </>
-      )}
-
-      <aside className="rail" aria-label="Navegação lateral">
-        <NavLink className="rail__logo" to="/" aria-label="Allyo Space Início">
+      <nav className="rail" aria-label="Navegação principal">
+        <NavLink className="nav-icon logo" to="/" aria-label="Allyo Space Início">
           <Logo compact />
         </NavLink>
 
         <button
           type="button"
-          className="rail__create-btn"
-          onClick={() => go('/novo-projeto')}
-          aria-label="Criar novo projeto"
-          title="Criar novo projeto"
-        >
-          <Plus size={19} />
-        </button>
-
-        <button
-          type="button"
-          className="rail__icon"
+          className={`nav-icon notifications${unreadNotifications === 0 ? ' is-read' : ''}`}
           data-rail-trigger
           aria-controls="notifications-panel"
           aria-expanded={openPanel === 'notifications'}
           aria-label={unreadNotifications > 0 ? `Notificações (${unreadNotifications} não lidas)` : 'Notificações'}
-          title="Notificações"
+          onPointerEnter={(e) => showTooltipFor('Notificações', e.currentTarget)}
+          onPointerLeave={() => setTooltip(null)}
           onClick={(e) => togglePanel('notifications', e.currentTarget)}
         >
-          <Bell size={19} />
-          {unreadNotifications > 0 && <span className="rail__badge">{unreadNotifications}</span>}
+          <Bell size={20} strokeWidth={1.8} />
         </button>
 
-        <nav className="rail__group" aria-label="Navegação principal">
+        <div className="nav-group">
           {primaryItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
-              className={({ isActive }) => `rail__icon${isActive ? ' active' : ''}`}
+              className="nav-icon"
               aria-label={label}
-              title={label}
+              onPointerEnter={(e) => showTooltipFor(label, e.currentTarget)}
+              onPointerLeave={() => setTooltip(null)}
+              onClick={() => {
+                setOpenPanel(null)
+                setTooltip(null)
+              }}
             >
-              <Icon size={19} />
+              <Icon size={20} strokeWidth={1.8} />
             </NavLink>
           ))}
 
           <button
             type="button"
-            className="rail__icon"
+            className="nav-icon"
             data-rail-trigger
             aria-controls="more-panel"
             aria-expanded={openPanel === 'more'}
-            aria-label="Mais recursos"
-            title="Mais"
+            aria-label="Mais"
+            onPointerEnter={(e) => showTooltipFor('Mais', e.currentTarget)}
+            onPointerLeave={() => setTooltip(null)}
             onClick={(e) => togglePanel('more', e.currentTarget)}
           >
-            <MoreHorizontal size={19} />
+            <MoreHorizontal size={20} strokeWidth={1.8} />
           </button>
-        </nav>
-
-        <div className="rail__divider" aria-hidden="true" />
-
-        <div className="rail__group" aria-label="Descoberta e automação">
-          {discoveryItems.filter((item) => pinned[item.key]).map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) => `rail__icon${isActive ? ' active' : ''}`}
-              aria-label={label}
-              title={label}
-            >
-              <Icon size={19} />
-            </NavLink>
-          ))}
         </div>
 
-        <div className="rail__bottom">
+        <div className="nav-group discovery">
+          {discoveryItems
+            .filter((item) => pinned[item.key])
+            .map(({ key, to, label, icon: Icon }) => (
+              <NavLink
+                key={key}
+                to={to}
+                className="nav-icon"
+                aria-label={label}
+                onPointerEnter={(e) => showTooltipFor(label, e.currentTarget)}
+                onPointerLeave={() => setTooltip(null)}
+                onClick={() => {
+                  setOpenPanel(null)
+                  setTooltip(null)
+                }}
+              >
+                <Icon size={20} strokeWidth={1.8} />
+              </NavLink>
+            ))}
+        </div>
+
+        <div className="nav-bottom">
           <button
             type="button"
-            className="rail__setup-btn"
+            className="setup"
             data-rail-trigger
             aria-controls="setup-panel"
             aria-expanded={openPanel === 'setup'}
-            aria-label={`Concluir configuração (${completedSetupCount} de ${setupSteps.length})`}
-            title="Configuração inicial"
+            aria-label={`Conclua sua configuração, ${completedSetupCount} de ${setupSteps.length} concluídos`}
+            onPointerEnter={(e) => showTooltipFor(`Configuração (${completedSetupCount}/${setupSteps.length})`, e.currentTarget)}
+            onPointerLeave={() => setTooltip(null)}
             onClick={(e) => togglePanel('setup', e.currentTarget)}
           >
-            <Rocket size={15} />
-            <span className="rail__setup-track" aria-hidden="true">
+            <Rocket size={16} strokeWidth={1.9} />
+            <span className="track">
               <i style={{ height: `${setupProgressPct}%` }} />
             </span>
             <span>{completedSetupCount}/{setupSteps.length}</span>
@@ -321,56 +286,74 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <button
             type="button"
-            className="rail__icon"
-            onClick={() => go('/conta?tab=time')}
+            className="nav-icon"
             aria-label="Convidar membros"
-            title="Convidar membros"
+            onPointerEnter={(e) => showTooltipFor('Convidar membros', e.currentTarget)}
+            onPointerLeave={() => setTooltip(null)}
+            onClick={() => go('/conta?tab=time')}
           >
-            <UserPlus size={19} />
+            <UserPlus size={20} strokeWidth={1.8} />
           </button>
 
           <NavLink
             to="/conta"
-            className={({ isActive }) => `rail__icon${isActive ? ' active' : ''}`}
+            className="nav-icon"
             aria-label="Conta"
-            title="Conta"
+            onPointerEnter={(e) => showTooltipFor('Conta', e.currentTarget)}
+            onPointerLeave={() => setTooltip(null)}
+            onClick={() => {
+              setOpenPanel(null)
+              setTooltip(null)
+            }}
           >
-            <Building2 size={19} />
+            <Building2 size={20} strokeWidth={1.8} />
           </NavLink>
 
           <button
             type="button"
-            className="rail__icon"
+            className="nav-icon"
             data-rail-trigger
             aria-controls="account-panel"
             aria-expanded={openPanel === 'account'}
-            aria-label="Conta e configurações pessoais"
-            title={currentUser?.name || 'Minha Conta'}
+            aria-label="Conta e configurações"
+            onPointerEnter={(e) => showTooltipFor('Perfil e conta', e.currentTarget)}
+            onPointerLeave={() => setTooltip(null)}
             onClick={(e) => togglePanel('account', e.currentTarget)}
           >
-            <span className="rail__avatar" style={{ background: currentUser?.avatarColor || '#d7ff70' }}>
+            <span className="avatar" style={{ background: currentUser?.avatarColor || '#d9e8f7' }}>
               {currentUser?.avatarUrl ? <img src={currentUser.avatarUrl} alt="" /> : initials}
             </span>
           </button>
         </div>
-      </aside>
+      </nav>
+
+      {tooltip && (
+        <span className="rail-tooltip" style={{ top: tooltip.top, left: tooltip.left }}>
+          {tooltip.label}
+        </span>
+      )}
 
       {openPanel === 'notifications' && (
         <section
           id="notifications-panel"
-          className="floating-panel floating-panel--rail floating-panel--top"
+          className="floating-panel rail-panel notifications-panel rail-panel--top"
           aria-labelledby="notifications-title"
           role="dialog"
         >
-          <header className="floating-panel__header">
+          <header className="panel-header">
             <h2 id="notifications-title">Notificações</h2>
-            <button type="button" className="floating-panel__quiet" onClick={handleMarkAllRead}>
+            <button
+              type="button"
+              className="quiet-button"
+              disabled={unreadNotifications === 0}
+              onClick={handleMarkAllRead}
+            >
               Marcar tudo como lido
             </button>
           </header>
-          <div className="floating-panel__list">
+          <div className="panel-list notification-list">
             {notifications.length === 0 ? (
-              <div style={{ padding: '16px 8px', color: '#6b7670', fontSize: 13 }}>
+              <div style={{ padding: '14px 10px', color: '#585a58', fontSize: 13 }}>
                 Nenhuma notificação pendente no momento.
               </div>
             ) : (
@@ -378,14 +361,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <button
                   key={item.id}
                   type="button"
-                  className="floating-panel__row"
                   onClick={() => go(item.route || '/')}
                 >
-                  <span className="floating-panel__row-text">
-                    <strong>{item.title}</strong>
+                  <span className="notification-icon">
+                    <Logo compact />
+                  </span>
+                  <span>
+                    <strong style={{ display: 'block', fontWeight: 500 }}>{item.title}</strong>
                     <small>{item.body || 'Atualização do workspace'}</small>
                   </span>
-                  {!item.read && <span className="floating-panel__unread-dot" aria-label="Não lida" />}
+                  {!item.read && <span className="unread" aria-label="Não lida" />}
                 </button>
               ))
             )}
@@ -396,35 +381,27 @@ export function AppShell({ children }: { children: ReactNode }) {
       {openPanel === 'more' && (
         <section
           id="more-panel"
-          className="floating-panel floating-panel--rail floating-panel--mid"
-          aria-label="Mais recursos"
+          className="floating-panel rail-panel more-panel rail-panel--mid"
+          aria-label="Mais"
           role="dialog"
         >
-          <header className="floating-panel__header">
-            <h2>Mais recursos</h2>
-            <button type="button" className="floating-panel__close" onClick={() => setOpenPanel(null)} aria-label="Fechar menu">
-              ×
-            </button>
-          </header>
-          <div className="floating-panel__list">
+          <div className="panel-list">
             {discoveryItems.map(({ key, to, label, icon: Icon }) => {
               const isPinned = pinned[key]
               return (
-                <div key={key} className="floating-panel__pin-row">
-                  <button type="button" className="floating-panel__row" onClick={() => go(to)}>
-                    <span className="floating-panel__row-main">
-                      <Icon size={17} />
-                      <span>{label}</span>
-                    </span>
+                <div key={key} className="pinned-row">
+                  <button type="button" onClick={() => go(to)}>
+                    <Icon size={17} strokeWidth={1.8} />
+                    <span>{label}</span>
                   </button>
                   <button
                     type="button"
-                    className="floating-panel__pin-btn"
+                    className="panel-icon pin"
                     aria-pressed={isPinned}
                     aria-label={isPinned ? `Desafixar ${label}` : `Fixar ${label}`}
                     onClick={() => togglePin(key)}
                   >
-                    {isPinned ? <Pin size={14} /> : <PinOff size={14} />}
+                    {isPinned ? '◆' : '◇'}
                   </button>
                 </div>
               )
@@ -436,36 +413,30 @@ export function AppShell({ children }: { children: ReactNode }) {
       {openPanel === 'setup' && (
         <section
           id="setup-panel"
-          className="floating-panel floating-panel--rail floating-panel--bottom"
-          aria-labelledby="setup-panel-title"
+          className="floating-panel rail-panel setup-panel rail-panel--bottom"
+          aria-labelledby="setup-title"
           role="dialog"
         >
-          <header className="floating-panel__header">
-            <h2 id="setup-panel-title">Conclua sua configuração</h2>
-            <button type="button" className="floating-panel__close" onClick={() => setOpenPanel(null)} aria-label="Fechar configuração">
+          <header className="panel-header">
+            <h2 id="setup-title">Conclua sua configuração</h2>
+            <button type="button" className="panel-icon" onClick={() => setOpenPanel(null)} aria-label="Fechar configuração">
               ×
             </button>
           </header>
-          <div className="floating-panel__progress">
-            <div className="floating-panel__progress-bar">
-              <i style={{ width: `${setupProgressPct}%` }} />
-            </div>
+          <div className="setup-progress">
+            <progress value={completedSetupCount} max={Math.max(1, setupSteps.length)} aria-label="Progresso de configuração" />
             <small>{completedSetupCount} de {setupSteps.length}</small>
           </div>
-          <div className="floating-panel__list">
+          <div className="panel-list setup-list">
             {setupSteps.map((step) => (
               <button
                 key={step.id}
                 type="button"
-                className="floating-panel__row"
+                className={step.done ? 'step-completed' : undefined}
                 onClick={() => go(step.route)}
               >
-                <span className="floating-panel__row-main">
-                  {step.done ? <Check size={16} color="#004c46" /> : <span style={{ width: 14, height: 14, borderRadius: '50%', border: '1.5px solid #96a19b' }} />}
-                  <span style={step.done ? { textDecoration: 'line-through', color: '#78847d' } : undefined}>
-                    {step.label}
-                  </span>
-                </span>
+                <span className="step" aria-hidden="true">{step.done ? '✓' : ''}</span>
+                <span>{step.done ? <s>{step.label}</s> : step.label}</span>
               </button>
             ))}
           </div>
@@ -475,64 +446,95 @@ export function AppShell({ children }: { children: ReactNode }) {
       {openPanel === 'account' && (
         <section
           id="account-panel"
-          className="floating-panel floating-panel--rail floating-panel--bottom"
+          className="floating-panel rail-panel account-panel rail-panel--bottom"
           aria-label="Conta e configurações"
           role="dialog"
         >
-          <header className="floating-panel__header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span className="rail__avatar" style={{ background: currentUser?.avatarColor || '#d7ff70' }}>
-                {initials}
-              </span>
-              <div style={{ display: 'grid' }}>
-                <strong style={{ fontSize: 13 }}>{currentUser?.name || 'Minha Conta'}</strong>
-                <small style={{ fontSize: 11, color: '#6b7670' }}>{workspace?.name || 'Workspace Allyo'}</small>
-              </div>
-            </div>
-            <button type="button" className="floating-panel__close" onClick={() => setOpenPanel(null)} aria-label="Fechar menu da conta">
-              ×
-            </button>
+          <header className="panel-header">
+            <span className="avatar" style={{ background: currentUser?.avatarColor || '#d9e8f7' }}>
+              {currentUser?.avatarUrl ? <img src={currentUser.avatarUrl} alt="" /> : initials}
+            </span>
+            <h2>{currentUser?.name || 'Minha Conta'}</h2>
           </header>
-
-          <div className="allyo-search-input" style={{ width: '100%', marginBottom: 8 }}>
+          <div className="account-search">
+            <Search size={14} />
             <input
               type="search"
               value={accountQuery}
               onChange={(e) => setAccountQuery(e.target.value)}
-              placeholder="Buscar conta ou atalho"
-              aria-label="Buscar atalhos da conta"
+              placeholder="Buscar contas e atalhos"
+              aria-label="Buscar contas e atalhos"
             />
           </div>
-
-          <div className="floating-panel__list">
+          <div className="panel-list account-list">
             {[
-              { label: workspace?.name || 'Visão da Conta', route: '/conta' },
-              { label: 'Créditos e extratos', route: '/conta?tab=creditos' },
-              { label: 'Fontes de dados', route: '/conta?tab=fontes' },
-              { label: 'Configurações pessoais', route: '/perfil' },
+              { label: workspace?.name || 'Minha Conta', route: '/conta', cls: 'current-account', icon: <span className="account-mark">{(workspace?.name || 'A')[0]}</span> },
+              { label: 'Configurações pessoais', route: '/perfil', cls: '', icon: <Building2 size={16} /> },
+              { label: 'Créditos e planos', route: '/conta?tab=creditos', cls: '', icon: <Check size={16} /> },
             ]
               .filter((row) => !accountQuery.trim() || row.label.toLowerCase().includes(accountQuery.toLowerCase()))
               .map((row) => (
-                <button key={row.route} type="button" className="floating-panel__row" onClick={() => go(row.route)}>
+                <button key={row.route} type="button" className={row.cls} onClick={() => go(row.route)}>
+                  {row.icon}
                   <span>{row.label}</span>
                 </button>
               ))}
             <button
               type="button"
-              className="floating-panel__row"
-              style={{ color: '#991b1b' }}
               onClick={() => {
                 setOpenPanel(null)
                 logout()
               }}
             >
-              <span>Sair da sessão</span>
+              <span className="row-icon" aria-hidden="true"><LogOut size={15} /></span>
+              <span>Sair</span>
             </button>
           </div>
         </section>
       )}
 
-      <main className="app-main">{children}</main>
+      {openPanel === 'help' && (
+        <section
+          id="help-panel"
+          className="floating-panel"
+          style={{ position: 'fixed', right: 20, bottom: 78, width: 'min(320px, calc(100vw - 32px))', padding: 14 }}
+          aria-label="Ajuda e suporte"
+          role="dialog"
+        >
+          <header className="panel-header" style={{ marginBottom: 8 }}>
+            <h2>Central de Ajuda Allyo</h2>
+            <button type="button" className="panel-icon" onClick={() => setOpenPanel(null)} aria-label="Fechar ajuda">×</button>
+          </header>
+          <div className="panel-list">
+            <button type="button" onClick={() => go('/inbox')}>
+              <span>Falar com o atendimento no Inbox</span>
+            </button>
+            <button type="button" onClick={() => go('/novo-projeto')}>
+              <span>Criar novo projeto pelo catálogo</span>
+            </button>
+            <button type="button" onClick={() => go('/conta')}>
+              <span>Ver plano, saldo e contrato</span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      <main className={`app-main workspace${isHome ? '' : ' app-pages'}`}>
+        {children}
+      </main>
+
+      <button
+        type="button"
+        className="help"
+        data-rail-trigger
+        aria-controls="help-panel"
+        aria-expanded={openPanel === 'help'}
+        aria-label="Ajuda"
+        title="Ajuda"
+        onClick={(e) => togglePanel('help', e.currentTarget)}
+      >
+        <HelpCircle size={26} strokeWidth={1.8} />
+      </button>
     </div>
   )
 }
