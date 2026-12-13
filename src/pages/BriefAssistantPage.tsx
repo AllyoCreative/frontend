@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowUp,
@@ -35,15 +35,23 @@ interface ChatLogRound {
   pairs: Array<{ question: string; answer: string }>
 }
 
-export function BriefAssistantPage() {
+export function BriefAssistantView({
+  initialPrompt,
+  initialFamily,
+  embedded = false,
+  onProjectCreated,
+}: {
+  initialPrompt: string
+  initialFamily?: string | null
+  embedded?: boolean
+  onProjectCreated?: (projectId: string) => void
+}) {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
   const { workspace, brands, projects, addProject, notify } = useApp()
 
-  const initialPrompt = searchParams.get('prompt')?.trim() || 'Crie um briefing para um pacote de 6 posts sociais.'
-  const initialFamily = detectBriefFamily(initialPrompt, searchParams.get('familia'))
+  const resolvedFamily = detectBriefFamily(initialPrompt, initialFamily)
 
-  const [familyId, setFamilyId] = useState<BriefFamilyId>(initialFamily)
+  const [familyId, setFamilyId] = useState<BriefFamilyId>(resolvedFamily)
   const template = BRIEF_FAMILY_TEMPLATES[familyId]
 
   const [promptHistory, setPromptHistory] = useState<string[]>([initialPrompt])
@@ -173,7 +181,11 @@ export function BriefAssistantPage() {
         tone: 'Alinhado ao Brand Kit',
       })
       notify('Briefing enviado e projeto criado com sucesso!')
-      navigate(`/projetos/${created.id}`)
+      if (onProjectCreated) {
+        onProjectCreated(created.id)
+      } else {
+        navigate(`/projetos/${created.id}`)
+      }
     } catch (error: unknown) {
       notify(error instanceof Error ? error.message : 'Não foi possível criar o projeto agora.')
     } finally {
@@ -182,15 +194,17 @@ export function BriefAssistantPage() {
   }
 
   return (
-    <div className={`brief-ai-shell${showDraftPane ? '' : ' is-single'}`}>
+    <div className={`brief-ai-shell${showDraftPane ? '' : ' is-single'}${embedded ? ' is-embedded' : ''}`}>
       {/* LEFT PANE: CONVERSATION + STEP QUESTIONS */}
       <section className="brief-ai-chat">
         <header className="brief-ai-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button type="button" className="ui-icon" aria-label="Voltar" onClick={() => navigate(-1)}>
-              <ChevronLeft size={16} />
-            </button>
-            <strong>Briefing · {briefTitle}</strong>
+            {!embedded && (
+              <button type="button" className="ui-icon" aria-label="Voltar" onClick={() => navigate(-1)}>
+                <ChevronLeft size={16} />
+              </button>
+            )}
+            <strong>{briefTitle}</strong>
           </div>
           <div className="ui-tools">
             <select
@@ -550,4 +564,19 @@ export function BriefAssistantPage() {
       )}
     </div>
   )
+}
+
+export function BriefAssistantPage() {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+
+  useEffect(() => {
+    const prompt = searchParams.get('prompt')?.trim() || 'Crie um briefing para um pacote de 6 posts sociais.'
+    const familia = searchParams.get('familia')
+    const qs = new URLSearchParams({ briefPrompt: prompt })
+    if (familia) qs.set('familia', familia)
+    navigate(`/inbox?${qs.toString()}`, { replace: true })
+  }, [navigate, searchParams])
+
+  return null
 }

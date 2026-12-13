@@ -1,9 +1,11 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { ExternalLink, PanelLeft } from 'lucide-react'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Circle, ExternalLink, Folder, PanelLeft } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { LoopReportFullscreen, LoopReportMessage, extractLoopReport } from '../components/LoopReportViewer'
 import { SsIcon } from '../components/SupersideIcons'
+import { BRIEF_FAMILY_TEMPLATES, detectBriefFamily } from '../config/briefTemplates'
+import { BriefAssistantView } from './BriefAssistantPage'
 import { api, type InboxConversationItem, type InboxThreadMessage, type LoopReportAttachment } from '../services/api'
 import { socket } from '../services/socket'
 
@@ -14,7 +16,10 @@ export function InboxPage() {
   const { notify, projects, currentUser } = useApp()
   const navigate = useNavigate()
   const { threadId } = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [activeBrief, setActiveBrief] = useState<{ threadKey: string; prompt: string; family?: string | null } | null>(null)
+  const briefInitRef = useRef<string>('')
   const [showSearch, setShowSearch] = useState(false)
   const [items, setItems] = useState<InboxConversationItem[]>([])
   const [totalUnread, setTotalUnread] = useState(0)
@@ -33,6 +38,31 @@ export function InboxPage() {
   const [openReport, setOpenReport] = useState<LoopReportAttachment | null>(null)
 
   const activeApiFilter = dropdownFilter !== 'all' ? dropdownFilter : tab
+
+  useEffect(() => {
+    const briefPrompt = searchParams.get('briefPrompt')?.trim()
+    if (!briefPrompt || briefInitRef.current === briefPrompt) return
+    briefInitRef.current = briefPrompt
+    const familia = searchParams.get('familia')
+    const fam = BRIEF_FAMILY_TEMPLATES[detectBriefFamily(briefPrompt, familia)]
+    const title = `Briefing · ${fam.label}`
+
+    api.createInboxThread({ title, kind: 'briefing', initialMessage: briefPrompt })
+      .then((created) => {
+        const key = `thread:${created.id}`
+        setSelectedId(key)
+        setActiveBrief({ threadKey: key, prompt: briefPrompt, family: familia })
+        setSearchParams({}, { replace: true })
+        void api.getInbox({ search: '', filter: 'all' }).then((res) => {
+          setItems(res.items)
+          setTotalUnread(res.totalUnread)
+        })
+      })
+      .catch(() => {
+        setActiveBrief({ threadKey: 'local-brief', prompt: briefPrompt, family: familia })
+        setSearchParams({}, { replace: true })
+      })
+  }, [searchParams, setSearchParams])
 
   const loadInbox = useCallback(async () => {
     try {
@@ -314,9 +344,18 @@ export function InboxPage() {
                 type="button"
                 className={`side-link${selectedItem?.id === item.id ? ' is-active' : ''}`}
                 aria-current={selectedItem?.id === item.id ? 'page' : undefined}
-                onClick={() => setSelectedId(item.id)}
+                onClick={() => {
+                  setSelectedId(item.id)
+                  if (activeBrief && activeBrief.threadKey !== item.id) {
+                    setActiveBrief(null)
+                  }
+                }}
               >
-                <SsIcon id={item.sourceType === 'project' ? 'projects' : 'inbox'} />
+                {item.sourceType === 'project' ? (
+                  <Folder size={15} strokeWidth={1.7} />
+                ) : (
+                  <Circle size={13} strokeWidth={1.7} />
+                )}
                 <span>{item.pinned ? '📌 ' : ''}{item.title}</span>
                 {item.unreadCount > 0 && <small>{item.unreadCount}</small>}
               </button>
@@ -326,15 +365,40 @@ export function InboxPage() {
       </aside>
 
       <section className="page-body">
-        {selectedItem ? (
+        {activeBrief && (!selectedItem || activeBrief.threadKey === selectedItem.id || activeBrief.threadKey === 'local-brief') ? (
+          <BriefAssistantView
+            initialPrompt={activeBrief.prompt}
+            initialFamily={activeBrief.family}
+            embedded
+            onProjectCreated={(projectId) => {
+              setActiveBrief(null)
+              navigate(`/projetos/${projectId}`)
+            }}
+          />
+        ) : selectedItem ? (
           <>
             <header className="page-breadcrumb">
               <div>
-                <button type="button" className="breadcrumb-link" onClick={() => setSelectedId('')}>
-                  Inbox
-                </button>
-                <span aria-hidden="true">›</span>
-                <strong>{selectedItem.title}</strong>
+                {selectedItem.sourceType === 'project' && selectedItem.projectId ? (
+                  <button
+                    type="button"
+                    className="breadcrumb-link"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 500 }}
+                    onClick={() => navigate(`/projetos/${selectedItem.projectId}`)}
+                    title="Abrir página completa do projeto"
+                  >
+                    <Folder size={15} strokeWidth={1.8} />
+                    <strong>{selectedItem.title}</strong>
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" className="breadcrumb-link" onClick={() => setSelectedId('')}>
+                      Inbox
+                    </button>
+                    <span aria-hidden="true">›</span>
+                    <strong>{selectedItem.title}</strong>
+                  </>
+                )}
                 {selectedItem.subtitle && <span className="ui-badge">{selectedItem.subtitle}</span>}
               </div>
               <div className="ui-tools">
