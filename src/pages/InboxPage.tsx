@@ -510,7 +510,7 @@ export function InboxPage() {
           }}
           onCreateProject={(conceptTitle, promptText) => {
             setOpenReport(null)
-            navigate(`/novo-projeto?titulo=${encodeURIComponent(conceptTitle)}&prompt=${encodeURIComponent(promptText)}`)
+            navigate(`/briefing-ia?prompt=${encodeURIComponent(`${conceptTitle}: ${promptText}`)}`)
           }}
         />
       )}

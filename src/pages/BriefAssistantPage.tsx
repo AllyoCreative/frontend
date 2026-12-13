@@ -207,6 +207,9 @@ export function BriefAssistantPage() {
                 <option key={fam.id} value={fam.id}>{fam.serviceName}</option>
               ))}
             </select>
+            <button type="button" className="ui-button compact" onClick={() => navigate('/novo-projeto')}>
+              Catálogo clássico
+            </button>
             {!showDraftPane && (
               <button type="button" className="ui-button compact" onClick={() => setShowDraftPane(true)}>
                 Abrir rascunho

@@ -135,7 +135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       { id: 'source', label: 'Conectar fontes de dados', done: hasSource, route: '/conta?tab=fontes' },
       { id: 'brand', label: 'Criar Brand Kit', done: hasBrand, route: '/brand-kit' },
       { id: 'report', label: 'Gerar primeiro relatório', done: true, route: '/library?tab=reports' },
-      { id: 'brief', label: 'Enviar primeiro briefing', done: hasProject, route: '/novo-projeto' },
+      { id: 'brief', label: 'Enviar primeiro briefing', done: hasProject, route: '/briefing-ia' },
       ...(hasProfile ? [] : [{ id: 'profile', label: 'Completar perfil', done: false, route: '/perfil' }]),
     ].slice(0, 4)
   }, [brands.length, currentUser?.name, dataSourcesCount, projects.length])
@@ -466,7 +466,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </header>
           <div className="panel-list">
             <button type="button" onClick={() => go('/inbox')}><span>Falar com o atendimento no Inbox</span></button>
-            <button type="button" onClick={() => go('/novo-projeto')}><span>Criar novo projeto pelo catálogo</span></button>
+            <button type="button" onClick={() => go('/briefing-ia')}><span>Criar novo briefing com IA</span></button>
             <button type="button" onClick={() => go('/conta')}><span>Ver plano, saldo e contrato</span></button>
           </div>
         </section>

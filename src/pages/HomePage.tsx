@@ -330,7 +330,7 @@ export function HomePage() {
 
   const handleStartCatalogService = (card: ReferenceServiceCard) => {
     setOpenPopover(null)
-    navigate(`/novo-projeto?servico=${encodeURIComponent(card.allyoCode)}&formato=${encodeURIComponent(card.slug)}`)
+    navigate(`/briefing-ia?prompt=${encodeURIComponent(`Crie um briefing para ${card.title}.`)}&servico=${encodeURIComponent(card.allyoCode)}`)
   }
 
   const resolveCredits = (card: ReferenceServiceCard) => {
