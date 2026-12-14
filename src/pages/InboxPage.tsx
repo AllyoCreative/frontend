@@ -23,6 +23,7 @@ import { LoopReportFullscreen, LoopReportMessage, extractLoopReport } from '../c
 import { SsIcon } from '../components/SupersideIcons'
 import { BRIEF_FAMILY_TEMPLATES, detectBriefFamily } from '../config/briefTemplates'
 import { BriefAssistantView } from './BriefAssistantPage'
+import { BRIEF_CAROUSEL_SERVICES } from './HomePage'
 import { api, type InboxConversationItem, type InboxThreadMessage, type LoopReportAttachment } from '../services/api'
 import { socket } from '../services/socket'
 
@@ -40,6 +41,7 @@ export function InboxPage() {
   const [inboxMode, setInboxMode] = useState<'conversation' | 'new' | 'account_team'>('conversation')
   const [newConvPrompt, setNewConvPrompt] = useState('')
   const [newConvPanel, setNewConvPanel] = useState<'add' | 'sources' | 'create' | 'brief' | 'analyze' | null>(null)
+  const [briefPage, setBriefPage] = useState(0)
   const [showFinishedProjects, setShowFinishedProjects] = useState(true)
   const [needsInputOnly, setNeedsInputOnly] = useState(false)
   const [hoveredMemberId, setHoveredMemberId] = useState<string | null>(null)
@@ -630,32 +632,44 @@ export function InboxPage() {
                   </section>
                 )}
 
-                {newConvPanel === 'brief' && (
-                  <section className="floating-panel quick-panel" role="dialog" aria-label="Briefing">
-                    <div className="panel-header">
-                      <h2>Briefing</h2>
-                      <button type="button" className="ui-icon" aria-label="Fechar" onClick={() => setNewConvPanel(null)}>×</button>
-                    </div>
-                    <div className="panel-list create-list">
-                      <button type="button" onClick={() => startBriefFromNewConversation('Crie um briefing para pacote de posts sociais: 6 posts', 'social')}>
-                        <span className="suggestion-icon"><FileText size={15} /></span>
-                        <span><strong>Redes Sociais &amp; Estáticos</strong><small>Posts, carrosséis, stories e anúncios de feed</small></span>
-                      </button>
-                      <button type="button" onClick={() => startBriefFromNewConversation('Crie um briefing para vídeo ou motion de campanha', 'video')}>
-                        <span className="suggestion-icon"><FileText size={15} /></span>
-                        <span><strong>Vídeo &amp; Motion</strong><small>Reels, animação, edição de vídeo e vídeo com IA</small></span>
-                      </button>
-                      <button type="button" onClick={() => startBriefFromNewConversation('Crie um briefing para apresentação executiva / pitch deck', 'deck')}>
-                        <span className="suggestion-icon"><FileText size={15} /></span>
-                        <span><strong>Apresentação / E-book</strong><small>Pitch decks, relatórios e catálogos digitais</small></span>
-                      </button>
-                      <button type="button" onClick={() => startBriefFromNewConversation('Crie um briefing para peça de branding ou impresso', 'brand')}>
-                        <span className="suggestion-icon"><FileText size={15} /></span>
-                        <span><strong>Branding &amp; Impressos</strong><small>Key visual, identidade, embalagens e papelaria</small></span>
-                      </button>
-                    </div>
-                  </section>
-                )}
+                {newConvPanel === 'brief' && (() => {
+                  const perPage = 4
+                  const totalPages = Math.max(1, Math.ceil(BRIEF_CAROUSEL_SERVICES.length / perPage))
+                  const safePage = Math.min(briefPage, totalPages - 1)
+                  const visibleServices = BRIEF_CAROUSEL_SERVICES.slice(safePage * perPage, safePage * perPage + perPage)
+                  return (
+                    <section id="brief-panel" className="floating-panel quick-panel" role="dialog" aria-label="Briefing">
+                      <header className="panel-header">
+                        <h2><SsIcon id="brief" /> Briefing</h2>
+                        <div className="brief-controls">
+                          <span className="brief-pages" aria-live="polite">
+                            {Array.from({ length: totalPages }, (_, idx) => (
+                              <span key={idx} className={idx === safePage ? 'page-current' : undefined} aria-hidden="true" />
+                            ))}
+                          </span>
+                          <button type="button" className="panel-icon" disabled={safePage === 0} aria-label="Serviços anteriores" onClick={() => setBriefPage((p) => Math.max(0, p - 1))}>‹</button>
+                          <button type="button" className="panel-icon" disabled={safePage >= totalPages - 1} aria-label="Próximos serviços" onClick={() => setBriefPage((p) => Math.min(totalPages - 1, p + 1))}>›</button>
+                          <button type="button" className="panel-icon" aria-label="Fechar Briefing" onClick={() => setNewConvPanel(null)}>×</button>
+                        </div>
+                      </header>
+                      <div className="brief-services">
+                        {visibleServices.map((srv) => (
+                          <button
+                            key={srv.slug}
+                            type="button"
+                            className="brief-service"
+                            onClick={() => startBriefFromNewConversation(`Crie um briefing para ${srv.title}.`)}
+                          >
+                            <span className="brief-thumb" style={{ backgroundColor: srv.color }}>
+                              <img src={`/superside-assets/${srv.slug}.webp`} alt="" />
+                            </span>
+                            <span className="brief-label">{srv.title}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )
+                })()}
 
                 {newConvPanel === 'analyze' && (
                   <section className="floating-panel quick-panel" role="dialog" aria-label="Analisar">

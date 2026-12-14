@@ -65,7 +65,7 @@ const SERVICE_CATEGORY_TABS: Array<{ key: CatalogCategoryKey; label: string }> =
   { key: 'web', label: 'Web & documentos' },
 ]
 
-const BRIEF_CAROUSEL_SERVICES: ReferenceServiceCard[] = [
+export const BRIEF_CAROUSEL_SERVICES: ReferenceServiceCard[] = [
   ...SERVICE_CATALOG.social,
   ...SERVICE_CATALOG.ads,
   ...SERVICE_CATALOG.motion,
