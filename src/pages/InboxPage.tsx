@@ -1,6 +1,23 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Circle, ExternalLink, Folder, PanelLeft } from 'lucide-react'
+import {
+  Archive,
+  ArrowUp,
+  BarChart3,
+  Circle,
+  ExternalLink,
+  FileText,
+  Folder,
+  Hand,
+  ListFilter,
+  Mail,
+  MessageCircle,
+  Mic,
+  PanelLeft,
+  Plus,
+  Sparkles,
+  Users,
+} from 'lucide-react'
 import { useApp } from '../AppContext'
 import { LoopReportFullscreen, LoopReportMessage, extractLoopReport } from '../components/LoopReportViewer'
 import { SsIcon } from '../components/SupersideIcons'
@@ -13,13 +30,19 @@ type InboxTab = 'all' | 'account' | 'projects'
 type InboxDropdownFilter = 'all' | 'unread' | 'pinned'
 
 export function InboxPage() {
-  const { notify, projects, currentUser } = useApp()
+  const { notify, projects, currentUser, members, allyoTeam } = useApp()
   const navigate = useNavigate()
   const { threadId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [activeBrief, setActiveBrief] = useState<{ threadKey: string; prompt: string; family?: string | null } | null>(null)
   const briefInitRef = useRef<string>('')
+  const [inboxMode, setInboxMode] = useState<'conversation' | 'new' | 'account_team'>('conversation')
+  const [newConvPrompt, setNewConvPrompt] = useState('')
+  const [showFinishedProjects, setShowFinishedProjects] = useState(true)
+  const [needsInputOnly, setNeedsInputOnly] = useState(false)
+  const [hoveredMemberId, setHoveredMemberId] = useState<string | null>(null)
+  const [accountTeamDraft, setAccountTeamDraft] = useState('')
   const [showSearch, setShowSearch] = useState(false)
   const [items, setItems] = useState<InboxConversationItem[]>([])
   const [totalUnread, setTotalUnread] = useState(0)
@@ -224,6 +247,105 @@ export function InboxPage() {
 
   const initials = currentUser?.avatarInitials || (currentUser?.name ? currentUser.name.slice(0, 2).toUpperCase() : 'VC')
 
+  const accountTeamParticipants = useMemo(() => {
+    const list: Array<{ id: string; name: string; role: string; initials: string; avatarUrl?: string | null; color: string; isYou?: boolean }> = []
+    const seen = new Set<string>()
+    if (currentUser) {
+      seen.add(currentUser.id)
+      list.push({
+        id: currentUser.id,
+        name: currentUser.name,
+        role: currentUser.jobTitle || 'Cliente',
+        initials: currentUser.avatarInitials || initials,
+        avatarUrl: currentUser.avatarUrl,
+        color: currentUser.avatarColor || '#fce8e6',
+        isYou: true,
+      })
+    }
+    for (const m of members) {
+      if (seen.has(m.id)) continue
+      seen.add(m.id)
+      list.push({
+        id: m.id,
+        name: m.name,
+        role: m.jobTitle || 'Equipe do cliente',
+        initials: m.avatarInitials || m.name.slice(0, 2).toUpperCase(),
+        avatarUrl: m.avatarUrl,
+        color: m.avatarColor || '#e4e0ec',
+      })
+    }
+    for (const a of allyoTeam) {
+      if (seen.has(a.id)) continue
+      seen.add(a.id)
+      list.push({
+        id: a.id,
+        name: a.name,
+        role: a.jobTitle || 'Equipe Allyo',
+        initials: a.avatarInitials || a.name.slice(0, 2).toUpperCase(),
+        avatarUrl: a.avatarUrl,
+        color: a.avatarColor || '#d7ff70',
+      })
+    }
+    if (list.length === 1) {
+      list.push(
+        { id: 'allyo-pm', name: 'Gestor de Conta Allyo', role: 'Gerente de projetos', initials: 'GA', color: '#cfe8df' },
+        { id: 'allyo-cl', name: 'Líder Criativo Allyo', role: 'Líder criativo', initials: 'LC', color: '#d7ff70' }
+      )
+    }
+    return list.slice(0, 6)
+  }, [currentUser, members, allyoTeam, initials])
+
+  const localTimeLabel = useMemo(
+    () => new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date()),
+    []
+  )
+
+  const accountTeamThread = useMemo(
+    () => items.find((i) => i.sourceType === 'thread' && i.title.toLowerCase() === 'equipe da conta') || null,
+    [items]
+  )
+
+  const visibleSidebarItems = useMemo(() => {
+    return items.filter((item) => {
+      if (item.sourceType === 'thread' && item.title.toLowerCase() === 'equipe da conta') return false
+      if (!showFinishedProjects && item.sourceType === 'project' && item.status === 'Concluído') return false
+      if (needsInputOnly && item.unreadCount === 0) return false
+      return true
+    })
+  }, [items, showFinishedProjects, needsInputOnly])
+
+  const startBriefFromNewConversation = (promptText: string, family?: string) => {
+    const clean = promptText.trim()
+    if (!clean) return
+    setNewConvPrompt('')
+    setInboxMode('conversation')
+    const qs = new URLSearchParams({ briefPrompt: clean })
+    if (family) qs.set('familia', family)
+    setSearchParams(qs, { replace: true })
+  }
+
+  const handleSendAccountTeamMessage = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!accountTeamDraft.trim() || sending) return
+    const text = accountTeamDraft.trim()
+    setSending(true)
+    try {
+      if (accountTeamThread?.threadId) {
+        const created = await api.sendInboxThreadMessage(accountTeamThread.threadId, { text })
+        setMessages((curr) => [...curr, created])
+      } else {
+        const thread = await api.createInboxThread({ title: 'Equipe da conta', kind: 'account', initialMessage: text })
+        setSelectedId(`thread:${thread.id}`)
+        await loadInbox()
+      }
+      setAccountTeamDraft('')
+    } catch {
+      notify('Não foi possível enviar a mensagem para a equipe da conta.')
+    } finally {
+      setSending(false)
+    }
+  }
+
   return (
     <div className="page-split conversation-page">
       <aside className={`section-sidebar${sidebarCollapsed ? ' collapsed' : ''}`} aria-label="Inbox">
@@ -239,29 +361,46 @@ export function InboxPage() {
           <h2>Inbox</h2>
           <div className="ui-tools">
             <details className="ui-dropdown">
-              <summary className="ui-button" style={{ minHeight: 29, padding: '2px 8px' }} aria-label="Filtrar conversas">
-                <SsIcon id="more" />
-                <SsIcon id="chevron" />
+              <summary className="ui-icon" aria-label="Filtrar conversas" title="Filtrar conversas">
+                <ListFilter size={15} strokeWidth={1.8} />
               </summary>
-              <div className="ui-menu">
-                {([
-                  ['all', 'Todas as conversas'],
-                  ['unread', `Não lidas (${totalUnread})`],
-                  ['pinned', 'Fixadas'],
-                ] as const).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={dropdownFilter === key}
-                    onClick={(e) => {
-                      setDropdownFilter(key)
-                      e.currentTarget.closest('details')?.removeAttribute('open')
-                    }}
-                  >
-                    <span>{label}</span>
-                    <span aria-hidden="true">{dropdownFilter === key ? '✓' : ''}</span>
-                  </button>
-                ))}
+              <div className="ui-menu inbox-filter-menu">
+                <button
+                  type="button"
+                  aria-pressed={dropdownFilter === 'unread'}
+                  onClick={() => setDropdownFilter((curr) => (curr === 'unread' ? 'all' : 'unread'))}
+                >
+                  <span className="inbox-filter-item">
+                    <span className={`inbox-check${dropdownFilter === 'unread' ? ' is-checked' : ''}`} />
+                    <Mail size={14} strokeWidth={1.7} />
+                    Não lidas
+                  </span>
+                  <small>{totalUnread}</small>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={needsInputOnly}
+                  onClick={() => setNeedsInputOnly((v) => !v)}
+                >
+                  <span className="inbox-filter-item">
+                    <span className={`inbox-check${needsInputOnly ? ' is-checked' : ''}`} />
+                    <Hand size={14} strokeWidth={1.7} />
+                    Precisa de retorno
+                  </span>
+                  <small>0</small>
+                </button>
+                <div className="inbox-filter-divider" />
+                <button
+                  type="button"
+                  aria-pressed={showFinishedProjects}
+                  onClick={() => setShowFinishedProjects((v) => !v)}
+                >
+                  <span className="inbox-filter-item">
+                    <Archive size={14} strokeWidth={1.7} />
+                    Mostrar projetos concluídos
+                  </span>
+                  <small>{showFinishedProjects ? '✓' : ''}</small>
+                </button>
               </div>
             </details>
 
@@ -278,7 +417,12 @@ export function InboxPage() {
               type="button"
               className="ui-icon primary"
               aria-label="Nova conversa"
-              onClick={() => setShowNewModal(true)}
+              title="Nova conversa"
+              onClick={() => {
+                setActiveBrief(null)
+                setInboxMode('new')
+                setSidebarCollapsed(false)
+              }}
             >
               <SsIcon id="add" />
             </button>
@@ -322,29 +466,33 @@ export function InboxPage() {
             </div>
           </div>
 
-          <small className="nav-caption">Atendimento</small>
           <button
             type="button"
-            className={`side-link${!selectedItem ? ' is-active' : ''}`}
-            onClick={() => setShowNewModal(true)}
+            className={`side-link${inboxMode === 'account_team' ? ' is-active' : ''}`}
+            onClick={() => {
+              setActiveBrief(null)
+              setInboxMode('account_team')
+              if (accountTeamThread) setSelectedId(accountTeamThread.id)
+            }}
           >
-            <SsIcon id="invite" />
+            <Users size={15} strokeWidth={1.7} />
             <span>Equipe da conta</span>
           </button>
 
           <small className="nav-caption">Hoje</small>
           {loading ? (
             <div style={{ padding: '10px 9px', fontSize: 12, color: '#585a58' }}>Carregando...</div>
-          ) : items.length === 0 ? (
+          ) : visibleSidebarItems.length === 0 ? (
             <div style={{ padding: '10px 9px', fontSize: 12, color: '#585a58' }}>Nenhuma conversa encontrada.</div>
           ) : (
-            items.map((item) => (
+            visibleSidebarItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                className={`side-link${selectedItem?.id === item.id ? ' is-active' : ''}`}
-                aria-current={selectedItem?.id === item.id ? 'page' : undefined}
+                className={`side-link${inboxMode === 'conversation' && selectedItem?.id === item.id ? ' is-active' : ''}`}
+                aria-current={inboxMode === 'conversation' && selectedItem?.id === item.id ? 'page' : undefined}
                 onClick={() => {
+                  setInboxMode('conversation')
                   setSelectedId(item.id)
                   if (activeBrief && activeBrief.threadKey !== item.id) {
                     setActiveBrief(null)
@@ -365,7 +513,125 @@ export function InboxPage() {
       </aside>
 
       <section className="page-body">
-        {(() => {
+        {inboxMode === 'new' ? (
+          <div className="inbox-new-shell">
+            <header className="page-breadcrumb" style={{ margin: 0 }}>
+              <strong>Nova conversa</strong>
+            </header>
+            <div className="inbox-new-center">
+              <h1>Como podemos ajudar?</h1>
+              <form
+                className="inbox-new-pill"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  startBriefFromNewConversation(newConvPrompt)
+                }}
+              >
+                <button type="button" className="ui-icon" aria-label="Anexar" onClick={() => notify('Descreva o que deseja criar ou anexar.')}>
+                  <Plus size={15} />
+                </button>
+                <input
+                  value={newConvPrompt}
+                  onChange={(e) => setNewConvPrompt(e.target.value)}
+                  placeholder="Como podemos ajudar?"
+                  autoFocus
+                />
+                <span className="inbox-new-sources">Adicionar fontes ⌄</span>
+                <button type="button" className="ui-icon" aria-label="Áudio" onClick={() => notify('Digite sua solicitação para iniciar.')}>
+                  <Mic size={15} />
+                </button>
+                <button type="submit" className="brief-ai-send" disabled={!newConvPrompt.trim()} aria-label="Enviar">
+                  <ArrowUp size={15} />
+                </button>
+              </form>
+              <div className="inbox-new-chips">
+                <button type="button" onClick={() => startBriefFromNewConversation('Criar um pacote de 6 posts sociais para Instagram', 'social')}>
+                  <Sparkles size={14} /> Criar
+                </button>
+                <button type="button" onClick={() => startBriefFromNewConversation('Crie um briefing completo para uma nova campanha', 'social')}>
+                  <FileText size={14} /> Briefing
+                </button>
+                <button type="button" onClick={() => navigate('/loops')}>
+                  <BarChart3 size={14} /> Analisar
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : inboxMode === 'account_team' ? (
+          <div className="inbox-team-shell">
+            <header className="page-breadcrumb" style={{ margin: 0 }}>
+              <strong>Equipe da conta</strong>
+              <div className="inbox-avatar-stack" onMouseLeave={() => setHoveredMemberId(null)}>
+                {accountTeamParticipants.map((person) => (
+                  <div key={person.id} className="inbox-avatar-wrap">
+                    <button
+                      type="button"
+                      className="inbox-avatar-dot"
+                      style={{ background: person.color }}
+                      onMouseEnter={() => setHoveredMemberId(person.id)}
+                      onClick={() => setHoveredMemberId((curr) => (curr === person.id ? null : person.id))}
+                      aria-label={person.name}
+                    >
+                      {person.avatarUrl ? <img src={person.avatarUrl} alt={person.name} /> : person.initials}
+                    </button>
+                    {hoveredMemberId === person.id && (
+                      <div className="inbox-member-popover" role="tooltip">
+                        <span className="inbox-member-popover__pic" style={{ background: person.color }}>
+                          {person.avatarUrl ? <img src={person.avatarUrl} alt={person.name} /> : person.initials}
+                        </span>
+                        <div>
+                          <strong>
+                            {person.name} {person.isYou && <span style={{ fontWeight: 400, color: 'var(--muted)' }}>(você)</span>}
+                          </strong>
+                          <span>{person.role}</span>
+                          <small>{localTimeLabel} horário local</small>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </header>
+
+            <div className="inbox-team-body">
+              {accountTeamThread && messages.length > 0 ? (
+                <div className="message-list">
+                  {messages.map((msg) => (
+                    <article key={msg.id} className="message">
+                      <div className="initial-badge">{msg.mine ? initials : (msg.authorName || 'AL').slice(0, 2).toUpperCase()}</div>
+                      <div>
+                        <strong>{msg.mine ? 'Você' : `${msg.authorName} · ${msg.authorRole}`}</strong>
+                        <p>{msg.text}</p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="inbox-team-empty">
+                  <span className="empty-icon"><MessageCircle size={17} strokeWidth={1.6} /></span>
+                  <h2>Nenhuma mensagem ainda</h2>
+                  <p>Pergunte aos gestores da sua conta sobre seu plano, saldo ou próximos passos da Allyo.</p>
+                </div>
+              )}
+
+              <form className="inbox-team-compose" onSubmit={handleSendAccountTeamMessage}>
+                <input
+                  value={accountTeamDraft}
+                  onChange={(e) => setAccountTeamDraft(e.target.value)}
+                  placeholder="Converse com a equipe da sua conta aqui..."
+                />
+                <div className="inbox-team-compose__foot">
+                  <button type="button" className="ui-icon" aria-label="Anexar arquivo" onClick={() => notify('Envie sua mensagem ou link diretamente no campo acima.')}>
+                    <Plus size={15} />
+                  </button>
+                  <button type="submit" className="brief-ai-send" disabled={!accountTeamDraft.trim() || sending} aria-label="Enviar mensagem">
+                    <ArrowUp size={15} />
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        ) : (() => {
           const isBriefThread = Boolean(
             (activeBrief && (!selectedItem || activeBrief.threadKey === selectedItem.id || activeBrief.threadKey === 'local-brief'))
             || (selectedItem?.sourceType === 'thread' && selectedItem.title.startsWith('Briefing ·'))
