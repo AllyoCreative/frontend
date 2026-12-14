@@ -89,9 +89,14 @@ export function BriefAssistantView({
     }
   }, [storageKey, answers, skippedIds, submittedRounds, promptHistory])
 
+  const onDraftOpenChangeRef = useRef(onDraftOpenChange)
   useEffect(() => {
-    onDraftOpenChange?.(showDraftPane)
-  }, [showDraftPane, onDraftOpenChange])
+    onDraftOpenChangeRef.current = onDraftOpenChange
+  }, [onDraftOpenChange])
+
+  useEffect(() => {
+    onDraftOpenChangeRef.current?.(showDraftPane)
+  }, [showDraftPane])
 
   const execFormat = (command: string) => {
     editorRef.current?.focus()
