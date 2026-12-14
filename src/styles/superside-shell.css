@@ -5001,6 +5001,129 @@ div.balance-disclosure {
   justify-content: space-between;
 }
 
+/* Submit Brief Confirmation Modal (Superside parity) */
+.brief-submit-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: #10181552;
+  backdrop-filter: blur(2px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.brief-submit-modal {
+  width: min(100%, 560px);
+  background: #fff;
+  border-radius: 18px;
+  padding: 26px 28px 24px;
+  box-shadow: 0 24px 60px #00000028;
+}
+
+.brief-submit-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.brief-submit-modal__head h2 {
+  margin: 0;
+  font: 600 20px/1.2 "Inter Tight", Inter, sans-serif;
+  color: var(--ink);
+}
+
+.brief-submit-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.brief-submit-sub {
+  margin: 4px 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.brief-submit-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.brief-submit-toggle button {
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: #f3f4f3;
+  color: #464b48;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.brief-submit-toggle button.is-active {
+  background: #e6e9e7;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.brief-submit-info {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #e8f1fe;
+  color: #1f4b82;
+  font-size: 13px;
+}
+
+.brief-submit-summary {
+  margin-top: 20px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: #f7f8f7;
+}
+
+.brief-submit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brief-submit-row strong {
+  display: block;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.brief-submit-row small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.brief-submit-divider {
+  height: 1px;
+  background: #e6e8e6;
+  margin: 14px 0;
+}
+
+.brief-submit-modal__foot {
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .brief-ai-chat {
   display: flex;
   flex-direction: column;

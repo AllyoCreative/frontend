@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -9,6 +10,7 @@ import {
   Copy,
   Download,
   FileText,
+  Info,
   Italic,
   Link2,
   List,
@@ -30,6 +32,14 @@ import {
 } from '../config/briefTemplates'
 
 const LETTERS = ['A', 'B', 'C', 'D']
+
+const FAMILY_CREDITS: Record<string, number> = {
+  social: 4,
+  video: 8,
+  web: 10,
+  deck: 6,
+  brand: 6,
+}
 
 interface ChatLogRound {
   id: string
@@ -77,6 +87,9 @@ export function BriefAssistantView({
   const [chatInput, setChatInput] = useState('')
   const [showDraftPane, setShowDraftPane] = useState(true)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [showSubmitModal, setShowSubmitModal] = useState(false)
+  const [deadlineMode, setDeadlineMode] = useState<'asap' | 'specific'>('asap')
+  const [specificDate, setSpecificDate] = useState('')
   const [submittingProject, setSubmittingProject] = useState(false)
   const [lastSavedLabel, setLastSavedLabel] = useState('Salvo automaticamente')
   const editorRef = useRef<HTMLDivElement>(null)
@@ -207,24 +220,40 @@ export function BriefAssistantView({
     return lines.join('\n')
   }
 
-  const handleSubmitBrief = async () => {
+  const estimatedCredits = FAMILY_CREDITS[familyId] ?? 4
+
+  const handleSubmitBrief = async (asDraft = false) => {
+    if (asDraft) {
+      setShowSubmitModal(false)
+      setLastSavedLabel('Rascunho salvo')
+      notify('Rascunho salvo na sua Inbox.')
+      return
+    }
     setSubmittingProject(true)
     try {
       const editedText = editorRef.current?.innerText?.trim()
+      const deadlineNote = deadlineMode === 'specific' && specificDate
+        ? `Prazo solicitado: ${specificDate}`
+        : 'Prazo: O mais rápido possível'
       const created = await addProject({
         name: briefTitle,
         service: template.serviceName,
-        description: promptHistory[0],
-        overview: editedText || buildBriefMarkdown(),
+        description: `${promptHistory[0]} · ${deadlineNote}`,
+        overview: `${editedText || buildBriefMarkdown()}\n\n${deadlineNote}`,
         objective: template.defaultObjective,
         audience: `Público-alvo de ${brandLabel}`,
         tone: 'Alinhado ao Brand Kit',
       })
+      setShowSubmitModal(false)
       notify('Briefing enviado e projeto criado com sucesso!')
-      if (onProjectCreated) {
-        onProjectCreated(created.id)
+      if (created?.id) {
+        if (onProjectCreated) {
+          onProjectCreated(created.id)
+        } else {
+          navigate(`/projetos/${created.id}`)
+        }
       } else {
-        navigate(`/projetos/${created.id}`)
+        navigate('/projetos')
       }
     } catch (error: unknown) {
       notify(error instanceof Error ? error.message : 'Não foi possível criar o projeto agora.')
@@ -616,13 +645,109 @@ export function BriefAssistantView({
                 type="button"
                 className="ui-button primary"
                 disabled={submittingProject}
-                onClick={() => void handleSubmitBrief()}
+                onClick={() => setShowSubmitModal(true)}
               >
                 {submittingProject ? 'Enviando...' : 'Enviar briefing do projeto'}
               </button>
             </div>
           </footer>
         </aside>
+      )}
+
+      {showSubmitModal && createPortal(
+        <div
+          className="brief-submit-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="brief-submit-title"
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setShowSubmitModal(false) }}
+        >
+          <div className="brief-submit-modal">
+            <header className="brief-submit-modal__head">
+              <h2 id="brief-submit-title">Enviar briefing</h2>
+              <button type="button" className="ui-icon" aria-label="Fechar" onClick={() => setShowSubmitModal(false)}>
+                <X size={18} />
+              </button>
+            </header>
+
+            <div className="brief-submit-section">
+              <label className="brief-submit-label">Prazo *</label>
+              <p className="brief-submit-sub">Quando você espera receber todos os ativos prontos para uso?</p>
+
+              <div className="brief-submit-toggle" role="group" aria-label="Tipo de prazo">
+                <button
+                  type="button"
+                  className={deadlineMode === 'asap' ? 'is-active' : ''}
+                  onClick={() => setDeadlineMode('asap')}
+                >
+                  O mais rápido possível
+                </button>
+                <button
+                  type="button"
+                  className={deadlineMode === 'specific' ? 'is-active' : ''}
+                  onClick={() => setDeadlineMode('specific')}
+                >
+                  Data específica
+                </button>
+              </div>
+
+              {deadlineMode === 'specific' ? (
+                <div className="acc-field" style={{ marginTop: 12 }}>
+                  <input
+                    type="date"
+                    value={specificDate}
+                    onChange={(e) => setSpecificDate(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <div className="brief-submit-info">
+                  <Info size={16} />
+                  <span>Avisaremos assim que a entrega estiver pronta.</span>
+                </div>
+              )}
+            </div>
+
+            <div className="brief-submit-summary">
+              <div className="brief-submit-row">
+                <div>
+                  <strong>{template.label} × 1</strong>
+                  <small>
+                    {[answers.channel, answers.dimensions].filter(Boolean).join(' · ') || template.defaultDeliverable}
+                  </small>
+                </div>
+                <strong style={{ fontSize: 15 }}>{estimatedCredits} cr</strong>
+              </div>
+              <div className="brief-submit-divider" />
+              <div className="brief-submit-row">
+                <div>
+                  <strong style={{ fontSize: 16 }}>Créditos estimados</strong>
+                  <small>Valor fixo do seu plano, com duas rodadas de revisão inclusas.</small>
+                </div>
+                <strong style={{ fontSize: 22 }}>{estimatedCredits} cr</strong>
+              </div>
+            </div>
+
+            <footer className="brief-submit-modal__foot">
+              <button type="button" className="brief-ai-skip" onClick={() => setShowSubmitModal(false)}>
+                Cancelar
+              </button>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button type="button" className="ui-button" onClick={() => void handleSubmitBrief(true)}>
+                  Salvar como rascunho
+                </button>
+                <button
+                  type="button"
+                  className="ui-button primary"
+                  disabled={submittingProject}
+                  onClick={() => void handleSubmitBrief(false)}
+                >
+                  {submittingProject ? 'Enviando...' : 'Enviar briefing'}
+                </button>
+              </div>
+            </footer>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   )
