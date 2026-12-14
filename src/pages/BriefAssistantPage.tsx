@@ -37,12 +37,14 @@ interface ChatLogRound {
 }
 
 export function BriefAssistantView({
+  threadKey = 'default',
   initialPrompt,
   initialFamily,
   embedded = false,
   onDraftOpenChange,
   onProjectCreated,
 }: {
+  threadKey?: string
   initialPrompt: string
   initialFamily?: string | null
   embedded?: boolean
@@ -52,13 +54,23 @@ export function BriefAssistantView({
   const navigate = useNavigate()
   const { workspace, currentUser, brands, projects, addProject, notify } = useApp()
 
+  const storageKey = `allyo-brief-draft:${threadKey}`
+  const savedDraft = useMemo(() => {
+    try {
+      const raw = window.localStorage.getItem(storageKey)
+      return raw ? (JSON.parse(raw) as { answers?: Record<string, string>; skippedIds?: string[]; submittedRounds?: ChatLogRound[]; promptHistory?: string[] }) : null
+    } catch {
+      return null
+    }
+  }, [storageKey])
+
   const familyId = detectBriefFamily(initialPrompt, initialFamily)
   const template = BRIEF_FAMILY_TEMPLATES[familyId]
 
-  const [promptHistory, setPromptHistory] = useState<string[]>([initialPrompt])
-  const [answers, setAnswers] = useState<Record<string, string>>(() => prefillFromPrompt(initialPrompt))
-  const [skippedIds, setSkippedIds] = useState<string[]>([])
-  const [submittedRounds, setSubmittedRounds] = useState<ChatLogRound[]>([])
+  const [promptHistory, setPromptHistory] = useState<string[]>(() => savedDraft?.promptHistory?.length ? savedDraft.promptHistory : [initialPrompt])
+  const [answers, setAnswers] = useState<Record<string, string>>(() => savedDraft?.answers ?? prefillFromPrompt(initialPrompt))
+  const [skippedIds, setSkippedIds] = useState<string[]>(() => savedDraft?.skippedIds ?? [])
+  const [submittedRounds, setSubmittedRounds] = useState<ChatLogRound[]>(() => savedDraft?.submittedRounds ?? [])
   const [currentIdx, setCurrentIdx] = useState(0)
   const [customDraft, setCustomDraft] = useState('')
   const [selectedChoice, setSelectedChoice] = useState('')
@@ -68,6 +80,14 @@ export function BriefAssistantView({
   const [submittingProject, setSubmittingProject] = useState(false)
   const [lastSavedLabel, setLastSavedLabel] = useState('Salvo automaticamente')
   const editorRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify({ answers, skippedIds, submittedRounds, promptHistory }))
+    } catch {
+      // ignore quota errors
+    }
+  }, [storageKey, answers, skippedIds, submittedRounds, promptHistory])
 
   useEffect(() => {
     onDraftOpenChange?.(showDraftPane)

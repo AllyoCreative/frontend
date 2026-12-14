@@ -365,19 +365,35 @@ export function InboxPage() {
       </aside>
 
       <section className="page-body">
-        {activeBrief && (!selectedItem || activeBrief.threadKey === selectedItem.id || activeBrief.threadKey === 'local-brief') ? (
-          <BriefAssistantView
-            initialPrompt={activeBrief.prompt}
-            initialFamily={activeBrief.family}
-            embedded
-            onDraftOpenChange={(open) => setSidebarCollapsed(open)}
-            onProjectCreated={(projectId) => {
-              setActiveBrief(null)
-              setSidebarCollapsed(false)
-              navigate(`/projetos/${projectId}`)
-            }}
-          />
-        ) : selectedItem ? (
+        {(() => {
+          const isBriefThread = Boolean(
+            (activeBrief && (!selectedItem || activeBrief.threadKey === selectedItem.id || activeBrief.threadKey === 'local-brief'))
+            || (selectedItem?.sourceType === 'thread' && selectedItem.title.startsWith('Briefing ·'))
+          )
+          if (!isBriefThread) return null
+          const resolvedKey = selectedItem?.id || activeBrief?.threadKey || 'local-brief'
+          const resolvedPrompt =
+            (activeBrief && activeBrief.threadKey === resolvedKey ? activeBrief.prompt : null)
+            || messages[0]?.text
+            || selectedItem?.lastMessageText
+            || selectedItem?.title
+            || 'Crie um briefing para um pacote de posts sociais.'
+          return (
+            <BriefAssistantView
+              key={resolvedKey}
+              threadKey={resolvedKey}
+              initialPrompt={resolvedPrompt}
+              initialFamily={activeBrief?.threadKey === resolvedKey ? activeBrief.family : null}
+              embedded
+              onDraftOpenChange={(open) => setSidebarCollapsed(open)}
+              onProjectCreated={(projectId) => {
+                setActiveBrief(null)
+                setSidebarCollapsed(false)
+                navigate(`/projetos/${projectId}`)
+              }}
+            />
+          )
+        })() || (selectedItem ? (
           <>
             <header className="page-breadcrumb">
               <div>
@@ -531,7 +547,7 @@ export function InboxPage() {
               <SsIcon id="add" /> Nova conversa
             </button>
           </div>
-        )}
+        ))}
       </section>
 
       {showNewModal && (
