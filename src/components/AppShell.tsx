@@ -476,18 +476,20 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      <button
-        type="button"
-        className="help"
-        data-rail-trigger
-        aria-controls="help-panel"
-        aria-expanded={openPanel === 'help'}
-        aria-label="Ajuda"
-        title="Ajuda"
-        onClick={(e) => togglePanel('help', e.currentTarget)}
-      >
-        <SsIcon id="help" />
-      </button>
+      {!location.pathname.startsWith('/inbox') && !location.pathname.startsWith('/briefing-ia') && (
+        <button
+          type="button"
+          className="help"
+          data-rail-trigger
+          aria-controls="help-panel"
+          aria-expanded={openPanel === 'help'}
+          aria-label="Ajuda"
+          title="Ajuda"
+          onClick={(e) => togglePanel('help', e.currentTarget)}
+        >
+          <SsIcon id="help" />
+        </button>
+      )}
     </div>
   )
 }

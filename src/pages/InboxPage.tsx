@@ -370,8 +370,10 @@ export function InboxPage() {
             initialPrompt={activeBrief.prompt}
             initialFamily={activeBrief.family}
             embedded
+            onDraftOpenChange={(open) => setSidebarCollapsed(open)}
             onProjectCreated={(projectId) => {
               setActiveBrief(null)
+              setSidebarCollapsed(false)
               navigate(`/projetos/${projectId}`)
             }}
           />

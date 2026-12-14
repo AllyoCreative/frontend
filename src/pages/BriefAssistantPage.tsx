@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowUp,
@@ -13,6 +13,8 @@ import {
   Link2,
   List,
   ListOrdered,
+  Maximize2,
+  Minimize2,
   Paperclip,
   RotateCcw,
   Share2,
@@ -25,7 +27,6 @@ import {
   BRIEF_FAMILY_TEMPLATES,
   detectBriefFamily,
   prefillFromPrompt,
-  type BriefFamilyId,
 } from '../config/briefTemplates'
 
 const LETTERS = ['A', 'B', 'C', 'D']
@@ -39,19 +40,19 @@ export function BriefAssistantView({
   initialPrompt,
   initialFamily,
   embedded = false,
+  onDraftOpenChange,
   onProjectCreated,
 }: {
   initialPrompt: string
   initialFamily?: string | null
   embedded?: boolean
+  onDraftOpenChange?: (open: boolean) => void
   onProjectCreated?: (projectId: string) => void
 }) {
   const navigate = useNavigate()
-  const { workspace, brands, projects, addProject, notify } = useApp()
+  const { workspace, currentUser, brands, projects, addProject, notify } = useApp()
 
-  const resolvedFamily = detectBriefFamily(initialPrompt, initialFamily)
-
-  const [familyId, setFamilyId] = useState<BriefFamilyId>(resolvedFamily)
+  const familyId = detectBriefFamily(initialPrompt, initialFamily)
   const template = BRIEF_FAMILY_TEMPLATES[familyId]
 
   const [promptHistory, setPromptHistory] = useState<string[]>([initialPrompt])
@@ -63,7 +64,20 @@ export function BriefAssistantView({
   const [selectedChoice, setSelectedChoice] = useState('')
   const [chatInput, setChatInput] = useState('')
   const [showDraftPane, setShowDraftPane] = useState(true)
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const [submittingProject, setSubmittingProject] = useState(false)
+  const [lastSavedLabel, setLastSavedLabel] = useState('Salvo automaticamente')
+  const editorRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    onDraftOpenChange?.(showDraftPane)
+  }, [showDraftPane, onDraftOpenChange])
+
+  const execFormat = (command: string) => {
+    editorRef.current?.focus()
+    document.execCommand(command)
+    setLastSavedLabel('Editado agora')
+  }
 
   const pendingQuestions = useMemo(
     () => template.questions.filter((q) => !answers[q.id] && !skippedIds.includes(q.id)),
@@ -171,11 +185,12 @@ export function BriefAssistantView({
   const handleSubmitBrief = async () => {
     setSubmittingProject(true)
     try {
+      const editedText = editorRef.current?.innerText?.trim()
       const created = await addProject({
         name: briefTitle,
         service: template.serviceName,
         description: promptHistory[0],
-        overview: buildBriefMarkdown(),
+        overview: editedText || buildBriefMarkdown(),
         objective: template.defaultObjective,
         audience: `Público-alvo de ${brandLabel}`,
         tone: 'Alinhado ao Brand Kit',
@@ -193,44 +208,31 @@ export function BriefAssistantView({
     }
   }
 
+  const userInitials = currentUser?.avatarInitials || (currentUser?.name || 'VC').slice(0, 2).toUpperCase()
+  const userName = currentUser?.name || 'Você'
+
   return (
-    <div className={`brief-ai-shell${showDraftPane ? '' : ' is-single'}${embedded ? ' is-embedded' : ''}`}>
+    <div className={`brief-ai-shell${showDraftPane ? '' : ' is-single'}${embedded ? ' is-embedded' : ''}${isFullscreen ? ' is-fullscreen' : ''}`}>
       {/* LEFT PANE: CONVERSATION + STEP QUESTIONS */}
-      <section className="brief-ai-chat">
-        <header className="brief-ai-topbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {!embedded && (
-              <button type="button" className="ui-icon" aria-label="Voltar" onClick={() => navigate(-1)}>
-                <ChevronLeft size={16} />
-              </button>
-            )}
-            <strong>{briefTitle}</strong>
-          </div>
-          <div className="ui-tools">
-            <select
-              aria-label="Família de serviço"
-              className="brief-ai-family-select"
-              value={familyId}
-              onChange={(e) => {
-                setFamilyId(e.target.value as BriefFamilyId)
-                setSkippedIds([])
-                setCurrentIdx(0)
-              }}
-            >
-              {Object.values(BRIEF_FAMILY_TEMPLATES).map((fam) => (
-                <option key={fam.id} value={fam.id}>{fam.serviceName}</option>
-              ))}
-            </select>
-            <button type="button" className="ui-button compact" onClick={() => navigate('/novo-projeto')}>
-              Catálogo clássico
-            </button>
+      {!isFullscreen && (
+        <section className="brief-ai-chat">
+          <header className="brief-ai-topbar">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {!embedded && (
+                <button type="button" className="ui-icon" aria-label="Voltar" onClick={() => navigate(-1)}>
+                  <ChevronLeft size={16} />
+                </button>
+              )}
+              <strong>{briefTitle}</strong>
+            </div>
             {!showDraftPane && (
-              <button type="button" className="ui-button compact" onClick={() => setShowDraftPane(true)}>
-                Abrir rascunho
-              </button>
+              <div className="ui-tools">
+                <button type="button" className="ui-button compact" onClick={() => setShowDraftPane(true)}>
+                  Abrir rascunho
+                </button>
+              </div>
             )}
-          </div>
-        </header>
+          </header>
 
         <div className="brief-ai-scroll">
           <div className="brief-ai-thread">
@@ -381,8 +383,9 @@ export function BriefAssistantView({
           <small>A IA preenche os gaps automaticamente. Revise o rascunho antes de enviar.</small>
         </form>
       </section>
+      )}
 
-      {/* RIGHT PANE: LIVE BRIEF DRAFT WITH RED GAP TAGS */}
+      {/* RIGHT PANE: EDITABLE BRIEF DRAFT WITH RED GAP TAGS */}
       {showDraftPane && (
         <aside className="brief-ai-draft" aria-label="Rascunho do briefing">
           <header className="brief-ai-draft__head">
@@ -390,22 +393,49 @@ export function BriefAssistantView({
               <Sparkles size={15} strokeWidth={1.8} />
               <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{briefTitle}</strong>
               <span className="ui-badge">Rascunho</span>
+              <small style={{ color: 'var(--muted)', fontSize: 12, whiteSpace: 'nowrap' }}>{lastSavedLabel}</small>
             </div>
-            <button type="button" className="ui-icon" aria-label="Fechar painel" onClick={() => setShowDraftPane(false)}>
-              <X size={16} />
-            </button>
+            <div className="ui-tools" style={{ gap: 6 }}>
+              <span
+                className="brief-ai-presence-avatar"
+                title={`${userName} (online)`}
+                aria-label={`${userName} (online)`}
+              >
+                {userInitials}
+              </span>
+              <button
+                type="button"
+                className="ui-icon"
+                aria-label={isFullscreen ? 'Sair da tela cheia' : 'Abrir em tela cheia'}
+                title={isFullscreen ? 'Sair da tela cheia' : 'Abrir em tela cheia'}
+                onClick={() => setIsFullscreen((f) => !f)}
+              >
+                {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              </button>
+              <button
+                type="button"
+                className="ui-icon"
+                aria-label="Fechar painel"
+                onClick={() => {
+                  setIsFullscreen(false)
+                  setShowDraftPane(false)
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
           </header>
 
           <div className="brief-ai-toolbar">
-            <div className="brief-ai-toolbar__icons" aria-hidden="true">
-              <RotateCcw size={14} />
-              <Bold size={14} />
-              <Italic size={14} />
-              <Underline size={14} />
-              <List size={14} />
-              <ListOrdered size={14} />
-              <Link2 size={14} />
-              <Paperclip size={14} />
+            <div className="brief-ai-toolbar__icons">
+              <button type="button" className="brief-ai-toolbtn" title="Desfazer" onClick={() => execFormat('undo')}><RotateCcw size={14} /></button>
+              <button type="button" className="brief-ai-toolbtn" title="Negrito" onClick={() => execFormat('bold')}><Bold size={14} /></button>
+              <button type="button" className="brief-ai-toolbtn" title="Itálico" onClick={() => execFormat('italic')}><Italic size={14} /></button>
+              <button type="button" className="brief-ai-toolbtn" title="Sublinhado" onClick={() => execFormat('underline')}><Underline size={14} /></button>
+              <button type="button" className="brief-ai-toolbtn" title="Lista" onClick={() => execFormat('insertUnorderedList')}><List size={14} /></button>
+              <button type="button" className="brief-ai-toolbtn" title="Lista numerada" onClick={() => execFormat('insertOrderedList')}><ListOrdered size={14} /></button>
+              <button type="button" className="brief-ai-toolbtn" title="Inserir link" onClick={() => notify('Selecione o texto ou cole o link diretamente no documento.')}><Link2 size={14} /></button>
+              <button type="button" className="brief-ai-toolbtn" title="Anexar referência" onClick={() => notify('Cole links de referência diretamente na seção Ativos de referência.')}><Paperclip size={14} /></button>
             </div>
             {openGapsCount > 0 ? (
               <span className="brief-ai-gap-counter">
@@ -416,7 +446,14 @@ export function BriefAssistantView({
             )}
           </div>
 
-          <div className="brief-ai-draft__body">
+          <div
+            ref={editorRef}
+            className="brief-ai-draft__body"
+            contentEditable
+            suppressContentEditableWarning
+            spellCheck
+            onInput={() => setLastSavedLabel('Editado agora')}
+          >
             <h1>{template.label}</h1>
 
             <section>

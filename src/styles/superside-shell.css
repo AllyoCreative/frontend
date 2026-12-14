@@ -4691,8 +4691,54 @@ div.balance-disclosure {
   overflow: hidden;
 }
 
-.brief-ai-shell.is-single {
+.brief-ai-shell.is-single,
+.brief-ai-shell.is-fullscreen {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.brief-ai-shell.is-fullscreen .brief-ai-draft {
+  border-left: 0;
+}
+
+.brief-ai-shell.is-fullscreen .brief-ai-draft__body {
+  width: min(100%, 720px);
+  margin-inline: auto;
+  padding: 36px 24px 64px;
+}
+
+.brief-ai-presence-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #fce8e6;
+  border: 2px solid #f28b82;
+  color: #7f1d1d;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-grid;
+  place-items: center;
+  cursor: default;
+}
+
+.brief-ai-toolbtn {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #4b504d;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.brief-ai-toolbtn:hover {
+  background: #eff1ef;
+  color: var(--ink);
+}
+
+.brief-ai-draft__body:focus {
+  outline: none;
 }
 
 .brief-ai-chat {
