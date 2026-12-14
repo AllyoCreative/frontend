@@ -39,6 +39,7 @@ export function InboxPage() {
   const briefInitRef = useRef<string>('')
   const [inboxMode, setInboxMode] = useState<'conversation' | 'new' | 'account_team'>('conversation')
   const [newConvPrompt, setNewConvPrompt] = useState('')
+  const [newConvPanel, setNewConvPanel] = useState<'add' | 'sources' | 'create' | 'brief' | 'analyze' | null>(null)
   const [showFinishedProjects, setShowFinishedProjects] = useState(true)
   const [needsInputOnly, setNeedsInputOnly] = useState(false)
   const [hoveredMemberId, setHoveredMemberId] = useState<string | null>(null)
@@ -318,6 +319,7 @@ export function InboxPage() {
     const clean = promptText.trim()
     if (!clean) return
     setNewConvPrompt('')
+    setNewConvPanel(null)
     setInboxMode('conversation')
     const qs = new URLSearchParams({ briefPrompt: clean })
     if (family) qs.set('familia', family)
@@ -520,40 +522,159 @@ export function InboxPage() {
             </header>
             <div className="inbox-new-center">
               <h1>Como podemos ajudar?</h1>
-              <form
-                className="inbox-new-pill"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  startBriefFromNewConversation(newConvPrompt)
-                }}
-              >
-                <button type="button" className="ui-icon" aria-label="Anexar" onClick={() => notify('Descreva o que deseja criar ou anexar.')}>
-                  <Plus size={15} />
-                </button>
-                <input
-                  value={newConvPrompt}
-                  onChange={(e) => setNewConvPrompt(e.target.value)}
-                  placeholder="Como podemos ajudar?"
-                  autoFocus
-                />
-                <span className="inbox-new-sources">Adicionar fontes ⌄</span>
-                <button type="button" className="ui-icon" aria-label="Áudio" onClick={() => notify('Digite sua solicitação para iniciar.')}>
-                  <Mic size={15} />
-                </button>
-                <button type="submit" className="brief-ai-send" disabled={!newConvPrompt.trim()} aria-label="Enviar">
-                  <ArrowUp size={15} />
-                </button>
-              </form>
-              <div className="inbox-new-chips">
-                <button type="button" onClick={() => startBriefFromNewConversation('Criar um pacote de 6 posts sociais para Instagram', 'social')}>
-                  <Sparkles size={14} /> Criar
-                </button>
-                <button type="button" onClick={() => startBriefFromNewConversation('Crie um briefing completo para uma nova campanha', 'social')}>
-                  <FileText size={14} /> Briefing
-                </button>
-                <button type="button" onClick={() => navigate('/loops')}>
-                  <BarChart3 size={14} /> Analisar
-                </button>
+              <div className="composer-group" style={{ width: 'min(100%, 580px)' }}>
+                <form
+                  className="inbox-new-pill"
+                  style={{ width: '100%' }}
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    startBriefFromNewConversation(newConvPrompt)
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="composer-icon"
+                    aria-expanded={newConvPanel === 'add'}
+                    aria-label="Adicionar opções"
+                    onClick={() => setNewConvPanel((curr) => (curr === 'add' ? null : 'add'))}
+                  >
+                    <Plus size={15} />
+                  </button>
+                  <input
+                    value={newConvPrompt}
+                    onChange={(e) => setNewConvPrompt(e.target.value)}
+                    placeholder="Como podemos ajudar?"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    className="sources"
+                    aria-expanded={newConvPanel === 'sources'}
+                    onClick={() => setNewConvPanel((curr) => (curr === 'sources' ? null : 'sources'))}
+                  >
+                    Adicionar fontes <SsIcon id="chevron" />
+                  </button>
+                  <button type="button" className="composer-icon" aria-label="Áudio" onClick={() => notify('Digite sua solicitação para iniciar.')}>
+                    <Mic size={15} />
+                  </button>
+                  <button type="submit" className="brief-ai-send" disabled={!newConvPrompt.trim()} aria-label="Enviar">
+                    <ArrowUp size={15} />
+                  </button>
+                </form>
+
+                {newConvPanel === 'add' && (
+                  <section className="panel composer-panel add-panel" role="dialog" aria-label="Adicionar">
+                    <div className="panel-list">
+                      <button type="button" onClick={() => { setNewConvPrompt((c) => `${c} [Referência do Brand Kit] `.trimStart()); setNewConvPanel(null) }}>
+                        <SsIcon id="brain" /><span>Usar Brand Kit da marca</span>
+                      </button>
+                      <button type="button" onClick={() => { setNewConvPanel('brief') }}>
+                        <SsIcon id="brief" /><span>Iniciar briefing guiado</span>
+                      </button>
+                      <button type="button" onClick={() => navigate('/library')}>
+                        <SsIcon id="library" /><span>Selecionar arquivo da Biblioteca</span>
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {newConvPanel === 'sources' && (
+                  <section className="panel composer-panel sources-panel" role="dialog" aria-label="Fontes">
+                    <header>
+                      <strong>Fontes conectadas</strong>
+                      <button type="button" className="outline-pill" onClick={() => navigate('/conta?tab=fontes')}>Gerenciar</button>
+                    </header>
+                    <div className="sources-body">
+                      <p>Conecte Meta Ads, Google Ads ou Google Analytics para enriquecer briefings e análises com dados reais.</p>
+                      <button type="button" className="outline-pill" onClick={() => navigate('/conta?tab=fontes')}>
+                        Conectar fonte de dados
+                      </button>
+                    </div>
+                  </section>
+                )}
+              </div>
+
+              <div className="quick-start-area" style={{ width: 'min(100%, 580px)', marginTop: 6 }}>
+                <div className="inbox-new-chips" style={{ justifyContent: 'center' }}>
+                  <button type="button" aria-expanded={newConvPanel === 'create'} onClick={() => setNewConvPanel((c) => (c === 'create' ? null : 'create'))}>
+                    <Sparkles size={14} /> Criar
+                  </button>
+                  <button type="button" aria-expanded={newConvPanel === 'brief'} onClick={() => setNewConvPanel((c) => (c === 'brief' ? null : 'brief'))}>
+                    <FileText size={14} /> Briefing
+                  </button>
+                  <button type="button" aria-expanded={newConvPanel === 'analyze'} onClick={() => setNewConvPanel((c) => (c === 'analyze' ? null : 'analyze'))}>
+                    <BarChart3 size={14} /> Analisar
+                  </button>
+                </div>
+
+                {newConvPanel === 'create' && (
+                  <section className="panel quick-panel" role="dialog" aria-label="Criar">
+                    <div className="panel-header">
+                      <h2>Criar</h2>
+                      <button type="button" className="ui-icon" aria-label="Fechar" onClick={() => setNewConvPanel(null)}>×</button>
+                    </div>
+                    <div className="panel-list create-list">
+                      <button type="button" onClick={() => startBriefFromNewConversation('Criar um pacote de 6 posts sociais para Instagram', 'social')}>
+                        <span className="suggestion-icon image-tint"><Sparkles size={15} /></span>
+                        <span><strong>Pacote de posts sociais</strong><small>6 peças estáticas ou carrosséis alinhados ao Brand Kit</small></span>
+                      </button>
+                      <button type="button" onClick={() => startBriefFromNewConversation('Criar um vídeo curto ou motion de 30s para campanha', 'video')}>
+                        <span className="suggestion-icon image-tint"><Sparkles size={15} /></span>
+                        <span><strong>Vídeo ou Motion para anúncio</strong><small>Reels/TikTok 9:16 com gancho nos 3 primeiros segundos</small></span>
+                      </button>
+                      <button type="button" onClick={() => startBriefFromNewConversation('Criar uma landing page de alta conversão', 'web')}>
+                        <span className="suggestion-icon report-tint"><FileText size={15} /></span>
+                        <span><strong>Landing page de campanha</strong><small>Layout responsivo completo desktop + mobile</small></span>
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {newConvPanel === 'brief' && (
+                  <section className="panel quick-panel" role="dialog" aria-label="Briefing">
+                    <div className="panel-header">
+                      <h2>Briefing</h2>
+                      <button type="button" className="ui-icon" aria-label="Fechar" onClick={() => setNewConvPanel(null)}>×</button>
+                    </div>
+                    <div className="panel-list create-list">
+                      <button type="button" onClick={() => startBriefFromNewConversation('Crie um briefing para pacote de posts sociais: 6 posts', 'social')}>
+                        <span className="suggestion-icon"><FileText size={15} /></span>
+                        <span><strong>Redes Sociais &amp; Estáticos</strong><small>Posts, carrosséis, stories e anúncios de feed</small></span>
+                      </button>
+                      <button type="button" onClick={() => startBriefFromNewConversation('Crie um briefing para vídeo ou motion de campanha', 'video')}>
+                        <span className="suggestion-icon"><FileText size={15} /></span>
+                        <span><strong>Vídeo &amp; Motion</strong><small>Reels, animação, edição de vídeo e vídeo com IA</small></span>
+                      </button>
+                      <button type="button" onClick={() => startBriefFromNewConversation('Crie um briefing para apresentação executiva / pitch deck', 'deck')}>
+                        <span className="suggestion-icon"><FileText size={15} /></span>
+                        <span><strong>Apresentação / E-book</strong><small>Pitch decks, relatórios e catálogos digitais</small></span>
+                      </button>
+                      <button type="button" onClick={() => startBriefFromNewConversation('Crie um briefing para peça de branding ou impresso', 'brand')}>
+                        <span className="suggestion-icon"><FileText size={15} /></span>
+                        <span><strong>Branding &amp; Impressos</strong><small>Key visual, identidade, embalagens e papelaria</small></span>
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {newConvPanel === 'analyze' && (
+                  <section className="panel quick-panel" role="dialog" aria-label="Analisar">
+                    <div className="panel-header">
+                      <h2>Analisar</h2>
+                      <button type="button" className="ui-icon" aria-label="Fechar" onClick={() => setNewConvPanel(null)}>×</button>
+                    </div>
+                    <div className="panel-list analyze-list">
+                      <button type="button" onClick={() => navigate('/loops')}>
+                        <span className="suggestion-icon report-tint"><BarChart3 size={15} /></span>
+                        <span><strong>Relatório de mercado e concorrentes</strong><small>Analise anúncios e tendências pelo site da marca em Loops</small></span>
+                      </button>
+                      <button type="button" onClick={() => navigate('/performance')}>
+                        <span className="suggestion-icon report-tint"><BarChart3 size={15} /></span>
+                        <span><strong>Performance criativa</strong><small>Veja métricas de entregas e campanhas conectadas</small></span>
+                      </button>
+                    </div>
+                  </section>
+                )}
               </div>
             </div>
           </div>
