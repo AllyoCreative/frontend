@@ -563,7 +563,7 @@ export function InboxPage() {
                 </form>
 
                 {newConvPanel === 'add' && (
-                  <section className="panel composer-panel add-panel" role="dialog" aria-label="Adicionar">
+                  <section className="floating-panel composer-panel add-panel" role="dialog" aria-label="Adicionar">
                     <div className="panel-list">
                       <button type="button" onClick={() => { setNewConvPrompt((c) => `${c} [Referência do Brand Kit] `.trimStart()); setNewConvPanel(null) }}>
                         <SsIcon id="brain" /><span>Usar Brand Kit da marca</span>
@@ -579,7 +579,7 @@ export function InboxPage() {
                 )}
 
                 {newConvPanel === 'sources' && (
-                  <section className="panel composer-panel sources-panel" role="dialog" aria-label="Fontes">
+                  <section className="floating-panel composer-panel sources-panel" role="dialog" aria-label="Fontes">
                     <header>
                       <strong>Fontes conectadas</strong>
                       <button type="button" className="outline-pill" onClick={() => navigate('/conta?tab=fontes')}>Gerenciar</button>
@@ -595,7 +595,7 @@ export function InboxPage() {
               </div>
 
               <div className="quick-start-area" style={{ width: 'min(100%, 580px)', marginTop: 6 }}>
-                <div className="inbox-new-chips" style={{ justifyContent: 'center' }}>
+                <div className="quick-starts inbox-new-chips" style={{ justifyContent: 'center' }}>
                   <button type="button" aria-expanded={newConvPanel === 'create'} onClick={() => setNewConvPanel((c) => (c === 'create' ? null : 'create'))}>
                     <Sparkles size={14} /> Criar
                   </button>
@@ -608,7 +608,7 @@ export function InboxPage() {
                 </div>
 
                 {newConvPanel === 'create' && (
-                  <section className="panel quick-panel" role="dialog" aria-label="Criar">
+                  <section className="floating-panel quick-panel" role="dialog" aria-label="Criar">
                     <div className="panel-header">
                       <h2>Criar</h2>
                       <button type="button" className="ui-icon" aria-label="Fechar" onClick={() => setNewConvPanel(null)}>×</button>
@@ -631,7 +631,7 @@ export function InboxPage() {
                 )}
 
                 {newConvPanel === 'brief' && (
-                  <section className="panel quick-panel" role="dialog" aria-label="Briefing">
+                  <section className="floating-panel quick-panel" role="dialog" aria-label="Briefing">
                     <div className="panel-header">
                       <h2>Briefing</h2>
                       <button type="button" className="ui-icon" aria-label="Fechar" onClick={() => setNewConvPanel(null)}>×</button>
@@ -658,7 +658,7 @@ export function InboxPage() {
                 )}
 
                 {newConvPanel === 'analyze' && (
-                  <section className="panel quick-panel" role="dialog" aria-label="Analisar">
+                  <section className="floating-panel quick-panel" role="dialog" aria-label="Analisar">
                     <div className="panel-header">
                       <h2>Analisar</h2>
                       <button type="button" className="ui-icon" aria-label="Fechar" onClick={() => setNewConvPanel(null)}>×</button>
