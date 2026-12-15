@@ -4,18 +4,23 @@ import {
   Archive,
   ArrowUp,
   BarChart3,
+  CheckCircle2,
   Circle,
   ExternalLink,
   FileText,
   Folder,
   Hand,
+  Lightbulb,
   ListFilter,
+  Lock,
   Mail,
   MessageCircle,
   Mic,
   PanelLeft,
   Plus,
+  RotateCcw,
   Sparkles,
+  ThumbsUp,
   Users,
 } from 'lucide-react'
 import { useApp } from '../AppContext'
@@ -56,6 +61,8 @@ export function InboxPage() {
   const [selectedId, setSelectedId] = useState<string>(threadId ? `thread:${threadId}` : '')
   const [messages, setMessages] = useState<InboxThreadMessage[]>([])
   const [projectMessages, setProjectMessages] = useState<Array<{ id: number; person: string; role: string; text: string; time: string; mine?: boolean }>>([])
+  const [projectDesigns, setProjectDesigns] = useState<Array<{ id: number; title: string; format: string; version: string; approved: boolean; fileUrl?: string | null; updatedAt?: string }>>([])
+  const [approvingDesignId, setApprovingDesignId] = useState<number | null>(null)
   const [messageDraft, setMessageDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [showNewModal, setShowNewModal] = useState(false)
@@ -173,6 +180,21 @@ export function InboxPage() {
         setMessages([])
       }).catch(() => {
         if (active) setProjectMessages([])
+      })
+      api.getProject(selectedItem.projectId).then((proj) => {
+        if (!active) return
+        const rawDesigns = (proj as unknown as { designs?: Array<{ id: number; title: string; format: string; version?: string; approved?: boolean; fileUrl?: string | null; updatedAt?: string }> })?.designs || []
+        setProjectDesigns(rawDesigns.map((d) => ({
+          id: d.id,
+          title: d.title,
+          format: d.format || 'PNG',
+          version: d.version || 'Versão 1',
+          approved: Boolean(d.approved),
+          fileUrl: d.fileUrl || null,
+          updatedAt: d.updatedAt,
+        })))
+      }).catch(() => {
+        if (active) setProjectDesigns([])
       })
       if (selectedItem.unreadCount > 0) {
         void api.markInboxProjectRead(selectedItem.projectId).then(() => {
@@ -308,14 +330,53 @@ export function InboxPage() {
     [items]
   )
 
+  const isItemNeedsInput = useCallback(
+    (item: InboxConversationItem) => item.sourceType === 'project' && item.status === 'Em revisão',
+    []
+  )
+
+  const needsInputItems = useMemo(
+    () => items.filter((item) => isItemNeedsInput(item)),
+    [items, isItemNeedsInput]
+  )
+
   const visibleSidebarItems = useMemo(() => {
     return items.filter((item) => {
       if (item.sourceType === 'thread' && item.title.toLowerCase() === 'equipe da conta') return false
       if (!showFinishedProjects && item.sourceType === 'project' && item.status === 'Concluído') return false
-      if (needsInputOnly && item.unreadCount === 0) return false
+      if (needsInputOnly && !isItemNeedsInput(item)) return false
       return true
     })
-  }, [items, showFinishedProjects, needsInputOnly])
+  }, [items, showFinishedProjects, needsInputOnly, isItemNeedsInput])
+
+  const needsInputSidebarItems = useMemo(
+    () => visibleSidebarItems.filter((item) => isItemNeedsInput(item)),
+    [visibleSidebarItems, isItemNeedsInput]
+  )
+
+  const regularSidebarItems = useMemo(
+    () => visibleSidebarItems.filter((item) => !isItemNeedsInput(item)),
+    [visibleSidebarItems, isItemNeedsInput]
+  )
+
+  const handleApproveInlineDesign = async (designId: number) => {
+    setApprovingDesignId(designId)
+    try {
+      await api.setDesignApproval(designId, true)
+      setProjectDesigns((curr) => curr.map((d) => (d.id === designId ? { ...d, approved: true } : d)))
+      notify('Entrega marcada como aprovada!')
+      void loadInbox()
+    } catch {
+      notify('Não foi possível aprovar agora.')
+    } finally {
+      setApprovingDesignId(null)
+    }
+  }
+
+  const handleRequestInlineChanges = (designTitle: string) => {
+    setMessageDraft(`Ajustes solicitados em "${designTitle}": `)
+    notify(`Escreva os ajustes desejados para "${designTitle}" no campo abaixo.`)
+  }
 
   const startBriefFromNewConversation = (promptText: string, family?: string) => {
     const clean = promptText.trim()
@@ -391,7 +452,7 @@ export function InboxPage() {
                     <Hand size={14} strokeWidth={1.7} />
                     Precisa de retorno
                   </span>
-                  <small>0</small>
+                  <small>{needsInputItems.length}</small>
                 </button>
                 <div className="inbox-filter-divider" />
                 <button
@@ -465,6 +526,9 @@ export function InboxPage() {
                   }}
                 >
                   {label}
+                  {(key === 'all' || key === 'projects') && needsInputItems.length > 0 && (
+                    <span className="inbox-needs-dot" aria-label="Aguardando aprovação" />
+                  )}
                 </button>
               ))}
             </div>
@@ -483,13 +547,38 @@ export function InboxPage() {
             <span>Equipe da conta</span>
           </button>
 
+          {needsInputSidebarItems.length > 0 && (
+            <>
+              <small className="nav-caption">Precisa de retorno</small>
+              {needsInputSidebarItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`side-link${inboxMode === 'conversation' && selectedItem?.id === item.id ? ' is-active' : ''}`}
+                  aria-current={inboxMode === 'conversation' && selectedItem?.id === item.id ? 'page' : undefined}
+                  onClick={() => {
+                    setInboxMode('conversation')
+                    setSelectedId(item.id)
+                    if (activeBrief && activeBrief.threadKey !== item.id) {
+                      setActiveBrief(null)
+                    }
+                  }}
+                >
+                  <Folder size={15} strokeWidth={1.7} />
+                  <span>{item.pinned ? '📌 ' : ''}{item.title}</span>
+                  <span className="inbox-needs-dot" style={{ marginLeft: 'auto' }} title="Aguardando aprovação" />
+                </button>
+              ))}
+            </>
+          )}
+
           <small className="nav-caption">Hoje</small>
           {loading ? (
             <div style={{ padding: '10px 9px', fontSize: 12, color: '#585a58' }}>Carregando...</div>
-          ) : visibleSidebarItems.length === 0 ? (
+          ) : regularSidebarItems.length === 0 && needsInputSidebarItems.length === 0 ? (
             <div style={{ padding: '10px 9px', fontSize: 12, color: '#585a58' }}>Nenhuma conversa encontrada.</div>
           ) : (
-            visibleSidebarItems.map((item) => (
+            regularSidebarItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -901,13 +990,24 @@ export function InboxPage() {
                     })
                   : (
                     <>
-                      <article className="message">
-                        <div className="initial-badge">AL</div>
-                        <div>
-                          <strong>Equipe Allyo</strong>
-                          <p>{selectedItem.lastMessageText || 'Canal de conversa com sua equipe criativa.'}</p>
+                      <div className="inbox-milestone-card">
+                        <div className="inbox-milestone-card__head">
+                          <span>BRIEFING ENVIADO</span>
+                          <small>{new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(selectedItem.lastMessageAt))}</small>
                         </div>
-                      </article>
+                        <h3>{selectedItem.title}</h3>
+                        <p>Estamos revisando seu briefing e retornaremos em breve para confirmar detalhes e prazo de entrega.</p>
+                        <div className="inbox-milestone-tips">
+                          <strong>Como acelerar o início do seu projeto:</strong>
+                          <ul>
+                            <li><Lightbulb size={14} /> Compartilhe contexto adicional, exemplos de projetos anteriores ou referências visuais</li>
+                            <li><Lock size={14} /> Garanta acesso da equipe aos arquivos e links relevantes do projeto</li>
+                            <li><CheckCircle2 size={14} /> Revise o escopo e o cronograma assim que receber</li>
+                            <li><ThumbsUp size={14} /> Responda rápido às dúvidas e aprovações para manter tudo no ritmo</li>
+                          </ul>
+                        </div>
+                      </div>
+
                       {projectMessages.map((msg) => (
                         <article key={msg.id} className="message">
                           <div className="initial-badge">{msg.mine ? initials : (msg.person || 'AL').slice(0, 2).toUpperCase()}</div>
@@ -917,6 +1017,63 @@ export function InboxPage() {
                           </div>
                         </article>
                       ))}
+
+                      {projectDesigns.length > 0 && (
+                        <div className="inbox-delivery-group">
+                          <div className="inbox-delivery-group__head">
+                            <span>DESIGNS ENTREGUES · {projectDesigns.length} arquivo(s)</span>
+                            {projectDesigns.some((d) => !d.approved) && (
+                              <span className="inbox-pending-pill">Ação pendente</span>
+                            )}
+                          </div>
+                          {projectDesigns.map((design) => (
+                            <div key={design.id} className="inbox-delivery-card">
+                              <button
+                                type="button"
+                                className="inbox-delivery-thumb"
+                                onClick={() => selectedItem.projectId && navigate(`/projetos/${selectedItem.projectId}/designs`)}
+                                aria-label={`Visualizar ${design.title}`}
+                              >
+                                {design.fileUrl ? (
+                                  <img src={design.fileUrl} alt={design.title} />
+                                ) : (
+                                  <span>{design.format}</span>
+                                )}
+                              </button>
+                              <div className="inbox-delivery-info">
+                                <div className="inbox-delivery-badges">
+                                  <span className={design.approved ? 'inbox-status-approved' : 'inbox-status-waiting'}>
+                                    {design.approved ? 'Aprovado' : 'Aguardando aprovação'}
+                                  </span>
+                                  <span className="ui-badge">{design.version}</span>
+                                  <span className="inbox-ai-badge" tabIndex={0}>
+                                    <Sparkles size={11} /> IA
+                                    <span className="inbox-ai-tooltip" role="tooltip">Contém material gerado por IA</span>
+                                  </span>
+                                </div>
+                                <strong className="inbox-delivery-name">{design.title}</strong>
+                                <div className="inbox-delivery-actions">
+                                  <button
+                                    type="button"
+                                    className="inbox-btn-changes"
+                                    onClick={() => handleRequestInlineChanges(design.title)}
+                                  >
+                                    <RotateCcw size={13} /> Pedir ajustes
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="inbox-btn-approve"
+                                    disabled={design.approved || approvingDesignId === design.id}
+                                    onClick={() => void handleApproveInlineDesign(design.id)}
+                                  >
+                                    <CheckCircle2 size={13} /> {design.approved ? 'Aprovado' : approvingDesignId === design.id ? 'Aprovando...' : 'Marcar como aprovado'}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </>
                   )}
               </div>
