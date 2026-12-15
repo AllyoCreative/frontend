@@ -5387,6 +5387,271 @@ div.balance-disclosure {
   cursor: default;
 }
 
+/* ==========================================================================
+   PROJECT DETAIL PAGE (SUPERSIDE PLAN / CHAT / DESIGNS + RIGHT RAIL)
+   ========================================================================== */
+
+.ss-project-page {
+  background: #fff;
+  min-height: calc(100svh - 24px);
+}
+
+.ss-project-tabs {
+  padding: 10px 22px;
+  gap: 6px;
+}
+
+.ss-proj-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #555956;
+  text-decoration: none;
+}
+
+.ss-proj-tab:hover {
+  background: #f3f4f2;
+  text-decoration: none;
+}
+
+.ss-proj-tab.is-active {
+  background: #ebedea;
+  color: var(--ink);
+}
+
+.ss-proj-tab__count {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ss-project-main {
+  padding: 28px 32px 48px;
+  min-width: 0;
+}
+
+.ss-plan-view {
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.ss-plan-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.ss-plan-title-row h1 {
+  margin: 0;
+  font: 600 26px/1.2 "Inter Tight", Inter, sans-serif;
+  color: var(--ink);
+}
+
+.ss-plan-timeline {
+  padding-bottom: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid #eff0ee;
+}
+
+.ss-plan-timeline h2,
+.ss-plan-estimate h2 {
+  margin: 0 0 14px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ss-plan-timeline__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.ss-plan-timeline__node {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #e6ebe8;
+  color: #214a3f;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.ss-plan-timeline__node.is-done {
+  background: var(--green);
+  color: #fff;
+}
+
+.ss-plan-timeline__track {
+  flex: 1;
+  height: 3px;
+  border-radius: 999px;
+  background: #e3e7e4;
+  overflow: hidden;
+}
+
+.ss-plan-timeline__track i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+}
+
+.ss-plan-timeline__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ss-plan-milestone {
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: #f2f3f1;
+  min-width: 130px;
+}
+
+.ss-plan-milestone small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ss-plan-milestone strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.ss-plan-estimate {
+  padding-bottom: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid #eff0ee;
+}
+
+.ss-plan-estimate p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #4b504d;
+}
+
+.ss-project-rail {
+  background: #fcfdfc;
+}
+
+.ss-prop-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 11px;
+  font-size: 13px;
+  color: #363b38;
+}
+
+.ss-prop-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ss-rail-files {
+  display: grid;
+  gap: 6px;
+}
+
+.ss-rail-file-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #ebedea;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12.5px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ss-rail-file-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-rail-designs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ss-rail-design-thumb,
+.ss-rail-design-more {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  border-radius: 10px;
+  border: 1px solid #eaECEA;
+  padding: 0;
+  overflow: hidden;
+  background: #f4f5f3;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.ss-rail-design-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ss-rail-ai-chip {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #141917cc;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ss-rail-design-more {
+  font-size: 14px;
+  font-weight: 600;
+  color: #464b48;
+}
+
+.ss-rail-view-all {
+  width: 100%;
+  min-height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: #eff1ef;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ss-rail-view-all:hover {
+  background: #e4e7e4;
+}
+
 .brief-ai-chat {
   display: flex;
   flex-direction: column;

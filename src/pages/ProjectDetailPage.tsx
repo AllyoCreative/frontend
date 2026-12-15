@@ -1,6 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ChevronUp, Circle, Download, ExternalLink, Eye, FileText, Flag, Image as ImageIcon, MessageSquareText, Pencil, Play, Plus, Rocket, Upload } from 'lucide-react'
+import {
+  Bookmark,
+  Calendar,
+  ChevronUp,
+  Circle,
+  Download,
+  ExternalLink,
+  Eye,
+  FileText,
+  Flag,
+  Hash,
+  Image as ImageIcon,
+  Link2,
+  MessageSquareText,
+  PanelRight,
+  Pencil,
+  Play,
+  Plus,
+  Rocket,
+  Send,
+  Sparkles,
+  Upload,
+  Users,
+  Zap,
+} from 'lucide-react'
 import { useApp } from '../AppContext'
 import { figmaAsset } from '../assets/figma'
 import { DesignReviewModal, type ReviewCollectionItem, type ReviewOrigin } from '../components/DesignReviewModal'
@@ -664,6 +688,9 @@ export function ProjectDetailPage() {
     }
   }
 
+  const [showRightRail, setShowRightRail] = useState(true)
+  const [bookmarked, setBookmarked] = useState(false)
+
   if (!project) {
     return (
       <div className="page project-detail-page" style={{ padding: 48, textAlign: 'center' }}>
@@ -693,8 +720,12 @@ export function ProjectDetailPage() {
   const expandedTask = projectTasks.find((task) => task.id === expandedTaskId) || null
   const editingExpandedTask = Boolean(expandedTask && editingTaskId === expandedTask.id && taskBriefingDraft)
 
+  const railDesigns = designList.slice(0, 3)
+  const extraDesignsCount = Math.max(0, designList.length - 3)
+  const shortProjectId = project.id.slice(0, 6).toUpperCase()
+
   return (
-    <div className={`page project-detail-page project-detail-page--${tab}`}>
+    <div className={`ss-project-page project-detail-page project-detail-page--${tab}`}>
       <input
         ref={projectFileInputRef}
         className="project-visually-hidden"
@@ -704,25 +735,111 @@ export function ProjectDetailPage() {
           if (file) void uploadProjectFile(file)
         }}
       />
-      <header className="project-compact-header">
-        <h1>{project.name}</h1>
-        <span className="project-compact-deadline">com prazo de <strong>{formatProjectDeadline(project.deadline)}</strong></span>
-        <StatusPill status={projectStatus} className="project-compact-status" />
-        <span className="project-compact-team">
-          <ResponsibleAvatarStack names={projectAssignees} members={allyoTeam} label={`Equipe responsável por ${project.name}`} showEmpty />
-          <small>Equipe responsável</small>
-        </span>
+
+      <header className="page-breadcrumb" style={{ margin: 0 }}>
+        <div>
+          <button type="button" className="breadcrumb-link" onClick={() => navigate('/projetos')}>
+            Projetos
+          </button>
+          <span aria-hidden="true">›</span>
+          <strong>{project.name}</strong>
+          <button
+            type="button"
+            className="ui-icon"
+            aria-label="Salvar projeto nos favoritos"
+            aria-pressed={bookmarked}
+            onClick={() => {
+              setBookmarked((b) => !b)
+              notify(bookmarked ? 'Removido dos favoritos.' : 'Projeto salvo nos favoritos.')
+            }}
+          >
+            <Bookmark size={14} fill={bookmarked ? 'currentColor' : 'none'} />
+          </button>
+        </div>
+        <div className="ui-tools">
+          <button type="button" className="ui-button compact" onClick={() => navigate('/conta?tab=time')}>
+            Convidar
+          </button>
+          <button
+            type="button"
+            className="ui-icon"
+            aria-label="Copiar link do projeto"
+            title="Copiar link"
+            onClick={() => {
+              void navigator.clipboard?.writeText(window.location.href)
+              notify('Link do projeto copiado.')
+            }}
+          >
+            <Link2 size={15} />
+          </button>
+        </div>
       </header>
 
-      <nav className="project-detail-tabs">
-        <NavLink to={`/projetos/${project.id}/visao-geral`} className={tab === 'visao-geral' ? 'active' : ''}>Visão geral</NavLink>
-        <NavLink to={`/projetos/${project.id}/mensagens`} className={tab === 'mensagens' ? 'active' : ''}>Mensagens</NavLink>
-        <NavLink to={`/projetos/${project.id}/entregas`} className={tab === 'entregas' || tab === 'designs' ? 'active' : ''}>Entregas</NavLink>
-        <NavLink to={`/projetos/${project.id}/arquivos`} className={tab === 'arquivos' ? 'active' : ''}>Arquivos</NavLink>
+      <nav className="detail-tabs ss-project-tabs" aria-label="Seções do projeto">
+        <NavLink to={`/projetos/${project.id}/visao-geral`} className={`ss-proj-tab${tab === 'visao-geral' ? ' is-active' : ''}`}>
+          Plano
+        </NavLink>
+        <NavLink to={`/projetos/${project.id}/mensagens`} className={`ss-proj-tab${tab === 'mensagens' ? ' is-active' : ''}`}>
+          Chat
+        </NavLink>
+        <NavLink to={`/projetos/${project.id}/entregas`} className={`ss-proj-tab${tab === 'entregas' || tab === 'designs' ? ' is-active' : ''}`}>
+          Designs {designList.length > 0 && <span className="ss-proj-tab__count">{designList.length}</span>}
+        </NavLink>
+        <button
+          type="button"
+          className="ui-icon"
+          style={{ marginLeft: 'auto' }}
+          aria-label={showRightRail ? 'Ocultar propriedades' : 'Mostrar propriedades'}
+          onClick={() => setShowRightRail((r) => !r)}
+        >
+          <PanelRight size={16} strokeWidth={1.7} />
+        </button>
       </nav>
 
+      <div className={`detail-layout${showRightRail ? '' : ' wide'}`}>
+        <div className="ss-project-main">
+
       {tab === 'visao-geral' && (
-        <section className="project-overview">
+        <section className="project-overview ss-plan-view">
+          <div className="ss-plan-title-row">
+            <h1>{project.name}</h1>
+            <span className="ui-badge">Versão 1</span>
+          </div>
+
+          <div className="ss-plan-timeline">
+            <h2>Cronograma</h2>
+            <div className="ss-plan-timeline__bar">
+              <span className="ss-plan-timeline__node is-done"><Flag size={12} /></span>
+              <span className="ss-plan-timeline__track">
+                <i style={{ width: `${Math.max(18, displayedProject.progress || 25)}%` }} />
+              </span>
+              <span className="ss-plan-timeline__node"><Rocket size={12} /></span>
+            </div>
+            <div className="ss-plan-timeline__cards">
+              <div className="ss-plan-milestone">
+                <small>Briefing</small>
+                <strong>Projeto enviado</strong>
+              </div>
+              <div className="ss-plan-milestone">
+                <small>Status atual</small>
+                <strong>{projectStatus}</strong>
+              </div>
+              <div className="ss-plan-milestone" style={{ marginLeft: 'auto' }}>
+                <small>Entrega prevista</small>
+                <strong>{formatProjectDeadline(project.deadline)}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="ss-plan-estimate">
+            <h2>Estimativa</h2>
+            <p>
+              {projectTasks.length > 0
+                ? `${projectTasks.length} tarefa(s) planejada(s) · ${project.service || 'Produção criativa Allyo'}.`
+                : 'Nossa equipe está revisando o escopo e compartilhará a estimativa detalhada em breve.'}
+            </p>
+          </div>
+
           {/* Tarefas e Demandas do Projeto */}
           <article className="project-briefing-card project-task-card">
             <header>
@@ -1101,6 +1218,137 @@ export function ProjectDetailPage() {
           </div> : deliveryGroups.length === 0 ? <div className="project-gallery-empty">Nenhum arquivo enviado neste projeto.</div> : null)}
         </section>
       )}
+        </div>
+
+        {showRightRail && (
+          <aside className="detail-rail ss-project-rail" aria-label="Propriedades do projeto">
+            <details className="page-card" open>
+              <summary>Propriedades</summary>
+              <ul className="ss-prop-list">
+                <li>
+                  <Circle size={14} strokeWidth={1.7} />
+                  <StatusPill status={projectStatus} />
+                </li>
+                <li>
+                  <Zap size={14} strokeWidth={1.7} />
+                  <span>Entrega: 48h+</span>
+                </li>
+                <li>
+                  <ResponsibleAvatarStack names={projectAssignees} members={allyoTeam} label="Equipe responsável" showEmpty />
+                  <span>{projectAssignees[0] || 'Equipe Allyo'}</span>
+                </li>
+                <li>
+                  <Calendar size={14} strokeWidth={1.7} />
+                  <span>Prazo: {formatProjectDeadline(project.deadline)}</span>
+                </li>
+                <li>
+                  <Users size={14} strokeWidth={1.7} />
+                  <span>{project.service || 'Allyo Space'}</span>
+                </li>
+                <li>
+                  <Send size={14} strokeWidth={1.7} />
+                  <span>Solicitado por {currentUser?.name || 'Cliente'}</span>
+                </li>
+                <li>
+                  <Hash size={14} strokeWidth={1.7} />
+                  <span>ID {shortProjectId}</span>
+                </li>
+              </ul>
+            </details>
+
+            <details className="page-card" open>
+              <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>Recursos</span>
+                <button
+                  type="button"
+                  className="ui-icon"
+                  aria-label="Adicionar recurso"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    projectFileInputRef.current?.click()
+                  }}
+                >
+                  <Plus size={14} />
+                </button>
+              </summary>
+              {projectFiles.length === 0 ? (
+                <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0 }}>
+                  Adicione os arquivos e links que a equipe deve usar como referência.
+                </p>
+              ) : (
+                <div className="ss-rail-files">
+                  {projectFiles.slice(0, 4).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className="ss-rail-file-chip"
+                      onClick={() => setFilePreview({
+                        name: cleanDecodedText(f.name),
+                        url: resolveStorageUrl(f.fileUrl),
+                        sizeBytes: f.sizeBytes,
+                        contentType: f.contentType,
+                      })}
+                    >
+                      <FileText size={13} />
+                      <span>{cleanDecodedText(f.name)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </details>
+
+            <details className="page-card" open>
+              <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>Designs</span>
+                {designList.length > 0 && (
+                  <Download size={14} style={{ color: 'var(--muted)' }} />
+                )}
+              </summary>
+              {designList.length === 0 ? (
+                <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0 }}>
+                  Os designs aparecem aqui assim que a equipe realizar as entregas.
+                </p>
+              ) : (
+                <>
+                  <div className="ss-rail-designs-grid">
+                    {railDesigns.map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        className="ss-rail-design-thumb"
+                        onClick={(e) => openReview(d.id, e.currentTarget)}
+                      >
+                        {d.fileUrl ? (
+                          <img src={resolveStorageUrl(d.fileUrl)} alt={cleanDecodedText(d.name)} />
+                        ) : (
+                          <span>{d.version || 'Design'}</span>
+                        )}
+                        <span className="ss-rail-ai-chip"><Sparkles size={10} /> IA</span>
+                      </button>
+                    ))}
+                    {extraDesignsCount > 0 && (
+                      <button
+                        type="button"
+                        className="ss-rail-design-more"
+                        onClick={() => navigate(`/projetos/${project.id}/entregas`)}
+                      >
+                        +{extraDesignsCount}
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="ss-rail-view-all"
+                    onClick={() => navigate(`/projetos/${project.id}/entregas`)}
+                  >
+                    Ver todos os {designList.length} →
+                  </button>
+                </>
+              )}
+            </details>
+          </aside>
+        )}
+      </div>
 
       {reviewing !== null && (() => {
         const targetDelivery = designList.find((item) => item.id === reviewing)
