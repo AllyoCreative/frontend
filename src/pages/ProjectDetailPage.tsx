@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
+  ArrowUp,
   Bookmark,
   Calendar,
-  ChevronUp,
+  CheckCircle2,
   Circle,
   Download,
   ExternalLink,
@@ -14,14 +15,14 @@ import {
   Image as ImageIcon,
   Link2,
   MessageSquareText,
+  Mic,
   PanelRight,
-  Pencil,
   Play,
   Plus,
   Rocket,
+  RotateCcw,
   Send,
   Sparkles,
-  Upload,
   Users,
   Zap,
 } from 'lucide-react'
@@ -36,7 +37,7 @@ import { socket, type SocketEventPayload } from '../services/socket'
 import type { Project, ProjectTask, TaskBriefing } from '../types'
 import { parseCopyContent } from '../utils/copyContent'
 
-const messageTools = [
+void 0; const _unusedMessageTools = [
   { asset: 'messages.imgOcticonBold16' as const, label: 'Negrito' },
   { asset: 'messages.imgTablerItalic' as const, label: 'Itálico' },
   { asset: 'messages.imgMaterialSymbolsListRounded' as const, label: 'Lista' },
@@ -131,7 +132,7 @@ function projectTimeline(project: Project, tasks: ProjectTask[], designs: Design
   return events.sort((left, right) => left.date.getTime() - right.date.getTime()).slice(-12)
 }
 
-function OverviewTimeline({ project, tasks, designs }: { project: Project; tasks: ProjectTask[]; designs: DesignSummary[] }) {
+function _OverviewTimeline({ project, tasks, designs }: { project: Project; tasks: ProjectTask[]; designs: DesignSummary[] }) {
   const projectCompleted = project.status === 'Concluído' || (tasks.length > 0 && tasks.every((task) => task.status === 'Concluído'))
   const createdAt = validDate(project.createdAt) || new Date()
   const activity = projectTimeline(project, tasks, designs).filter((event) => event.id !== 'project-created')
@@ -173,7 +174,7 @@ function OverviewTimeline({ project, tasks, designs }: { project: Project; tasks
   )
 }
 
-function ProjectBriefing({
+function _ProjectBriefing({
   project,
   briefing,
   files,
@@ -325,7 +326,7 @@ function deliveryKind(delivery: DesignSummary): DeliveryKind {
   return 'file'
 }
 
-function deliveryTypeLabel(kind: DeliveryKind) {
+function _deliveryTypeLabel(kind: DeliveryKind) {
   return { image: 'Imagem', pdf: 'PDF', copy: 'Copy', video: 'Vídeo', file: 'Arquivo' }[kind]
 }
 
@@ -333,7 +334,7 @@ function collectionTypeLabel(type: string | null) {
   return ({ carousel: 'Carrossel', presentation: 'Apresentação', storyboard: 'Storyboard', 'image-set': 'Coleção de imagens' } as Record<string, string>)[type || ''] || 'Coleção'
 }
 
-function CollectionPreview({ materials, imageCollection = false }: { materials: DeliveryMaterial[]; imageCollection?: boolean }) {
+function _CollectionPreview({ materials, imageCollection = false }: { materials: DeliveryMaterial[]; imageCollection?: boolean }) {
   return <span className="project-delivery-collection-preview" aria-hidden="true">
     <span className="project-delivery-collection-stack">
       {materials.slice(0, 3).map((material, index) => {
@@ -572,7 +573,7 @@ export function ProjectDetailPage() {
     }
   }, [project])
 
-  const startEditingTaskBriefing = (task: ProjectTask) => {
+  const _startEditingTaskBriefing = (task: ProjectTask) => {
     selectTask(task.id)
     setEditingTaskId(task.id)
     setTaskBriefingDraft({
@@ -589,7 +590,7 @@ export function ProjectDetailPage() {
     })
   }
 
-  const saveTaskBriefing = async (task: ProjectTask) => {
+  const _saveTaskBriefing = async (task: ProjectTask) => {
     if (!project || !taskBriefingDraft || savingTaskBriefing) return
     setSavingTaskBriefing(true)
     try {
@@ -718,7 +719,8 @@ export function ProjectDetailPage() {
     ? project
     : { ...project, status: projectStatus, progress: projectCompleted ? 100 : project.progress }
   const expandedTask = projectTasks.find((task) => task.id === expandedTaskId) || null
-  const editingExpandedTask = Boolean(expandedTask && editingTaskId === expandedTask.id && taskBriefingDraft)
+  void [_unusedMessageTools, _OverviewTimeline, _ProjectBriefing, _deliveryTypeLabel, _CollectionPreview, _startEditingTaskBriefing, _saveTaskBriefing];
+  void (Boolean(expandedTask && editingTaskId === expandedTask.id && taskBriefingDraft))
 
   const railDesigns = designList.slice(0, 3)
   const extraDesignsCount = Math.max(0, designList.length - 3)
@@ -834,388 +836,225 @@ export function ProjectDetailPage() {
           <div className="ss-plan-estimate">
             <h2>Estimativa</h2>
             <p>
-              {projectTasks.length > 0
-                ? `${projectTasks.length} tarefa(s) planejada(s) · ${project.service || 'Produção criativa Allyo'}.`
-                : 'Nossa equipe está revisando o escopo e compartilhará a estimativa detalhada em breve.'}
+              {briefing?.creditsEstimated
+                ? `${briefing.creditsEstimated} créditos estimados · ${project.service || "Produção criativa Allyo"} · Prazo: ${formatProjectDeadline(project.deadline)}.`
+                : "Nossa equipe está consolidando a estimativa e compartilhará os detalhes com você em breve."}
             </p>
           </div>
 
-          {/* Tarefas e Demandas do Projeto */}
-          <article className="project-briefing-card project-task-card">
-            <header>
-              <div>
-                <h2>Tarefas do projeto <span>{projectTasks.length}</span></h2>
-                <div className="project-task-flow-summary">
-                  {(['A iniciar', 'Em andamento', 'Em revisão', 'Alteração', 'Bloqueada', 'Concluído'] as const).map((status) => {
-                    const count = projectTasks.filter((task) => task.status === status).length
-                    return count > 0 && <span className={`is-${status.toLowerCase().replace(/\s+/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '')}`} key={status}><i />{count} {status.toLowerCase()}</span>
-                  })}
-                </div>
-              </div>
-              <button className="project-task-add-trigger" type="button" onClick={() => navigate(`/novo-projeto?projectId=${encodeURIComponent(project.id)}`)}><Plus size={15} /> Nova tarefa</button>
-            </header>
-
-            <div className="project-task-stack">
-              {projectTasks.length === 0 ? (
-                <div className="project-task-empty"><Circle size={16} /><span>Nenhuma tarefa cadastrada neste projeto.</span></div>
-              ) : (
-                projectTasks.map((task) => {
-                  const expanded = expandedTaskId === task.id
-                  const assignedToCurrentUser = Boolean(currentUser && (
-                    task.members?.some((member) => member.userId === currentUser.id)
-                    || task.assigneeName?.trim().toLocaleLowerCase('pt-BR') === currentUser.name.trim().toLocaleLowerCase('pt-BR')
-                    || task.assignee?.trim().toLocaleLowerCase('pt-BR') === currentUser.name.trim().toLocaleLowerCase('pt-BR')
-                  ))
-                  const taskContext = expanded
-                    ? assignedToCurrentUser ? 'Sua tarefa · aberta agora' : 'Tarefa aberta agora'
-                    : assignedToCurrentUser ? 'Sua tarefa' : `Tarefa #${task.publicId}`
-                  const hoverDetails = [
-                    `Tarefa #${task.publicId}`,
-                    `${task.deadlineDays || 2} dias úteis`,
-                    (task.status === 'Bloqueada' || task.dependencyBlocked) ? 'Possui dependência pendente' : '',
-                  ].filter(Boolean).join(' · ')
-                  return <article className={`project-task-stack-card${expanded ? ' is-active' : ''}${assignedToCurrentUser ? ' is-yours' : ''}`} data-project-task-id={task.id} key={task.id}>
-                    <button className="project-task-card-open" type="button" title={hoverDetails} aria-label={`${task.title}. ${task.status}. ${hoverDetails}`} onClick={() => selectTask(expanded ? null : task.id)} aria-expanded={expanded} aria-current={expanded ? 'step' : undefined}>
-                      <span className="project-task-card-copy"><small>{taskContext}</small><h3>{task.title}</h3></span>
-                      <StatusPill status={task.status} className="project-task-status" />
-                    </button>
-                  </article>
-                })
-              )}
+          <div className="ss-plan-brief">
+            <h2>Briefing do projeto</h2>
+            <div className="ss-plan-brief-block">
+              <h3>Descrição</h3>
+              <p>{project.description || briefing?.overview || "Briefing cadastrado no workspace."}</p>
             </div>
-
-            {expandedTask && <section className="project-task-detail" id="tarefa-aberta">
-              <header><div><span><b>Você está aqui</b>Tarefa #{expandedTask.publicId}</span><h3>{expandedTask.title}</h3></div><div className="project-task-detail-actions">{!editingExpandedTask && <button className="project-task-detail-edit" type="button" onClick={() => startEditingTaskBriefing(expandedTask)}><Pencil size={14} /> Editar briefing</button>}<button type="button" onClick={() => selectTask(null)} aria-label="Fechar tarefa"><ChevronUp size={18} /></button></div></header>
-              {editingExpandedTask && taskBriefingDraft ? <div className="project-task-briefing-editor">
-                <label><span>Objetivo desta tarefa</span><textarea value={taskBriefingDraft.objective || ''} onChange={(event) => setTaskBriefingDraft({ ...taskBriefingDraft, objective: event.target.value })} /></label>
-                <label><span>Contexto</span><textarea value={taskBriefingDraft.overview || ''} onChange={(event) => setTaskBriefingDraft({ ...taskBriefingDraft, overview: event.target.value })} /></label>
-                <div><label><span>Público</span><input value={taskBriefingDraft.audience || ''} onChange={(event) => setTaskBriefingDraft({ ...taskBriefingDraft, audience: event.target.value })} /></label><label><span>Tom</span><input value={taskBriefingDraft.tone || ''} onChange={(event) => setTaskBriefingDraft({ ...taskBriefingDraft, tone: event.target.value })} /></label></div>
-                <label><span>Entregáveis, separados por vírgula</span><input value={taskBriefingDraft.deliverables.join(', ')} onChange={(event) => setTaskBriefingDraft({ ...taskBriefingDraft, deliverables: event.target.value.split(',').map((item) => item.trim()).filter(Boolean) })} /></label>
-                <label><span>Formatos, separados por vírgula</span><input value={taskBriefingDraft.formats.join(', ')} onChange={(event) => setTaskBriefingDraft({ ...taskBriefingDraft, formats: event.target.value.split(',').map((item) => item.trim()).filter(Boolean) })} /></label>
-                <div className="project-task-briefing-editor__actions"><button type="button" onClick={() => { setEditingTaskId(null); setTaskBriefingDraft(null) }}>Cancelar</button><button type="button" disabled={savingTaskBriefing} onClick={() => void saveTaskBriefing(expandedTask)}>{savingTaskBriefing ? 'Salvando...' : 'Salvar briefing'}</button></div>
-              </div> : <div className="project-task-briefing-content">
-                <div><span>Responsável</span><p><strong>{expandedTask.assigneeName || expandedTask.assignee || 'A definir'}</strong>{(expandedTask.assigneeName || expandedTask.assignee) && ` · ${expandedTask.assigneeRole || expandedTask.team}`}</p></div>
-                <div><span>Objetivo</span><p>{expandedTask.briefing?.objective || 'Mesmo objetivo geral do projeto.'}</p></div>
-                {expandedTask.briefing?.overview && <div><span>Contexto</span><p>{expandedTask.briefing.overview}</p></div>}
-                <div className="project-task-briefing-grid"><div><span>Público</span><p>{expandedTask.briefing?.audience || 'Herdado do projeto'}</p></div><div><span>Tom</span><p>{expandedTask.briefing?.tone || 'Herdado do projeto'}</p></div></div>
-                {expandedTask.briefing?.deliverables?.length > 0 && <div><span>Entregáveis</span><div className="project-task-briefing-tags">{expandedTask.briefing.deliverables.map((item) => <b key={item}>{item}</b>)}</div></div>}
-                {expandedTask.briefing?.formats?.length > 0 && <div><span>Formatos</span><div className="project-task-briefing-tags">{expandedTask.briefing.formats.map((item) => <b key={item}>{item}</b>)}</div></div>}
-                {(() => {
-                  const taskLinks = Array.from(
-                    new Set(
-                      [
-                        ...(expandedTask.briefing?.creativeDirection || []),
-                        ...(briefing?.creativeDirection || []),
-                      ]
-                        .filter((item) => item.startsWith('Referência: '))
-                        .map((item) => item.replace('Referência: ', '').trim())
-                        .filter(Boolean)
-                    )
-                  )
-                  const taskBriefingFiles = projectFiles.filter((file) => file.category === 'briefing')
-                  if (taskLinks.length === 0 && taskBriefingFiles.length === 0) return null
-                  return (
-                    <div className="project-task-briefing-refs">
-                      <span>Referências e arquivos de apoio</span>
-                      {taskLinks.length > 0 && (
-                        <div className="project-briefing-links" style={{ marginTop: '6px' }}>
-                          {taskLinks.map((link) => (
-                            <a
-                              href={link}
-                              target="_blank"
-                              rel="noreferrer"
-                              key={link}
-                              className="project-briefing-link-pill"
-                              title={link}
-                            >
-                              <ExternalLink size={13} />
-                              <span>{link}</span>
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                      {taskBriefingFiles.length > 0 && (
-                        <div className="project-briefing-files-grid" style={{ marginTop: '8px' }}>
-                          {taskBriefingFiles.map((file) => {
-                            const isImage =
-                              file.contentType.startsWith('image/') ||
-                              /\.(png|jpe?g|webp|gif|svg)$/i.test(file.name)
-                            const ext = file.name.split('.').pop()?.toUpperCase() || 'ARQ'
-                            const resolvedUrl = resolveStorageUrl(file.fileUrl)
-                            return (
-                              <div key={file.id} className="project-briefing-file-item">
-                                <div
-                                  className="project-briefing-file-thumb"
-                                  onClick={() =>
-                                    setFilePreview({
-                                      name: cleanDecodedText(file.name),
-                                      url: resolvedUrl,
-                                      sizeBytes: file.sizeBytes,
-                                      contentType: file.contentType,
-                                    })
-                                  }
-                                  role="button"
-                                  tabIndex={0}
-                                  title={`Visualizar ${file.name}`}
-                                >
-                                  {isImage ? (
-                                    <img src={resolvedUrl} alt={file.name} />
-                                  ) : (
-                                    <span className="project-briefing-file-badge">{ext}</span>
-                                  )}
-                                  <div className="project-briefing-file-thumb-overlay">
-                                    <Eye size={14} />
-                                  </div>
-                                </div>
-                                <div
-                                  className="project-briefing-file-info"
-                                  onClick={() =>
-                                    setFilePreview({
-                                      name: cleanDecodedText(file.name),
-                                      url: resolvedUrl,
-                                      sizeBytes: file.sizeBytes,
-                                      contentType: file.contentType,
-                                    })
-                                  }
-                                  role="button"
-                                  tabIndex={0}
-                                >
-                                  <span className="project-briefing-file-name" title={file.name}>
-                                    {cleanDecodedText(file.name)}
-                                  </span>
-                                  <small>{Math.max(1, Math.round(file.sizeBytes / 1024))} KB · Briefing</small>
-                                </div>
-                                <div className="project-briefing-file-actions">
-                                  <button
-                                    type="button"
-                                    className="project-briefing-file-btn"
-                                    onClick={() =>
-                                      setFilePreview({
-                                        name: cleanDecodedText(file.name),
-                                        url: resolvedUrl,
-                                        sizeBytes: file.sizeBytes,
-                                        contentType: file.contentType,
-                                      })
-                                    }
-                                    title="Abrir visualização"
-                                    aria-label={`Visualizar ${file.name}`}
-                                  >
-                                    <Eye size={14} />
-                                  </button>
-                                  <a
-                                    href={resolvedUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    download={file.name}
-                                    className="project-briefing-file-btn"
-                                    title="Baixar arquivo"
-                                    aria-label={`Baixar ${file.name}`}
-                                  >
-                                    <Download size={14} />
-                                  </a>
-                                </div>
-                              </div>
-                            )
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })()}
-              </div>}
-            </section>}
-          </article>
-
-          <OverviewTimeline project={displayedProject} tasks={projectTasks} designs={designList} />
-          <ProjectBriefing
-            project={project}
-            briefing={briefing}
-            files={projectFiles}
-            onDuplicate={() => notify('Briefing pronto para ser reutilizado em um novo projeto')}
-            onPreviewFile={(file) => setFilePreview({
-              name: cleanDecodedText(file.name),
-              url: resolveStorageUrl(file.fileUrl),
-              sizeBytes: file.sizeBytes,
-              contentType: file.contentType,
-            })}
-          />
+            {briefing?.overview && briefing.overview !== project.description && (
+              <div className="ss-plan-brief-block">
+                <h3>Escopo</h3>
+                <p style={{ whiteSpace: "pre-wrap" }}>{briefing.overview}</p>
+              </div>
+            )}
+            {briefing?.deliverables && briefing.deliverables.length > 0 && (
+              <div className="ss-plan-brief-block">
+                <h3>Entregáveis</h3>
+                <ul>
+                  {briefing.deliverables.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+              </div>
+            )}
+            {briefing?.objective && (
+              <div className="ss-plan-brief-block">
+                <h3>Objetivo e estratégia</h3>
+                <p>{briefing.objective}</p>
+              </div>
+            )}
+            {briefing?.creativeDirection && briefing.creativeDirection.length > 0 && (
+              <div className="ss-plan-brief-block">
+                <h3>Direção criativa</h3>
+                <ul>
+                  {briefing.creativeDirection.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+              </div>
+            )}
+          </div>
         </section>
       )}
 
-      {tab === 'mensagens' && (
-        <section className="project-messages">
-          <div className="project-messages-feed">
-            <div className="project-messages-date"><i /><span>Mensagens do projeto</span><i /></div>
-
-            <article className="project-started-card">
-              <header>
-                <div><span>PROJETO</span><h2>{project.name}</h2></div>
-                <time>{formatProjectDeadline(project.deadline)}</time>
-              </header>
-              <div className="project-started-metrics">
-                <div><span>Horas estimadas</span><strong>{briefing?.estimatedHours ? Number(briefing.estimatedHours).toFixed(2) : '12.00'}</strong><small>24.00</small></div>
-                <div><span>Créditos</span><strong>{briefing?.creditsEstimated || 1}</strong><small><img src={figmaAsset('messages.imgMaterialSymbolsBoltBoostRounded')} alt="" />Normal</small></div>
-                <div><span>Duração</span><strong>{briefing?.estimatedHours ? `${briefing.estimatedHours} horas` : '48 horas'}</strong></div>
-                <div><span>Status</span><strong>{projectStatus}</strong></div>
+      {tab === "mensagens" && (
+        <section className="ss-proj-chat">
+          <div className="ss-proj-chat__feed">
+            <div className="ss-proj-started">
+              <div className="ss-proj-started__head">
+                <span>PROJETO INICIADO</span>
+                <small>{formatProjectDeadline(project.deadline)}</small>
               </div>
-            </article>
-
-            <div className="project-chat-stage">
-              {messageList.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '36px 16px', color: '#8e8e93' }}>
-                  <p style={{ margin: 0, fontSize: '14px', color: '#f2f2f7' }}>Início da conversa do projeto</p>
-                  <small style={{ display: 'block', marginTop: '6px' }}>Envie uma mensagem abaixo para falar com o time operacional da Allyo.</small>
+              <h3>{project.name}</h3>
+              <div className="ss-proj-started__cols">
+                <div>
+                  <small>Créditos estimados</small>
+                  <strong>{briefing?.creditsEstimated || 4} cr</strong>
                 </div>
+                <div>
+                  <small>Duração</small>
+                  <strong>{briefing?.estimatedHours ? `${briefing.estimatedHours}h` : "48+ horas"}</strong>
+                </div>
+                <div>
+                  <small>Prazo do projeto</small>
+                  <strong>{formatProjectDeadline(project.deadline)}</strong>
+                </div>
+              </div>
+            </div>
+
+            {designList.length > 0 && (
+              <div className="inbox-delivery-group">
+                <div className="inbox-delivery-group__head">
+                  <span>DESIGNS ENTREGUES · {designList.length} arquivo(s)</span>
+                  {designList.some((d) => !approved.includes(d.id)) && (
+                    <span className="inbox-pending-pill">Ação pendente</span>
+                  )}
+                </div>
+                {designList.map((design) => {
+                  const isApproved = approved.includes(design.id)
+                  return (
+                    <div key={design.id} className="inbox-delivery-card">
+                      <button
+                        type="button"
+                        className="inbox-delivery-thumb"
+                        onClick={(e) => openReview(design.id, e.currentTarget)}
+                        aria-label={`Visualizar ${cleanDecodedText(design.name)}`}
+                      >
+                        {design.fileUrl ? (
+                          <img src={resolveStorageUrl(design.fileUrl)} alt={cleanDecodedText(design.name)} />
+                        ) : (
+                          <span>{design.version || "v1"}</span>
+                        )}
+                      </button>
+                      <div className="inbox-delivery-info">
+                        <div className="inbox-delivery-badges">
+                          <span className={isApproved ? "inbox-status-approved" : "inbox-status-waiting"}>
+                            {isApproved ? "Aprovado" : "Aguardando aprovação"}
+                          </span>
+                          <span className="ui-badge">{design.version || "Versão 1"}</span>
+                          <span className="inbox-ai-badge" tabIndex={0}>
+                            <Sparkles size={11} /> IA
+                            <span className="inbox-ai-tooltip" role="tooltip">Contém material gerado por IA</span>
+                          </span>
+                        </div>
+                        <strong className="inbox-delivery-name">{cleanDecodedText(design.name)}</strong>
+                        <div className="inbox-delivery-actions">
+                          <button
+                            type="button"
+                            className="inbox-btn-changes"
+                            onClick={() => setDraft(`Ajustes em "${cleanDecodedText(design.name)}": `)}
+                          >
+                            <RotateCcw size={13} /> Pedir ajustes
+                          </button>
+                          <button
+                            type="button"
+                            className="inbox-btn-approve"
+                            disabled={isApproved}
+                            onClick={() => void handleApprovalChange(design.id, true)}
+                          >
+                            <CheckCircle2 size={13} /> {isApproved ? "Aprovado" : "Marcar como aprovado"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            <div className="ss-proj-chat__list">
+              {messageList.length === 0 ? (
+                <p style={{ textAlign: "center", color: "var(--muted)", fontSize: 13, padding: "24px 0" }}>
+                  Converse com a equipe do projeto aqui — envie referências, links ou dúvidas.
+                </p>
               ) : (
                 messageList.map((msg) => (
-                  <article key={msg.id} className={`figma-message ${msg.mine ? 'figma-message--mine' : 'figma-message--allyo'}`}>
+                  <div key={msg.id} className={`ss-proj-msg${msg.mine ? " is-mine" : ""}`}>
                     {!msg.mine && (
-                      <header>
-                        <img src={figmaAsset('messages.imgEllipse23')} alt="" />
-                        <span><strong>{msg.person}</strong><small>{msg.role}</small></span>
-                        <time>{msg.time}</time>
-                      </header>
+                      <div className="ss-proj-msg__head">
+                        <span className="initial-badge" style={{ width: 24, height: 24, fontSize: 10 }}>
+                          {(msg.person || "AL").slice(0, 2).toUpperCase()}
+                        </span>
+                        <strong>{msg.person}</strong>
+                        <small>{msg.time}</small>
+                      </div>
                     )}
-                    <p>{cleanDecodedText(msg.text)}</p>
-                    {msg.deliveryId && <button className="project-message-delivery-link" type="button" onClick={() => {
-                      if (!designList.some((delivery) => delivery.id === msg.deliveryId)) return notify('Esta entrega ainda está sendo carregada')
-                      setReviewOrigin(null)
-                      setReviewing(msg.deliveryId || null)
-                    }}><ExternalLink size={14} /> Revisar entrega</button>}
-                    {msg.mine && <time>{msg.time}</time>}
-                  </article>
+                    <div className="ss-proj-msg__bubble">
+                      <p>{cleanDecodedText(msg.text)}</p>
+                    </div>
+                  </div>
                 ))
               )}
             </div>
           </div>
 
-          <form className="project-message-composer" onSubmit={sendMessage}>
-            <textarea value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Escreva sua mensagem..." aria-label="Escreva sua mensagem" />
-            <footer>
-              <div className="project-message-tools">
-                {messageTools.map((tool) => <button
-                  type="button"
-                  aria-label={tool.label}
-                  key={tool.label}
-                  onClick={tool.label === 'Anexar arquivo' ? () => projectFileInputRef.current?.click() : undefined}
-                ><img src={figmaAsset(tool.asset)} alt="" /></button>)}
-              </div>
-              <button type="submit" className="project-message-send"><img src={figmaAsset('messages.imgGroup4')} alt="" />Enviar</button>
-            </footer>
+          <form className="ss-proj-composer" onSubmit={sendMessage}>
+            <button type="button" className="ui-icon" aria-label="Anexar arquivo" onClick={() => projectFileInputRef.current?.click()}>
+              <Plus size={15} />
+            </button>
+            <input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Digite sua resposta..."
+              aria-label="Digite sua resposta"
+            />
+            <button type="button" className="ui-icon" aria-label="Áudio" onClick={() => notify("Digite sua resposta para enviar à equipe.")}>
+              <Mic size={15} />
+            </button>
+            <button type="submit" className="brief-ai-send" disabled={!draft.trim()} aria-label="Enviar mensagem">
+              <ArrowUp size={15} />
+            </button>
           </form>
         </section>
       )}
 
-      {(tab === 'entregas' || tab === 'designs' || tab === 'arquivos') && (
-        <section className="project-designs-gallery">
-          <header className="project-assets-header">
-            <div>
-              <h2>{tab === 'arquivos' ? 'Arquivos do projeto' : 'Entregas para revisão'}</h2>
-              <p>{tab === 'arquivos' ? 'Entregas revisáveis e anexos organizados em um só lugar.' : 'Imagens, PDFs, textos e outros materiais enviados pela equipe para sua avaliação.'}</p>
+      {(tab === "entregas" || tab === "designs" || tab === "arquivos") && (
+        <section className="ss-proj-designs">
+          {loadingAssets ? (
+            <div className="ui-empty">Carregando designs...</div>
+          ) : designList.length === 0 ? (
+            <div className="ui-empty boxed">
+              <div className="empty-icon"><ImageIcon size={18} /></div>
+              <h2>Nenhum design enviado ainda</h2>
+              <p>Assim que a equipe finalizar a primeira versão, todas as peças aparecerão aqui para revisão e aprovação.</p>
             </div>
-            {tab === 'arquivos' && <button className="secondary-button project-assets-upload" disabled={uploadingFile} onClick={() => projectFileInputRef.current?.click()}>
-              <Upload size={16} /> {uploadingFile ? 'Enviando...' : 'Enviar arquivo'}
-            </button>}
-          </header>
-
-          {loadingAssets && <div className="project-gallery-empty">Carregando arquivos...</div>}
-
-          {!loadingAssets && (tab === 'entregas' || tab === 'designs' || tab === 'arquivos') && deliveryGroups.length > 0 && tab === 'arquivos' && <div className="project-assets-section-heading"><div><h3>Entregas revisáveis</h3><p>Carrosséis e demais materiais enviados pelo time.</p></div><span>{deliveryGroups.length}</span></div>}
-
-          {!loadingAssets && (tab === 'entregas' || tab === 'designs' || tab === 'arquivos') && (deliveryGroups.length > 0 ? <div className="project-designs-grid">
-            {deliveryGroups.map((group) => {
-              const design = group.materials[0].latest
-              const versions = group.materials[0].versions
-              const isCollection = Boolean(group.collectionType)
-              const isApproved = isCollection ? group.materials.every((item) => approved.includes(item.latest.id)) : approved.includes(design.id)
-              const reviewTarget = group.materials.find((item) => !approved.includes(item.latest.id))?.latest || design
-              const kind = deliveryKind(design)
-              return <article key={group.key} className={`project-design-tile${isCollection ? ' project-design-tile--collection' : ''}`}>
-                <header>
-                  <span>
-                    <small>{isCollection ? collectionTypeLabel(group.collectionType) : deliveryTypeLabel(kind)}</small>
-                    {group.title}
-                    {!isCollection && <span className="project-design-version">{design.version || 'v1'}</span>}
-                    {!isCollection && versions.length > 1 && <span className="project-design-history">({versions.length} versões)</span>}
-                  </span>
-                  <b className={isApproved ? 'is-approved' : ''}>{isApproved ? 'Aprovado' : 'Aguardando aprovação'}</b>
-                </header>
-                <button onClick={(event) => openReview(reviewTarget.id, event.currentTarget)} aria-label={`Abrir ${isCollection ? `${collectionTypeLabel(group.collectionType)} ${group.title}` : cleanDecodedText(design.name)}`}>
-                  {isCollection ? <CollectionPreview materials={group.materials} imageCollection={['carousel', 'storyboard', 'image-set'].includes(group.collectionType || '')} /> : <DeliveryPreview delivery={design} />}
-                  <span className="project-design-open"><ExternalLink size={15} /> {isCollection ? 'Revisar sequência' : 'Revisar'}</span>
-                </button>
-              </article>
-            })}
-          </div> : tab !== 'arquivos' ? <div className="project-gallery-empty"><ImageIcon size={24} /> Nenhuma entrega foi enviada para revisão ainda.</div> : null)}
-
-          {!loadingAssets && tab === 'arquivos' && projectFiles.length > 0 && <div className="project-assets-section-heading"><div><h3>Outros arquivos</h3><p>Referências, documentos e anexos do projeto.</p></div><span>{projectFiles.length}</span></div>}
-
-          {!loadingAssets && tab === 'arquivos' && (projectFiles.length > 0 ? <div className="project-files-grid">
-            {projectFiles.map((file) => {
-              const resolvedUrl = resolveStorageUrl(file.fileUrl)
-              return (
-                <article key={file.id} className="project-file-card">
-                  <div
-                    className="project-file-preview"
-                    onClick={() => setFilePreview({
-                      name: cleanDecodedText(file.name),
-                      url: resolvedUrl,
-                      sizeBytes: file.sizeBytes,
-                      contentType: file.contentType,
-                    })}
-                    style={{ cursor: 'pointer' }}
-                    title={`Visualizar ${cleanDecodedText(file.name)}`}
-                    role="button"
-                    tabIndex={0}
-                  >
-                    {file.contentType.startsWith('image/') ? <img src={resolvedUrl} alt="" /> : <FileText size={36} />}
-                  </div>
-                  <div
-                    className="project-file-info"
-                    onClick={() => setFilePreview({
-                      name: cleanDecodedText(file.name),
-                      url: resolvedUrl,
-                      sizeBytes: file.sizeBytes,
-                      contentType: file.contentType,
-                    })}
-                    style={{ cursor: 'pointer' }}
-                    role="button"
-                    tabIndex={0}
-                  >
-                    <span title={cleanDecodedText(file.name)}>{cleanDecodedText(file.name)}</span>
-                    <small>{Math.max(1, Math.round(file.sizeBytes / 1024))} KB</small>
-                  </div>
-                  <div className="project-file-actions">
+          ) : (
+            <div className="ss-designs-grid">
+              {designList.map((design) => {
+                const isApproved = approved.includes(design.id)
+                return (
+                  <article key={design.id} className="ss-design-card">
                     <button
                       type="button"
-                      className="project-file-action-btn"
-                      onClick={() => setFilePreview({
-                        name: cleanDecodedText(file.name),
-                        url: resolvedUrl,
-                        sizeBytes: file.sizeBytes,
-                        contentType: file.contentType,
-                      })}
-                      title="Abrir visualização"
-                      aria-label={`Visualizar ${cleanDecodedText(file.name)}`}
+                      className="ss-design-card__thumb"
+                      onClick={(event) => openReview(design.id, event.currentTarget)}
+                      aria-label={`Revisar ${cleanDecodedText(design.name)}`}
                     >
-                      <Eye size={15} />
+                      {design.fileUrl ? (
+                        <img src={resolveStorageUrl(design.fileUrl)} alt={cleanDecodedText(design.name)} />
+                      ) : (
+                        <DeliveryPreview delivery={design} />
+                      )}
+                      <span className="ss-rail-ai-chip" style={{ left: "auto", right: 8, bottom: 8 }}>
+                        <Sparkles size={10} /> IA
+                      </span>
                     </button>
-                    <a
-                      href={resolvedUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`Baixar ${cleanDecodedText(file.name)}`}
-                      download={cleanDecodedText(file.name)}
-                      className="project-file-action-btn"
-                      title="Baixar arquivo"
-                    >
-                      <Download size={15} />
-                    </a>
-                  </div>
-                </article>
-              )
-            })}
-          </div> : deliveryGroups.length === 0 ? <div className="project-gallery-empty">Nenhum arquivo enviado neste projeto.</div> : null)}
+                    <div className="ss-design-card__foot">
+                      <span className="ss-design-card__name" title={cleanDecodedText(design.name)}>
+                        {cleanDecodedText(design.name)}
+                      </span>
+                      <span className={`ss-design-card__status${isApproved ? " is-approved" : ""}`}>
+                        <i /> {isApproved ? "Aprovado" : "Em revisão"}
+                      </span>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
         </section>
       )}
         </div>

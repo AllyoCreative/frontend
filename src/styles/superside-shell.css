@@ -5652,6 +5652,234 @@ div.balance-disclosure {
   background: #e4e7e4;
 }
 
+/* Plan Editorial Brief + Project Chat + 6-col Designs Grid */
+.ss-plan-brief h2 {
+  margin: 0 0 14px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ss-plan-brief-block {
+  margin-bottom: 18px;
+}
+
+.ss-plan-brief-block h3 {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #363b38;
+}
+
+.ss-plan-brief-block p,
+.ss-plan-brief-block li {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #464b48;
+}
+
+.ss-plan-brief-block ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.ss-proj-chat {
+  max-width: 660px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - 190px);
+}
+
+.ss-proj-chat__feed {
+  flex: 1;
+}
+
+.ss-proj-started {
+  padding: 20px 22px;
+  border: 1px solid #eaECEA;
+  border-radius: 14px;
+  background: #fff;
+  margin-bottom: 18px;
+}
+
+.ss-proj-started__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.ss-proj-started h3 {
+  margin: 0 0 16px;
+  font: 400 22px/1.2 Georgia, "Times New Roman", serif;
+  color: var(--ink);
+}
+
+.ss-proj-started__cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ss-proj-started__cols small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.ss-proj-started__cols strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ss-proj-chat__list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 16px 0 24px;
+}
+
+.ss-proj-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.ss-proj-msg.is-mine {
+  align-items: flex-end;
+}
+
+.ss-proj-msg__head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.ss-proj-msg__head small {
+  color: var(--muted);
+}
+
+.ss-proj-msg__bubble {
+  max-width: 85%;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #2c312e;
+}
+
+.ss-proj-msg.is-mine .ss-proj-msg__bubble {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #f1f2f0;
+}
+
+.ss-proj-msg__bubble p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.ss-proj-composer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid #e2e4e2;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 4px 16px #0000000a;
+}
+
+.ss-proj-composer input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.ss-designs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 16px;
+}
+
+.ss-design-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ss-design-card__thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 12px;
+  border: 1px solid #eaECEA;
+  padding: 0;
+  overflow: hidden;
+  background: #f4f5f3;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.ss-design-card__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ss-design-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.ss-design-card__name {
+  color: #363b38;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-design-card__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex: none;
+}
+
+.ss-design-card__status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #eab308;
+  display: inline-block;
+}
+
+.ss-design-card__status.is-approved i {
+  background: #16a34a;
+}
+
 .brief-ai-chat {
   display: flex;
   flex-direction: column;
