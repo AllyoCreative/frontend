@@ -1052,23 +1052,25 @@ export function InboxPage() {
                                   </span>
                                 </div>
                                 <strong className="inbox-delivery-name">{design.title}</strong>
-                                <div className="inbox-delivery-actions">
-                                  <button
-                                    type="button"
-                                    className="inbox-btn-changes"
-                                    onClick={() => handleRequestInlineChanges(design.title)}
-                                  >
-                                    <RotateCcw size={13} /> Pedir ajustes
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="inbox-btn-approve"
-                                    disabled={design.approved || approvingDesignId === design.id}
-                                    onClick={() => void handleApproveInlineDesign(design.id)}
-                                  >
-                                    <CheckCircle2 size={13} /> {design.approved ? 'Aprovado' : approvingDesignId === design.id ? 'Aprovando...' : 'Marcar como aprovado'}
-                                  </button>
-                                </div>
+                                {!design.approved && (
+                                  <div className="inbox-delivery-actions">
+                                    <button
+                                      type="button"
+                                      className="inbox-btn-changes"
+                                      onClick={() => handleRequestInlineChanges(design.title)}
+                                    >
+                                      <RotateCcw size={13} /> Pedir ajustes
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="inbox-btn-approve"
+                                      disabled={approvingDesignId === design.id}
+                                      onClick={() => void handleApproveInlineDesign(design.id)}
+                                    >
+                                      <CheckCircle2 size={13} /> {approvingDesignId === design.id ? 'Aprovando...' : 'Marcar como aprovado'}
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           ))}

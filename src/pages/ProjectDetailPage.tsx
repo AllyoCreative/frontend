@@ -941,23 +941,24 @@ export function ProjectDetailPage() {
                           </span>
                         </div>
                         <strong className="inbox-delivery-name">{cleanDecodedText(design.name)}</strong>
-                        <div className="inbox-delivery-actions">
-                          <button
-                            type="button"
-                            className="inbox-btn-changes"
-                            onClick={() => setDraft(`Ajustes em "${cleanDecodedText(design.name)}": `)}
-                          >
-                            <RotateCcw size={13} /> Pedir ajustes
-                          </button>
-                          <button
-                            type="button"
-                            className="inbox-btn-approve"
-                            disabled={isApproved}
-                            onClick={() => void handleApprovalChange(design.id, true)}
-                          >
-                            <CheckCircle2 size={13} /> {isApproved ? "Aprovado" : "Marcar como aprovado"}
-                          </button>
-                        </div>
+                        {!isApproved && (
+                          <div className="inbox-delivery-actions">
+                            <button
+                              type="button"
+                              className="inbox-btn-changes"
+                              onClick={() => setDraft(`Ajustes em "${cleanDecodedText(design.name)}": `)}
+                            >
+                              <RotateCcw size={13} /> Pedir ajustes
+                            </button>
+                            <button
+                              type="button"
+                              className="inbox-btn-approve"
+                              onClick={() => void handleApprovalChange(design.id, true)}
+                            >
+                              <CheckCircle2 size={13} /> Marcar como aprovado
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )
