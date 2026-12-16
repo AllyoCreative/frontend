@@ -28,7 +28,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { figmaAsset } from '../assets/figma'
-import { DesignReviewModal, type ReviewCollectionItem, type ReviewOrigin } from '../components/DesignReviewModal'
+import { DesignReviewPage, type ReviewCollectionItem } from '../components/DesignReviewPage'
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
 import { ResponsibleAvatarStack } from '../components/ResponsibleAvatarStack'
 import { StatusPill } from '../components/StatusPill'
@@ -383,7 +383,8 @@ export function ProjectDetailPage() {
   const [uploadingFile, setUploadingFile] = useState(false)
   const [draft, setDraft] = useState('')
   const [approved, setApproved] = useState<number[]>([])
-  const [reviewing, setReviewing] = useState<number | null>(null)
+  const reviewFileParam = searchParams.get('file')
+  const reviewing = reviewFileParam && /^\d+$/.test(reviewFileParam) ? Number(reviewFileParam) : null
   const [filePreview, setFilePreview] = useState<PreviewableFile | null>(null)
 
   const parseVersionNum = (v?: string) => Number((v || '').replace(/\D/g, '')) || 1
@@ -442,7 +443,6 @@ export function ProjectDetailPage() {
     }
     return result
   }, [designList, projectTasks])
-  const [reviewOrigin, setReviewOrigin] = useState<ReviewOrigin | null>(null)
   const projectFileInputRef = useRef<HTMLInputElement>(null)
 
   const requestedTaskId = searchParams.get('task')
@@ -656,15 +656,20 @@ export function ProjectDetailPage() {
     }
   }
 
-  const openReview = (designId: number, target: HTMLButtonElement) => {
-    const bounds = target.getBoundingClientRect()
-    setReviewOrigin({ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height })
-    setReviewing(designId)
+  const openReview = (designId: number) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.set('file', String(designId))
+      return next
+    }, { replace: reviewing !== null })
   }
 
   const closeReview = () => {
-    setReviewing(null)
-    setReviewOrigin(null)
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete('file')
+      return next
+    }, { replace: true })
   }
 
   const uploadProjectFile = async (file: File) => {
@@ -725,6 +730,61 @@ export function ProjectDetailPage() {
   const railDesigns = designList.slice(0, 3)
   const extraDesignsCount = Math.max(0, designList.length - 3)
   const shortProjectId = project.id.slice(0, 6).toUpperCase()
+
+  const targetDelivery = loadedAssetsFor === id ? designList.find((item) => item.id === reviewing) : undefined
+  if (targetDelivery) {
+    const targetBase = getBaseMaterialName(targetDelivery.name) || cleanDecodedText(targetDelivery.name).toLowerCase().trim()
+    const targetKey = targetDelivery.taskId ? `task-${targetDelivery.taskId}-${targetBase}` : `name-${targetBase}`
+    const siblingVersions = designList.filter((item) => {
+      const itemBase = getBaseMaterialName(item.name) || cleanDecodedText(item.name).toLowerCase().trim()
+      const itemKey = item.taskId ? `task-${item.taskId}-${itemBase}` : `name-${itemBase}`
+      return itemKey === targetKey
+    }).sort((a, b) => {
+      return parseVersionNum(b.version) - parseVersionNum(a.version) || b.id - a.id
+    })
+
+    const relatedTask = targetDelivery.taskId ? projectTasks.find((t) => t.id === targetDelivery.taskId) : null
+    const isTaskInAlteracao = (relatedTask?.status as string) === 'Alteração' || (relatedTask?.delivery as string) === 'Em alteração'
+    const targetGroup = deliveryGroups.find((group) => group.materials.some((material) => material.versions.some((version) => version.id === targetDelivery.id)))
+    const materials = deliveryGroups.flatMap((group) => group.materials)
+    const materialIndex = materials.findIndex((material) => material.key === targetKey)
+    const collectionItems: ReviewCollectionItem[] = targetGroup?.collectionType ? targetGroup.materials.map((material, index) => ({
+      label: relatedTask?.briefing?.deliverySchema?.items?.[index]?.label || `Card ${index + 1}`,
+      delivery: material.latest,
+      versions: material.versions,
+    })) : []
+
+    return (
+      <DesignReviewPage
+        delivery={targetDelivery}
+        versions={siblingVersions}
+        previousDelivery={materials[materialIndex - 1]?.latest}
+        nextDelivery={materials[materialIndex + 1]?.latest}
+        projectFavorite={project.favorite}
+        collectionTitle={targetGroup?.collectionType ? targetGroup.title : undefined}
+        collectionLabel={targetGroup?.collectionType ? collectionTypeLabel(targetGroup.collectionType) : undefined}
+        collectionItems={collectionItems}
+        approvedIds={approved}
+        isApproved={approved.includes(targetDelivery.id)}
+        projectCompleted={projectCompleted}
+        isAlteracao={isTaskInAlteracao}
+        taskStatus={relatedTask?.status}
+        onDeliveryChange={(nextDelivery) => openReview(nextDelivery.id)}
+        notify={notify}
+        onApprovalChange={(nextApproved, feedback, targetId, scope) => handleApprovalChange(targetId || targetDelivery.id, nextApproved, feedback, scope)}
+        onRequestChanges={(targetId, notes) => handleRequestChanges(targetId || targetDelivery.id, notes)}
+        onClose={closeReview}
+        onOpenProjectChat={() => {
+          navigate(`/projetos/${project.id}/mensagens`, { replace: true })
+        }}
+        onOpenProjectDesigns={() => {
+          const galleryParams = new URLSearchParams(searchParams)
+          galleryParams.delete('file')
+          navigate({ pathname: `/projetos/${project.id}/entregas`, search: galleryParams.toString() }, { replace: true })
+        }}
+      />
+    )
+  }
 
   return (
     <div className={`ss-project-page project-detail-page project-detail-page--${tab}`}>
@@ -920,7 +980,7 @@ export function ProjectDetailPage() {
                       <button
                         type="button"
                         className="inbox-delivery-thumb"
-                        onClick={(e) => openReview(design.id, e.currentTarget)}
+                        onClick={() => openReview(design.id)}
                         aria-label={`Visualizar ${cleanDecodedText(design.name)}`}
                       >
                         {design.fileUrl ? (
@@ -1031,7 +1091,7 @@ export function ProjectDetailPage() {
                     <button
                       type="button"
                       className="ss-design-card__thumb"
-                      onClick={(event) => openReview(design.id, event.currentTarget)}
+                      onClick={() => openReview(design.id)}
                       aria-label={`Revisar ${cleanDecodedText(design.name)}`}
                     >
                       {design.fileUrl ? (
@@ -1156,7 +1216,7 @@ export function ProjectDetailPage() {
                         key={d.id}
                         type="button"
                         className="ss-rail-design-thumb"
-                        onClick={(e) => openReview(d.id, e.currentTarget)}
+                        onClick={() => openReview(d.id)}
                       >
                         {d.fileUrl ? (
                           <img src={resolveStorageUrl(d.fileUrl)} alt={cleanDecodedText(d.name)} />
@@ -1189,49 +1249,6 @@ export function ProjectDetailPage() {
           </aside>
         )}
       </div>
-
-      {reviewing !== null && (() => {
-        const targetDelivery = designList.find((item) => item.id === reviewing)
-        if (!targetDelivery) return null
-        const targetBase = getBaseMaterialName(targetDelivery.name) || cleanDecodedText(targetDelivery.name).toLowerCase().trim()
-        const targetKey = targetDelivery.taskId ? `task-${targetDelivery.taskId}-${targetBase}` : `name-${targetBase}`
-        const siblingVersions = designList.filter((item) => {
-          const itemBase = getBaseMaterialName(item.name) || cleanDecodedText(item.name).toLowerCase().trim()
-          const itemKey = item.taskId ? `task-${item.taskId}-${itemBase}` : `name-${itemBase}`
-          return itemKey === targetKey
-        }).sort((a, b) => {
-          return parseVersionNum(b.version) - parseVersionNum(a.version) || b.id - a.id
-        })
-
-        const relatedTask = targetDelivery.taskId ? projectTasks.find((t) => t.id === targetDelivery.taskId) : null
-        const isTaskInAlteracao = (relatedTask?.status as string) === 'Alteração' || (relatedTask?.delivery as string) === 'Em alteração'
-        const targetGroup = deliveryGroups.find((group) => group.materials.some((material) => material.versions.some((version) => version.id === reviewing)))
-        const collectionItems: ReviewCollectionItem[] = targetGroup?.collectionType ? targetGroup.materials.map((material, index) => ({
-          label: relatedTask?.briefing?.deliverySchema?.items?.[index]?.label || `Card ${index + 1}`,
-          delivery: material.latest,
-          versions: material.versions,
-        })) : []
-
-        return (
-          <DesignReviewModal
-            delivery={targetDelivery}
-            versions={siblingVersions}
-            collectionTitle={targetGroup?.collectionType ? targetGroup.title : undefined}
-            collectionLabel={targetGroup?.collectionType ? collectionTypeLabel(targetGroup.collectionType) : undefined}
-            collectionItems={collectionItems}
-            approvedIds={approved}
-            isApproved={approved.includes(reviewing)}
-            projectCompleted={projectCompleted}
-            isAlteracao={isTaskInAlteracao}
-            taskStatus={relatedTask?.status}
-            origin={reviewOrigin}
-            notify={notify}
-            onApprovalChange={(nextApproved, feedback, targetId, scope) => handleApprovalChange(targetId || reviewing, nextApproved, feedback, scope)}
-            onRequestChanges={(targetId, notes) => handleRequestChanges(targetId || reviewing, notes)}
-            onClose={closeReview}
-          />
-        )
-      })()}
 
       {filePreview && (
         <FilePreviewModal

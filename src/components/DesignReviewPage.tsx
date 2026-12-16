@@ -1,19 +1,32 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import {
   AlignJustify,
+  Bold,
+  Italic,
+  List,
+  Smile,
+  ArrowUp,
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
+  Delete,
+  Ellipsis,
+  ExternalLink,
+  Link2,
+  Minus,
+  PanelRight,
+  Plus,
+  RotateCcw,
   ArrowUpRight,
-  Brush,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
   Download,
   FileText,
-  Hand,
   LockKeyhole,
   MessageSquare,
-  MessageSquareText,
-  MousePointer2,
   Redo2,
+  Share2,
   Square,
   Star,
   Type,
@@ -21,6 +34,9 @@ import {
   X,
 } from 'lucide-react'
 import { figmaAsset } from '../assets/figma'
+import { useApp } from '../AppContext'
+import { designFavoriteKey, readDesignFavorite } from '../utils/designFavorites'
+import { DesignReviewIcon } from './DesignReviewIcon'
 import { api, type DesignSummary } from '../services/api'
 import { parseCopyContent } from '../utils/copyContent'
 import { PdfReviewCanvas, PdfPageThumb, type PDFDocumentProxy } from './PdfReviewCanvas'
@@ -37,8 +53,6 @@ export function parseQuotedSnippet(rawText: string): { snippet: string | null; c
   return { snippet: null, cleanText: rawText }
 }
 
-export type ReviewOrigin = { left: number; top: number; width: number; height: number }
-
 export type ReviewCollectionItem = {
   label: string
   delivery: DesignSummary
@@ -46,7 +60,7 @@ export type ReviewCollectionItem = {
 }
 
 type ReviewPoint = { x: number; y: number }
-type ReviewTool = 'point' | 'general' | 'pan' | 'draw' | 'arrow' | 'text' | 'rectangle'
+type ReviewTool = 'point' | 'general' | 'pan' | 'draw' | 'arrow' | 'text' | 'rectangle' | 'erase'
 
 type ReviewComment = {
   id: number
@@ -97,13 +111,18 @@ type DraftAnnotation = StrokeAnnotation | DragAnnotation
 type AnnotationHistory = { snapshots: ReviewAnnotation[][]; index: number }
 type AnnotationAction =
   | { type: 'commit'; annotation: ReviewAnnotation }
-  | { type: 'replace'; annotations: ReviewAnnotation[] }
+  | { type: 'remove'; id: number }
+  | { type: 'reset' }
+  | { type: 'publish'; ids: Set<number> }
   | { type: 'undo' }
   | { type: 'redo' }
 
-type DesignReviewModalProps = {
+type DesignReviewPageProps = {
   delivery: DesignSummary
   versions?: DesignSummary[]
+  previousDelivery?: DesignSummary
+  nextDelivery?: DesignSummary
+  projectFavorite?: boolean
   collectionTitle?: string
   collectionLabel?: string
   collectionItems?: ReviewCollectionItem[]
@@ -112,22 +131,43 @@ type DesignReviewModalProps = {
   projectCompleted: boolean
   isAlteracao?: boolean
   taskStatus?: string
-  origin: ReviewOrigin | null
+  onDeliveryChange: (delivery: DesignSummary) => void
   onApprovalChange: (approved: boolean, feedback?: { rating: number; comment?: string }, targetDeliveryId?: number, scope?: 'asset' | 'task') => Promise<void>
   onRequestChanges?: (deliveryId: number, notes?: string) => Promise<void>
   onClose: () => void
+  onOpenProjectChat: () => void
+  onOpenProjectDesigns: () => void
   notify: (message: string) => void
 }
 
-const annotationColors = ['#5d55c7', '#f2c94c', '#22a977', '#ef6a5b'] as const
+const annotationColors = [
+  { name: 'Vermelho', value: '#bf422e' },
+  { name: 'Amarelo', value: '#efbf21' },
+  { name: 'Verde', value: '#007e60' },
+  { name: 'Azul', value: '#2575c5' },
+  { name: 'Preto', value: '#24232a' },
+] as const
+const strokeWidths = [2, 4, 8] as const
+
+function fitZoom(stage: HTMLElement, width: number, height: number) {
+  const styles = window.getComputedStyle(stage)
+  const availableWidth = stage.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight)
+  const availableHeight = stage.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom)
+  return Math.max(1, Math.floor(Math.min(100, availableWidth / width * 100, availableHeight / height * 100)))
+}
 
 function annotationReducer(state: AnnotationHistory, action: AnnotationAction): AnnotationHistory {
-  if (action.type === 'replace') return { snapshots: [action.annotations], index: 0 }
+  if (action.type === 'reset') return { snapshots: [[]], index: 0 }
+  if (action.type === 'publish') {
+    const remaining = state.snapshots[state.index].filter((annotation) => !action.ids.has(annotation.id))
+    return remaining.length ? { snapshots: [[], remaining], index: 1 } : { snapshots: [[]], index: 0 }
+  }
   if (action.type === 'undo') return state.index > 0 ? { ...state, index: state.index - 1 } : state
   if (action.type === 'redo') return state.index < state.snapshots.length - 1 ? { ...state, index: state.index + 1 } : state
 
   const current = state.snapshots[state.index]
-  const snapshots = [...state.snapshots.slice(0, state.index + 1), [...current, action.annotation]]
+  const next = action.type === 'remove' ? current.filter((annotation) => annotation.id !== action.id) : [...current, action.annotation]
+  const snapshots = [...state.snapshots.slice(0, state.index + 1), next]
   return { snapshots, index: snapshots.length - 1 }
 }
 
@@ -149,9 +189,12 @@ function contentKind(delivery: DesignSummary) {
   return 'file' as const
 }
 
-export function DesignReviewModal({
+export function DesignReviewPage({
   delivery,
   versions = [delivery],
+  previousDelivery,
+  nextDelivery,
+  projectFavorite,
   collectionTitle,
   collectionLabel = 'Coleção',
   collectionItems = [],
@@ -160,12 +203,14 @@ export function DesignReviewModal({
   projectCompleted,
   isAlteracao: propIsAlteracao,
   taskStatus,
-  origin,
+  onDeliveryChange,
   onApprovalChange,
   onRequestChanges,
   onClose,
+  onOpenProjectChat,
+  onOpenProjectDesigns,
   notify,
-}: DesignReviewModalProps) {
+}: DesignReviewPageProps) {
   const isAlteracaoActive = Boolean(
     propIsAlteracao ||
     taskStatus === 'Alteração' ||
@@ -173,11 +218,8 @@ export function DesignReviewModal({
     (delivery as any).status === 'Alteração' ||
     (delivery as any).delivery === 'Em alteração'
   )
-  const [currentDelivery, setCurrentDelivery] = useState<DesignSummary>(delivery)
-
-  useEffect(() => {
-    setCurrentDelivery(delivery)
-  }, [delivery])
+  const currentDelivery = delivery
+  const { currentUser, workspace } = useApp()
 
   const parseVersionNum = (v?: string) => Number((v || '').replace(/\D/g, '')) || 1
   const collectionIndex = useMemo(() => collectionItems.findIndex((item) => item.versions.some((version) => version.id === currentDelivery.id)), [collectionItems, currentDelivery.id])
@@ -200,7 +242,6 @@ export function DesignReviewModal({
       return currentDelivery.name
     }
   })()
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const activeVersion = parseVersionNum(currentDelivery.version)
 
   const detectedKind = contentKind(currentDelivery)
@@ -246,11 +287,11 @@ export function DesignReviewModal({
     } catch {}
   }
   const [zoom, setZoom] = useState(supportsCanvas ? 50 : 100)
+  const [fitToStage, setFitToStage] = useState(supportsCanvas)
   const [pdfPage, setPdfPage] = useState(1)
   const [pdfNumPages, setPdfNumPages] = useState(1)
-  const hasRail = supportsCanvas && kind === 'pdf' && pdfNumPages > 1
+  const hasRail = supportsCanvas || isCollection
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null)
-  const hasInitialZoomFittedRef = useRef(false)
   const [filter, setFilter] = useState<'all' | 'open' | 'resolved'>('all')
   const [comments, setComments] = useState<ReviewComment[]>([])
   const [selectedCommentId, setSelectedCommentId] = useState<number | null>(null)
@@ -264,15 +305,23 @@ export function DesignReviewModal({
   const [changesError, setChangesError] = useState('')
   const [isAlteracao, setIsAlteracao] = useState(isAlteracaoActive)
 
-  useEffect(() => {
-    setIsAlteracao(isAlteracaoActive)
-  }, [isAlteracaoActive])
   const [pendingPoint, setPendingPoint] = useState<ReviewPoint | null>(null)
-  const [pendingAnnotationId, setPendingAnnotationId] = useState<number | null>(null)
-  const [activeTool, setActiveTool] = useState<ReviewTool>(supportsCanvas ? (projectCompleted ? 'pan' : 'point') : 'general')
+  const nextDraftId = useRef(-1)
+  const [annotationComposerOpen, setAnnotationComposerOpen] = useState(false)
+  const [savedAnnotations, setSavedAnnotations] = useState<ReviewAnnotation[]>([])
+  const [activeTool, setActiveTool] = useState<ReviewTool>('pan')
   const [brushOpen, setBrushOpen] = useState(false)
-  const [inkColor, setInkColor] = useState('#5d55c7')
-  const [strokeWidth, setStrokeWidth] = useState(5)
+  const [favoriteChanges, setFavoriteChanges] = useState<Record<string, boolean>>({})
+  const favoriteKey = designFavoriteKey(currentDelivery.id, workspace?.id, currentUser?.id)
+  const favorite = favoriteKey
+    ? favoriteChanges[favoriteKey] ?? readDesignFavorite(favoriteKey) ?? Boolean(projectFavorite || isApproved)
+    : Boolean(projectFavorite || isApproved)
+  const [openMenu, setOpenMenu] = useState<'color' | 'width' | 'actions' | 'emoji' | null>(null)
+  const [commentsOpen, setCommentsOpen] = useState(!supportsCanvas)
+  const [generalComposerOpen, setGeneralComposerOpen] = useState(false)
+  const [pointComposerPosition, setPointComposerPosition] = useState<{ left: number; top: number } | null>(null)
+  const [inkColor, setInkColor] = useState<string>(annotationColors[0].value)
+  const [strokeWidth, setStrokeWidth] = useState<number>(4)
   const [draftAnnotation, setDraftAnnotation] = useState<DraftAnnotation | null>(null)
   const [textEditor, setTextEditor] = useState<{ point: ReviewPoint; value: string } | null>(null)
   const [annotationHistory, dispatchAnnotation] = useReducer(annotationReducer, { snapshots: [[]], index: 0 })
@@ -280,33 +329,44 @@ export function DesignReviewModal({
     setPdfPage(1)
     setPdfNumPages(1)
     setPdfDoc(null)
-    hasInitialZoomFittedRef.current = false
-  }, [currentDelivery.id])
+    setFitToStage(supportsCanvas)
+  }, [currentDelivery.id, supportsCanvas])
 
-  const [railVisible, setRailVisible] = useState(supportsCanvas)
+  const [railVisible, setRailVisible] = useState(false)
   const [canvasSize, setCanvasSize] = useState(() => kind === 'copy' ? { width: 900, height: 1080 } : kind === 'video' ? { width: 1280, height: 720 } : { width: 1468, height: 920 })
   const [isPanning, setIsPanning] = useState(false)
-  const [closing, setClosing] = useState(false)
   const [approvalFeedbackOpen, setApprovalFeedbackOpen] = useState(false)
   const [approvalRating, setApprovalRating] = useState(0)
   const [hoveredRating, setHoveredRating] = useState(0)
   const [approvalComment, setApprovalComment] = useState('')
   const [approvalSubmitting, setApprovalSubmitting] = useState(false)
   const [approvalError, setApprovalError] = useState('')
-  const [artReady, setArtReady] = useState(!origin || reducedMotion || !supportsCanvas)
-  const [clonePhase, setClonePhase] = useState<'opening' | 'closing' | null>(origin && supportsCanvas && !reducedMotion ? 'opening' : null)
-  const [cloneRect, setCloneRect] = useState<ReviewOrigin | null>(origin)
   const effectiveTool: ReviewTool = (projectCompleted || isAlteracao) ? 'pan' : activeTool
-  const artStageRef = useRef<HTMLElement>(null)
+  const reviewDeliveryId = useRef(currentDelivery.id)
+  useLayoutEffect(() => { reviewDeliveryId.current = currentDelivery.id }, [currentDelivery.id])
+  const reviewPageRef = useRef<HTMLElement>(null)
+  const artStageRef = useRef<HTMLDivElement>(null)
   const artRef = useRef<HTMLDivElement>(null)
-  const cloneRef = useRef<HTMLDivElement>(null)
   const commentInputRef = useRef<HTMLTextAreaElement>(null)
   const inlineCommentInputRef = useRef<HTMLTextAreaElement>(null)
   const commentsPanelRef = useRef<HTMLElement>(null)
   const textInputRef = useRef<HTMLInputElement>(null)
   const panStartRef = useRef<{ clientX: number; clientY: number; scrollLeft: number; scrollTop: number } | null>(null)
 
-  const annotations = annotationHistory.snapshots[annotationHistory.index]
+  useLayoutEffect(() => {
+    const stage = artStageRef.current
+    if (!stage || !supportsCanvas || !fitToStage) return
+    const fit = () => setZoom(fitZoom(stage, canvasSize.width, canvasSize.height))
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [canvasSize.width, canvasSize.height, fitToStage, supportsCanvas])
+
+  const annotations = savedAnnotations
+  const draftAnnotations = annotationHistory.snapshots[annotationHistory.index]
+  const pageAnnotations = draftAnnotations.filter((annotation) => annotation.page === (kind === 'pdf' ? pdfPage : 1))
+  const canComment = !projectCompleted && !isAlteracao && !reviewLoading
   const visibleAnnotations = useMemo(() => annotations.filter((annotation) => {
     if (annotation.version !== activeVersion) return false
     if (kind === 'pdf' && annotation.page && annotation.page !== pdfPage) return false
@@ -341,10 +401,21 @@ export function DesignReviewModal({
     return idx >= 0 ? idx + 1 : 0
   }
 
+  const openPdfPage = (page: number) => {
+    setPdfPage(page)
+    setCommentDraft('')
+    setPendingPoint(null)
+    setSelectedSnippet(null)
+    setDraftAnnotation(null)
+    setTextEditor(null)
+    setActiveTextSelection(null)
+  }
+
   const selectComment = (comment: ReviewComment) => {
-    if (kind === 'pdf' && comment.page && comment.page !== pdfPage) {
-      setPdfPage(comment.page)
+    if (!commentSubmitting && kind === 'pdf' && comment.page && comment.page !== pdfPage) {
+      openPdfPage(comment.page)
     }
+    setCommentsOpen(true)
     setSelectedCommentId(comment.id)
     setFilter(comment.resolved ? 'resolved' : 'open')
     requestAnimationFrame(() => {
@@ -359,6 +430,19 @@ export function DesignReviewModal({
     let active = true
     setReviewLoading(true)
     setComments([])
+    setSavedAnnotations([])
+    dispatchAnnotation({ type: 'reset' })
+    setCommentDraft('')
+    setPendingPoint(null)
+    setSelectedSnippet(null)
+    setActiveTextSelection(null)
+    setGeneralComposerOpen(false)
+    setAnnotationComposerOpen(false)
+    setDraftAnnotation(null)
+    setTextEditor(null)
+    setOpenMenu(null)
+    setCommentSubmitting(false)
+    setIsAlteracao(isAlteracaoActive)
     setSelectedCommentId(null)
     setFileLoadError(false)
     api.getDesignReview(currentDelivery.id).then((review) => {
@@ -375,112 +459,33 @@ export function DesignReviewModal({
         page: ann.page ?? ann.payload?.page ?? 1,
       }))
       setComments(mappedComments as ReviewComment[])
-      dispatchAnnotation({ type: 'replace', annotations: mappedAnnotations as ReviewAnnotation[] })
+      setSavedAnnotations(mappedAnnotations as ReviewAnnotation[])
     }).catch((error: unknown) => {
       if (active) notify(error instanceof Error ? error.message : 'Não foi possível carregar os comentários')
     }).finally(() => {
       if (active) setReviewLoading(false)
     })
     return () => { active = false }
-  }, [currentDelivery.id, notify])
+  }, [currentDelivery.id, isAlteracaoActive, notify])
 
   useLayoutEffect(() => {
-    if (!clonePhase || !origin || !artRef.current || !cloneRef.current) return
-    const targetBounds = artRef.current.getBoundingClientRect()
-    const target = { left: targetBounds.left, top: targetBounds.top, width: targetBounds.width, height: targetBounds.height }
-    const start = clonePhase === 'opening' ? origin : target
-    const end = clonePhase === 'opening' ? target : origin
-    const animation = cloneRef.current.animate([
-      { left: `${start.left}px`, top: `${start.top}px`, width: `${start.width}px`, height: `${start.height}px`, borderRadius: '9px', opacity: 1 },
-      { left: `${end.left}px`, top: `${end.top}px`, width: `${end.width}px`, height: `${end.height}px`, borderRadius: '5px', opacity: 1 },
-    ], {
-      duration: clonePhase === 'opening' ? 420 : 300,
-      easing: clonePhase === 'opening' ? 'cubic-bezier(.22, 1, .36, 1)' : 'cubic-bezier(.4, 0, .6, 1)',
-      fill: 'forwards',
-    })
-    let cancelled = false
-    animation.finished.then(() => {
-      if (cancelled) return
-      if (clonePhase === 'opening') {
-        setArtReady(true)
-        setClonePhase(null)
-      } else onClose()
-    }).catch(() => undefined)
-    return () => {
-      cancelled = true
-      animation.cancel()
-    }
-  }, [clonePhase, onClose, origin])
-
-  const closeModal = useCallback(() => {
-    if (closing) return
-    const art = artRef.current
-    const shouldReduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (!art || !origin || shouldReduceMotion || !supportsCanvas) {
-      onClose()
-      return
-    }
-    const target = art.getBoundingClientRect()
-    setClosing(true)
-    setArtReady(false)
-    setCloneRect({ left: target.left, top: target.top, width: target.width, height: target.height })
-    setClonePhase('closing')
-  }, [closing, onClose, origin, supportsCanvas])
+    reviewPageRef.current?.focus({ preventScroll: true })
+  }, [])
 
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const handleKeyDown = (event: KeyboardEvent) => {
+    if (commentSubmitting || approvalFeedbackOpen || changesConfirmOpen) return
+    const navigateFiles = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      const isTyping = target?.matches('input, textarea, [contenteditable="true"]')
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !isTyping) {
-        event.preventDefault()
-        dispatchAnnotation({ type: event.shiftKey ? 'redo' : 'undo' })
-        return
-      }
-      if (event.key !== 'Escape') return
-      if (approvalFeedbackOpen) {
-        setApprovalFeedbackOpen(false)
-        setApprovalError('')
-        return
-      }
-      if (textEditor || pendingPoint || draftAnnotation) {
-        setTextEditor(null)
-        setPendingPoint(null)
-        setDraftAnnotation(null)
-        return
-      }
-      if (brushOpen) {
-        setBrushOpen(false)
-        setActiveTool('point')
-        return
-      }
-      closeModal()
+      if (!reviewPageRef.current?.contains(target) || target?.closest('input, textarea, select, [contenteditable]')) return
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || openMenu) return
+      const next = event.key === 'ArrowLeft' ? previousDelivery : event.key === 'ArrowRight' ? nextDelivery : undefined
+      if (!next) return
+      event.preventDefault()
+      onDeliveryChange(next)
     }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.body.style.overflow = previousOverflow
-      window.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [approvalFeedbackOpen, brushOpen, closeModal, draftAnnotation, pendingPoint, textEditor])
-
-  useEffect(() => {
-    if (!isCollection) return
-    const navigateCollection = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      if (target?.matches('input, textarea, select, [contenteditable="true"]')) return
-      if (event.key === 'ArrowLeft' && collectionIndex > 0) {
-        event.preventDefault()
-        setCurrentDelivery(collectionItems[collectionIndex - 1].delivery)
-      }
-      if (event.key === 'ArrowRight' && collectionIndex < collectionItems.length - 1) {
-        event.preventDefault()
-        setCurrentDelivery(collectionItems[collectionIndex + 1].delivery)
-      }
-    }
-    window.addEventListener('keydown', navigateCollection)
-    return () => window.removeEventListener('keydown', navigateCollection)
-  }, [collectionIndex, collectionItems, isCollection])
+    window.addEventListener('keydown', navigateFiles)
+    return () => window.removeEventListener('keydown', navigateFiles)
+  }, [approvalFeedbackOpen, changesConfirmOpen, commentSubmitting, nextDelivery, onDeliveryChange, openMenu, previousDelivery])
 
   const submitApprovalFeedback = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -538,24 +543,110 @@ export function DesignReviewModal({
   }
 
   const chooseTool = (tool: ReviewTool) => {
-    if ((projectCompleted || isAlteracao) && tool !== 'pan') return
-    if (!supportsCanvas && tool !== 'general') return
+    if (commentSubmitting || (!canComment && tool !== 'pan')) return
+    if (!supportsCanvas && tool !== 'general' && tool !== 'pan') return
     setActiveTool(tool)
     setDraftAnnotation(null)
     setTextEditor(null)
-    setPendingAnnotationId(null)
-    if (tool !== 'point') setPendingPoint(null)
-    if (tool === 'point' || tool === 'general' || tool === 'pan') setBrushOpen(false)
+    setOpenMenu(null)
+    if (tool === 'point' || tool === 'general' || tool === 'pan') {
+      setPendingPoint(null)
+      setSelectedSnippet(null)
+      if (activeTool !== tool) setCommentDraft('')
+      setAnnotationComposerOpen(false)
+      setBrushOpen(false)
+    }
+    setGeneralComposerOpen(tool === 'general')
     if (tool === 'general') requestAnimationFrame(() => commentInputRef.current?.focus())
   }
 
   const toggleBrushTools = () => {
+    if (!canComment || commentSubmitting) return
     if (brushOpen) {
-      chooseTool('point')
+      chooseTool('pan')
       return
     }
+    setPendingPoint(null)
+    setSelectedSnippet(null)
+    setCommentDraft('')
     setBrushOpen(true)
+    setAnnotationComposerOpen(pageAnnotations.length > 0)
     chooseTool('draw')
+  }
+
+  const closeComposer = () => {
+    setPendingPoint(null)
+    setSelectedSnippet(null)
+    setGeneralComposerOpen(false)
+    setAnnotationComposerOpen(false)
+    setCommentDraft('')
+    setOpenMenu(null)
+  }
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (!reviewPageRef.current?.contains(target)) return
+      if (event.key === 'Escape') {
+        if (approvalFeedbackOpen) setApprovalFeedbackOpen(false)
+        else if (changesConfirmOpen) setChangesConfirmOpen(false)
+        else if (openMenu) setOpenMenu(null)
+        else if (commentSubmitting) return
+        else if (textEditor) setTextEditor(null)
+        else if (pendingPoint || generalComposerOpen || annotationComposerOpen) closeComposer()
+        else if (brushOpen) chooseTool('pan')
+        else onClose()
+        return
+      }
+      if (!canComment || commentSubmitting || approvalFeedbackOpen || changesConfirmOpen || target?.closest('input, textarea, select, [contenteditable]')) return
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && brushOpen) {
+        event.preventDefault()
+        dispatchAnnotation({ type: event.shiftKey ? 'redo' : 'undo' })
+        setAnnotationComposerOpen(true)
+      } else if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'c' && supportsCanvas) {
+        chooseTool('point')
+        artRef.current?.focus({ preventScroll: true })
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  })
+
+  useLayoutEffect(() => {
+    const stage = artStageRef.current
+    if (!pendingPoint || !stage) return
+    const updatePosition = () => {
+      const art = artRef.current?.getBoundingClientRect()
+      const shell = stage.parentElement?.getBoundingClientRect()
+      if (!art || !shell) return
+      const x = art.left - shell.left + art.width * pendingPoint.x / 100
+      const y = art.top - shell.top + art.height * pendingPoint.y / 100
+      const width = Math.min(320, shell.width - 24)
+      setPointComposerPosition({
+        left: Math.max(12, Math.min(x + width + 32 > shell.width ? x - width - 20 : x + 20, shell.width - width - 12)),
+        top: Math.max(68, Math.min(y - 18, shell.height - 178)),
+      })
+    }
+    updatePosition()
+    stage.addEventListener('scroll', updatePosition, { passive: true })
+    const observer = new ResizeObserver(updatePosition)
+    observer.observe(stage)
+    return () => {
+      stage.removeEventListener('scroll', updatePosition)
+      observer.disconnect()
+    }
+  }, [pendingPoint, zoom])
+
+  const insertCommentText = (transform: (text: string) => string) => {
+    const input = pendingPoint ? inlineCommentInputRef.current : commentInputRef.current
+    if (!input) return
+    const { selectionStart, selectionEnd } = input
+    const inserted = transform(commentDraft.slice(selectionStart, selectionEnd))
+    setCommentDraft(commentDraft.slice(0, selectionStart) + inserted + commentDraft.slice(selectionEnd))
+    requestAnimationFrame(() => {
+      input.focus({ preventScroll: true })
+      input.setSelectionRange(selectionStart, selectionStart + inserted.length)
+    })
   }
 
   const getPoint = (clientX: number, clientY: number): ReviewPoint => {
@@ -568,35 +659,19 @@ export function DesignReviewModal({
   }
 
   const beginArtInteraction = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!supportsCanvas) return
-    if (event.button !== 0) return
+    if (!supportsCanvas || event.button !== 0 || !event.isPrimary) return
     const point = getPoint(event.clientX, event.clientY)
 
-    if (isAlteracao || projectCompleted) {
-      if (effectiveTool === 'pan') {
-        const stage = artStageRef.current
-        if (!stage) return
-        event.currentTarget.setPointerCapture(event.pointerId)
-        panStartRef.current = {
-          clientX: event.clientX,
-          clientY: event.clientY,
-          scrollLeft: stage.scrollLeft,
-          scrollTop: stage.scrollTop,
-        }
-        setIsPanning(true)
-      }
-      return
-    }
-    if (effectiveTool === 'general') return
+    if (effectiveTool !== 'pan' && (!canComment || commentSubmitting)) return
+    if (effectiveTool === 'general' || effectiveTool === 'erase') return
     if (effectiveTool === 'point') {
-      setPendingAnnotationId(null)
+      if (pendingPoint) return
       setPendingPoint(point)
       requestAnimationFrame(() => inlineCommentInputRef.current?.focus())
       return
     }
     if (effectiveTool === 'text') {
       setPendingPoint(null)
-      setPendingAnnotationId(null)
       setTextEditor({ point, value: '' })
       requestAnimationFrame(() => textInputRef.current?.focus())
       return
@@ -612,7 +687,7 @@ export function DesignReviewModal({
 
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
-    const base = { id: Date.now(), version: activeVersion, page: kind === 'pdf' ? pdfPage : 1, color: inkColor, width: strokeWidth }
+    const base = { id: nextDraftId.current--, version: activeVersion, page: kind === 'pdf' ? pdfPage : 1, color: inkColor, width: strokeWidth }
     if (effectiveTool === 'draw') setDraftAnnotation({ ...base, type: 'draw', points: [point] })
     else setDraftAnnotation({ ...base, type: effectiveTool, start: point, end: point })
   }
@@ -645,10 +720,10 @@ export function DesignReviewModal({
     const isUsable = draftAnnotation.type === 'draw'
       ? draftAnnotation.points.length > 1
       : Math.hypot(draftAnnotation.end.x - draftAnnotation.start.x, draftAnnotation.end.y - draftAnnotation.start.y) > .5
-    if (isUsable) {
-      void persistAnnotation(draftAnnotation)
-      setPendingPoint(null)
-      notify(`${annotationLabel(draftAnnotation)} adicionado. Você pode incluir um comentário.`)
+    if (isUsable && pageAnnotations.length < 50) {
+      dispatchAnnotation({ type: 'commit', annotation: draftAnnotation })
+      setAnnotationComposerOpen(true)
+      requestAnimationFrame(() => commentInputRef.current?.focus({ preventScroll: true }))
     }
     setDraftAnnotation(null)
   }
@@ -660,31 +735,11 @@ export function DesignReviewModal({
     return { start: annotation.start, end: annotation.end, page }
   }
 
-  const persistAnnotation = async (annotation: ReviewAnnotation | DraftAnnotation) => {
-    if (projectCompleted) return
-    try {
-      const saved = await api.addAnnotation(currentDelivery.id, {
-        type: annotation.type,
-        version: annotation.version,
-        page: annotation.page ?? (kind === 'pdf' ? pdfPage : 1),
-        color: annotation.color,
-        width: 'width' in annotation ? annotation.width : 3,
-        payload: annotationPayload(annotation),
-      })
-      const persisted = saved as unknown as ReviewAnnotation
-      dispatchAnnotation({ type: 'commit', annotation: persisted })
-      setPendingAnnotationId(persisted.id)
-      requestAnimationFrame(() => commentInputRef.current?.focus())
-    } catch (error: unknown) {
-      notify(error instanceof Error ? error.message : 'Não foi possível salvar a marcação')
-    }
-  }
-
   const submitTextAnnotation = (event: React.FormEvent) => {
     event.preventDefault()
-    if (!textEditor?.value.trim()) return
+    if (!textEditor?.value.trim() || !canComment || commentSubmitting || pageAnnotations.length >= 50) return
     const annotation: TextAnnotation = {
-      id: Date.now(),
+      id: nextDraftId.current--,
       type: 'text',
       version: activeVersion,
       page: kind === 'pdf' ? pdfPage : 1,
@@ -692,9 +747,10 @@ export function DesignReviewModal({
       point: textEditor.point,
       text: textEditor.value.trim(),
     }
-    void persistAnnotation(annotation)
+    dispatchAnnotation({ type: 'commit', annotation })
     setTextEditor(null)
-    notify('Texto adicionado à arte')
+    setAnnotationComposerOpen(true)
+    requestAnimationFrame(() => commentInputRef.current?.focus({ preventScroll: true }))
   }
 
   const addComment = async (event: React.FormEvent) => {
@@ -703,7 +759,7 @@ export function DesignReviewModal({
       notify('A revisão foi encerrada porque todas as tarefas do projeto foram concluídas')
       return
     }
-    if (!commentDraft.trim() || commentSubmitting) return
+    if (!canComment || !commentDraft.trim() || commentSubmitting) return
     setCommentSubmitting(true)
     const fullText = selectedSnippet
       ? `[Trecho selecionado: "${selectedSnippet}"]\n${commentDraft.trim()}`
@@ -715,28 +771,42 @@ export function DesignReviewModal({
         version: activeVersion,
         page: kind === 'pdf' ? pdfPage : 1,
         point: pendingPoint ?? undefined,
-        annotationId: pendingAnnotationId ?? undefined,
+        annotations: annotationComposerOpen && pageAnnotations.length > 0 ? pageAnnotations.map((annotation) => ({
+          type: annotation.type,
+          color: annotation.color,
+          width: 'width' in annotation ? annotation.width : 3,
+          payload: annotationPayload(annotation),
+        })) : undefined,
       })
       const withPage: ReviewComment = {
         ...(created as ReviewComment),
         page: (created as any)?.page ?? (kind === 'pdf' ? pdfPage : 1),
       }
+      if (reviewDeliveryId.current !== currentDelivery.id) return
       setComments((current) => [...current, withPage])
+      if (created.annotations?.length) {
+        setSavedAnnotations((current) => [...current, ...created.annotations as ReviewAnnotation[]])
+        dispatchAnnotation({ type: 'publish', ids: new Set(pageAnnotations.map((annotation) => annotation.id)) })
+      }
+      setGeneralComposerOpen(false)
+      setAnnotationComposerOpen(false)
+      setCommentsOpen(true)
+      setFilter('all')
+      if (!brushOpen) setActiveTool('pan')
       setSelectedCommentId(created.id)
       setCommentDraft('')
       setSelectedSnippet(null)
       setPendingPoint(null)
-      setPendingAnnotationId(null)
       notify('Comentário adicionado à entrega')
     } catch (error: unknown) {
       notify(error instanceof Error ? error.message : 'Não foi possível adicionar o comentário')
     } finally {
-      setCommentSubmitting(false)
+      if (reviewDeliveryId.current === currentDelivery.id) setCommentSubmitting(false)
     }
   }
 
   const toggleResolved = async (id: number) => {
-    if (projectCompleted) return
+    if (projectCompleted || isAlteracao) return
     const comment = comments.find((item) => item.id === id)
     if (!comment) return
     try {
@@ -747,13 +817,14 @@ export function DesignReviewModal({
     }
   }
 
-  const cycleStrokeWidth = () => setStrokeWidth((current) => current === 3 ? 5 : current === 5 ? 8 : 3)
-  const contextAnnotation = pendingAnnotationId ? annotations.find((annotation) => annotation.id === pendingAnnotationId) : undefined
-  const commentFormTitle = pendingPoint ? 'Comentário pontual' : contextAnnotation ? `Comentário sobre: ${annotationLabel(contextAnnotation)}` : 'Comentário geral'
 
   const renderAnnotation = (annotation: ReviewAnnotation | DraftAnnotation) => {
     if (annotation.type === 'text') return (
-      <span className="file-review-art-text" style={{ left: `${annotation.point.x}%`, top: `${annotation.point.y}%`, color: annotation.color }} key={annotation.id}>{annotation.text}</span>
+      <span className={`file-review-art-text${effectiveTool === 'erase' && !commentSubmitting && pageAnnotations.includes(annotation) ? ' review-erasable' : ''}`} onPointerDown={(event) => {
+        if (!event.currentTarget.classList.contains('review-erasable')) return
+        event.stopPropagation()
+        dispatchAnnotation({ type: 'remove', id: annotation.id })
+      }} style={{ left: `${annotation.point.x}%`, top: `${annotation.point.y}%`, color: annotation.color }} key={annotation.id}>{annotation.text}</span>
     )
     if (annotation.type === 'draw') {
       return <polyline key={annotation.id} points={annotation.points.map((point) => `${point.x},${point.y}`).join(' ')} fill="none" stroke={annotation.color} strokeWidth={annotation.width} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
@@ -761,12 +832,85 @@ export function DesignReviewModal({
     const start = annotation.start
     const end = annotation.end
     if (annotation.type === 'arrow') {
-      return <line key={annotation.id} x1={start.x} y1={start.y} x2={end.x} y2={end.y} stroke={annotation.color} strokeWidth={annotation.width} strokeLinecap="round" markerEnd="url(#file-review-arrow-head)" vectorEffect="non-scaling-stroke" />
+      const scaleX = canvasSize.width * zoom / 10000
+      const scaleY = canvasSize.height * zoom / 10000
+      const angle = Math.atan2((end.y - start.y) * scaleY, (end.x - start.x) * scaleX)
+      const wing = Math.max(8, annotation.width * 3)
+      const points = [-Math.PI / 6, Math.PI / 6].map((offset) => ({
+        x: end.x - Math.cos(angle + offset) * wing / scaleX,
+        y: end.y - Math.sin(angle + offset) * wing / scaleY,
+      }))
+      return <g key={annotation.id} fill="none" stroke={annotation.color} strokeWidth={annotation.width} strokeLinecap="round" strokeLinejoin="round">
+        <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} />
+        <polyline points={`${points[0].x},${points[0].y} ${end.x},${end.y} ${points[1].x},${points[1].y}`} />
+      </g>
     }
-    return <rect key={annotation.id} x={Math.min(start.x, end.x)} y={Math.min(start.y, end.y)} width={Math.abs(end.x - start.x)} height={Math.abs(end.y - start.y)} rx="5" fill={`${annotation.color}18`} stroke={annotation.color} strokeWidth={annotation.width} vectorEffect="non-scaling-stroke" />
+    return <rect key={annotation.id} x={Math.min(start.x, end.x)} y={Math.min(start.y, end.y)} width={Math.abs(end.x - start.x)} height={Math.abs(end.y - start.y)} rx=".6" fill="none" stroke={annotation.color} strokeWidth={annotation.width} vectorEffect="non-scaling-stroke" />
   }
 
   const fileUrl = currentDelivery.fileUrl || currentDelivery.thumbnailUrl || null
+  const fileMime = /^(?:data:)([^;,]+)/.exec(fileUrl || '')?.[1] || currentDelivery.contentType?.split(';')[0]
+  const mimeFormat = fileMime?.split('/')[1]?.split('+')[0]
+  const fileFormat = (/\.([a-z\d]{1,8})$/i.exec(cleanName)?.[1] || (fileMime !== 'application/octet-stream' ? mimeFormat : undefined))?.toUpperCase()
+
+  const copyFileLink = async () => {
+    setOpenMenu(null)
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+      notify('Link do arquivo copiado')
+    } catch {
+      notify('Não foi possível copiar o link. Você pode copiá-lo na barra de endereços.')
+    }
+  }
+
+  const shareFileLink = async () => {
+    setOpenMenu(null)
+    if (!navigator.share) {
+      await copyFileLink()
+      return
+    }
+    try {
+      await navigator.share({ title: cleanName, url: window.location.href })
+    } catch (error: unknown) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) await copyFileLink()
+    }
+  }
+
+  const toggleFileFavorite = () => {
+    if (!favoriteKey) return
+    setOpenMenu(null)
+    try {
+      const next = !favorite
+      localStorage.setItem(favoriteKey, String(next))
+      setFavoriteChanges((current) => ({ ...current, [favoriteKey]: next }))
+      notify(next ? 'Arquivo adicionado aos favoritos' : 'Arquivo removido dos favoritos')
+    } catch {
+      notify('Não foi possível atualizar os favoritos')
+    }
+  }
+
+  const downloadFile = async (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const url = event.currentTarget.href
+    if (new URL(url).origin === window.location.origin || /^(blob:|data:)/.test(url)) {
+      setOpenMenu(null)
+      return
+    }
+    event.preventDefault()
+    setOpenMenu(null)
+    try {
+      const response = await fetch(url)
+      if (!response.ok) throw new Error('Falha ao baixar arquivo')
+      const objectUrl = URL.createObjectURL(await response.blob())
+      const download = document.createElement('a')
+      download.href = objectUrl
+      download.download = cleanName
+      download.click()
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    } catch {
+      notify('Não foi possível baixar o arquivo. Tente abri-lo em uma nova aba.')
+    }
+  }
+
   const typeLabel = kind === 'copy' ? 'Copy' : kind === 'pdf' ? 'PDF' : kind === 'video' ? 'Vídeo' : kind === 'image' ? 'Imagem' : 'Arquivo'
   const copyContent = parseCopyContent(currentDelivery.textContent)
   const copyText = copyContent.plainText || 'O conteúdo desta entrega ainda não foi informado.'
@@ -775,14 +919,8 @@ export function DesignReviewModal({
     const image = event.currentTarget
     if (!image.naturalWidth || !image.naturalHeight) return
     setFileLoadError(false)
-    const scale = Math.min(1, 2000 / Math.max(image.naturalWidth, image.naturalHeight))
-    const size = { width: Math.round(image.naturalWidth * scale), height: Math.round(image.naturalHeight * scale) }
+    const size = { width: image.naturalWidth, height: image.naturalHeight }
     setCanvasSize(size)
-    const stage = artStageRef.current
-    if (stage) {
-      const fittedZoom = Math.min(100, ((stage.clientWidth - 36) / size.width) * 100, ((stage.clientHeight - 36) / size.height) * 100)
-      setZoom(Math.max(15, Math.floor(fittedZoom)))
-    }
   }
 
   const deliveryContent = kind === 'image' && fileUrl && !fileLoadError ? (
@@ -795,19 +933,7 @@ export function DesignReviewModal({
       altName={cleanName}
       currentPage={pdfPage}
       zoom={zoom}
-      onDimensions={({ width, height }) => {
-        setCanvasSize({ width, height })
-        if (!hasInitialZoomFittedRef.current) {
-          const stage = artStageRef.current
-          if (stage && stage.clientWidth > 0 && stage.clientHeight > 0) {
-            const availableW = Math.max(120, stage.clientWidth - 56)
-            const availableH = Math.max(120, stage.clientHeight - 86)
-            const fittedZoom = Math.min(100, (availableW / width) * 100, (availableH / height) * 100)
-            setZoom(Math.max(10, Math.floor(fittedZoom)))
-            hasInitialZoomFittedRef.current = true
-          }
-        }
-      }}
+      onDimensions={({ width, height }) => setCanvasSize((size) => size.width === width && size.height === height ? size : { width, height })}
       onNumPages={(num) => {
         setPdfNumPages(num)
       }}
@@ -883,141 +1009,24 @@ export function DesignReviewModal({
     <div className="file-review-file-fallback"><FileText size={54} /><h2>{cleanName}</h2><p>Este formato não possui visualização no navegador.</p>{fileUrl && <a href={fileUrl} target="_blank" rel="noreferrer"><Download size={17} /> Baixar arquivo para revisar</a>}</div>
   )
 
-  return createPortal(
-    <>
-    <div className={`file-review-modal file-review-modal--${kind}${closing ? ' file-review-modal--closing' : ''}`} role="dialog" aria-modal="true" aria-label="Revisão de entrega">
-      <div className="file-review-shell">
+  return (
+    <section ref={reviewPageRef} className="file-review-page" tabIndex={-1} aria-label="Revisão de entrega">
+      <div className="file-review-shell" onPointerDown={(event) => {
+        if (openMenu && !(event.target as Element).closest('.review-menu-anchor')) setOpenMenu(null)
+      }}>
         <header className="file-review-topbar">
           <div className="file-review-topline">
             <div className="file-review-breadcrumbs">
-              <button type="button">Chat</button><button type="button">Entregas</button><i />
               <strong title={isCollection ? `${collectionTitle} · ${cleanName}` : cleanName}>{isCollection ? collectionTitle : cleanName}</strong>
-              <span className="file-review-kind">{isCollection ? `${activeCollectionItem?.label || 'Item'} · ${collectionIndex + 1}/${collectionItems.length}` : typeLabel}</span>
-              <span className={`file-review-status${(isCollection ? collectionApproved : isApproved) ? ' is-approved' : isAlteracao ? ' is-alteracao' : ''}`}>{(isCollection ? collectionApproved : isApproved) ? 'Aprovado' : isAlteracao ? 'Em alteração' : 'Aguardando aprovação'}</span><i />
-              {!isAlteracao && (
-                totalFeedbackCount > 0 && !isApproved ? (
-                  <button
-                    type="button"
-                    className="file-review-submit-changes-topbar"
-                    disabled={submittingChanges || projectCompleted}
-                    onClick={() => setChangesConfirmOpen(true)}
-                    title="Enviar anotações para alteração"
-                  >
-                    <img src={figmaAsset('design_review.imgGardenReloadFill16')} alt="" />
-                    <span>Enviar para alteração</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="file-review-approve"
-                    disabled={approvalSubmitting || projectCompleted}
-                    onClick={() => {
-                      if (isCollection ? collectionApproved : isApproved) void revokeApproval()
-                      else setApprovalFeedbackOpen(true)
-                    }}
-                  >
-                    <img src={figmaAsset('design_review.imgGroup')} alt="" />
-                    <span>{(isCollection ? collectionApproved : isApproved) ? 'Aprovado' : projectCompleted ? 'Revisão encerrada' : isCollection ? `Aprovar ${collectionName}` : 'Marcar como aprovado'}</span>
-                  </button>
-                )
-              )}
-            </div>
-            <div className="file-review-topline-actions">
-              {fileUrl && (
-                <a
-                  href={fileUrl}
-                  download={cleanName}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="file-review-topline-download"
-                  title="Baixar arquivo original"
-                >
-                  <Download size={15} />
-                  <span>Baixar</span>
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={closeModal}
-                className="file-review-topline-close"
-                aria-label="Fechar revisão"
-                title="Fechar revisão (Esc)"
-              >
-                <X size={19} />
-              </button>
-            </div>
-          </div>
-          <div className="file-review-controls">
-            <div className="file-review-left-controls">
-              {isCollection && activeCollectionItem && (
-                <div className="file-review-collection-nav" role="group" aria-label={`Navegação ${collectionName === 'carrossel' ? 'do' : 'da'} ${collectionName}`}>
-                  <button
-                    type="button"
-                    disabled={collectionIndex <= 0}
-                    onClick={() => setCurrentDelivery(collectionItems[collectionIndex - 1].delivery)}
-                    aria-label="Card anterior"
-                  ><ChevronLeft size={17} /></button>
-                  <span title={cleanName}><strong>{activeCollectionItem.label}</strong><small>{collectionIndex + 1} de {collectionItems.length} · {approvedCollectionCount} aprovados</small></span>
-                  <button
-                    type="button"
-                    disabled={collectionIndex >= collectionItems.length - 1}
-                    onClick={() => setCurrentDelivery(collectionItems[collectionIndex + 1].delivery)}
-                    aria-label="Próximo card"
-                  ><ChevronRight size={17} /></button>
-                </div>
-              )}
-
-              {isCollection && <i className="file-review-divider" />}
-
-              {hasRail && (
-                <button
-                  type="button"
-                  className={railVisible ? 'active' : ''}
-                  onClick={() => setRailVisible((value) => !value)}
-                  aria-label="Alternar miniatura"
-                  title="Miniatura"
-                >
-                  <img src={figmaAsset('design_review.imgPhSidebarBold')} alt="" />
-                </button>
-              )}
-
-              {kind === 'pdf' && pdfNumPages > 1 && (
-                <div className="file-review-pdf-page-controls">
-                  <button
-                    type="button"
-                    disabled={pdfPage <= 1}
-                    onClick={() => setPdfPage((p) => Math.max(1, p - 1))}
-                    aria-label="Página anterior"
-                    title="Página anterior"
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-                  <span className="file-review-pdf-page-label">
-                    Pág. <b>{pdfPage}</b> / {pdfNumPages}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={pdfPage >= pdfNumPages}
-                    onClick={() => setPdfPage((p) => Math.min(pdfNumPages, p + 1))}
-                    aria-label="Próxima página"
-                    title="Próxima página"
-                  >
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-              )}
-
-              {(hasRail || (kind === 'pdf' && pdfNumPages > 1)) && (
-                <i className="file-review-divider" />
-              )}
-
+              <span className={`file-review-status${(isCollection ? collectionApproved : isApproved) ? ' is-approved' : isAlteracao ? ' is-alteracao' : ''}`}>{(isCollection ? collectionApproved : isApproved) ? 'Aprovado' : isAlteracao ? 'Em alteração' : 'Em revisão'}</span>
               {sortedVersions.length > 1 ? (
                 <label className="file-review-select file-review-version">
                   <select
+                    disabled={commentSubmitting}
                     value={currentDelivery.id}
                     onChange={(e) => {
                       const next = sortedVersions.find((item) => item.id === Number(e.target.value))
-                      if (next) setCurrentDelivery(next)
+                      if (next) onDeliveryChange(next)
                     }}
                     aria-label="Versão do material"
                   >
@@ -1032,137 +1041,117 @@ export function DesignReviewModal({
                 <span className="file-review-current-version">{currentDelivery.version || `Versão ${activeVersion}`}</span>
               )}
 
-              <i className="file-review-divider" />
-
-              <button
-                type="button"
-                className={effectiveTool === 'pan' ? 'active' : ''}
-                onClick={() => chooseTool('pan')}
-                aria-pressed={effectiveTool === 'pan'}
-                aria-label="Mover arquivo"
-                title="Mover arquivo (Pan)"
-              >
-                <Hand size={18} />
-              </button>
-
-              <label className="file-review-select file-review-zoom">
-                <select
-                  value={zoom}
-                  onChange={(event) => {
-                    const val = event.target.value
-                    if (val === 'fit') {
-                      const stage = artStageRef.current
-                      if (stage && canvasSize.width && canvasSize.height) {
-                        const availableW = Math.max(120, stage.clientWidth - 56)
-                        const availableH = Math.max(120, stage.clientHeight - 86)
-                        const fittedZoom = Math.min(100, (availableW / canvasSize.width) * 100, (availableH / canvasSize.height) * 100)
-                        setZoom(Math.max(10, Math.floor(fittedZoom)))
-                      }
-                    } else {
-                      setZoom(Number(val))
-                    }
+            </div>
+            <div className="file-review-topline-actions">
+              {!isAlteracao && (
+                <button
+                  type="button"
+                  className="review-icon review-approve-action"
+                  disabled={approvalSubmitting || projectCompleted || commentSubmitting}
+                  onClick={() => {
+                    if (isCollection ? collectionApproved : isApproved) void revokeApproval()
+                    else setApprovalFeedbackOpen(true)
                   }}
-                  aria-label="Zoom"
+                  aria-label={(isCollection ? collectionApproved : isApproved) ? 'Aprovado' : projectCompleted ? 'Revisão encerrada' : isCollection ? `Aprovar ${collectionName}` : 'Marcar como aprovado'}
+                  title={(isCollection ? collectionApproved : isApproved) ? 'Aprovado' : 'Aprovar entrega'}
                 >
-                  <option value="fit">Ajustar à tela</option>
-                  {![25, 50, 75, 100, 125, 150, 200].includes(zoom) && <option value={zoom}>{zoom}%</option>}
-                  <option value="25">25%</option>
-                  <option value="50">50%</option>
-                  <option value="75">75%</option>
-                  <option value="100">100%</option>
-                  <option value="125">125%</option>
-                  <option value="150">150%</option>
-                  <option value="200">200%</option>
-                </select>
-              </label>
-
-              {/* ANNOTATION TOOLBAR DIRECTLY NEXT TO VERSION */}
-              {projectCompleted ? (
-                <>
-                  <i className="file-review-divider" />
-                  <div className="file-review-review-closed" role="status"><LockKeyhole size={16} /> Revisão encerrada</div>
-                </>
-              ) : isAlteracao ? null : supportsCanvas ? (
-                <>
-                  <i className="file-review-divider" />
-                  <div className={`file-review-annotation-toolbar${brushOpen ? ' is-expanded' : ''}`} role="toolbar" aria-label="Ferramentas de anotação">
-                    <div className="file-review-primary-tools">
-                      <button type="button" className={activeTool === 'point' ? 'active' : ''} onClick={() => chooseTool('point')} aria-pressed={activeTool === 'point'} aria-label="Comentário pontual" title="Comentário pontual: clique na arte">
-                        <span className="file-review-point-tool"><MessageSquare size={19} /><MousePointer2 size={11} /></span>
+                  <CircleCheck size={17} />
+                  <span>{(isCollection ? collectionApproved : isApproved) ? 'Aprovado' : 'Aprovar'}</span>
+                </button>
+              )}
+              {(previousDelivery || nextDelivery) && (
+                <div className="review-file-navigation" role="group" aria-label="Navegação entre arquivos">
+                  <button className="review-icon" type="button" disabled={commentSubmitting || !previousDelivery} onClick={() => previousDelivery && onDeliveryChange(previousDelivery)} aria-label="Arquivo anterior" title="Arquivo anterior"><ArrowLeft size={17} /></button>
+                  <button className="review-icon" type="button" disabled={commentSubmitting || !nextDelivery} onClick={() => nextDelivery && onDeliveryChange(nextDelivery)} aria-label="Próximo arquivo" title="Próximo arquivo"><ArrowRight size={17} /></button>
+                </div>
+              )}
+              <button className="review-icon review-header-shortcut" type="button" onClick={onOpenProjectDesigns} disabled={commentSubmitting} aria-label="Abrir galeria de designs" title="Designs"><DesignReviewIcon name="designs" size={19} /><span>Designs</span></button>
+              <button className="review-icon review-header-shortcut" type="button" onClick={onOpenProjectChat} disabled={commentSubmitting} aria-label="Abrir chat do projeto" title="Mensagens"><DesignReviewIcon name="messages" size={19} /><span>Mensagens</span></button>
+              <span className="review-header-divider" />
+              <div className="review-menu-anchor">
+                <button className="review-icon" type="button" aria-expanded={openMenu === 'actions'} onClick={() => setOpenMenu(openMenu === 'actions' ? null : 'actions')} aria-label="Opções do arquivo" title="Opções do arquivo"><Ellipsis size={19} /></button>
+                {openMenu === 'actions' && (
+                  <div className="review-menu review-menu--actions">
+                    {fileUrl && <>
+                      <a href={fileUrl} download={cleanName} onClick={downloadFile}><Download size={15} /> Baixar {fileFormat && <small>{fileFormat}</small>}</a>
+                      <a href={fileUrl} target="_blank" rel="noreferrer" onClick={() => setOpenMenu(null)}><ExternalLink size={15} /> Abrir em nova aba</a>
+                    </>}
+                    <button type="button" onClick={() => void shareFileLink()}><Share2 size={15} /> Compartilhar</button>
+                    <button type="button" onClick={() => void copyFileLink()}><Link2 size={15} /> Copiar link</button>
+                    <button type="button" disabled={!favoriteKey} onClick={toggleFileFavorite}><Bookmark size={15} fill={favorite ? 'currentColor' : 'none'} /> {favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}</button>
+                    <span className="review-action-divider" />
+                    <button type="button" onClick={() => { setCommentsOpen((value) => !value); setOpenMenu(null) }}>
+                      <PanelRight size={15} /> {commentsOpen ? 'Ocultar comentários' : 'Mostrar comentários'}
+                    </button>
+                    {!isAlteracao && !isApproved && totalFeedbackCount > 0 && (
+                      <button type="button" disabled={submittingChanges || projectCompleted || commentSubmitting} onClick={() => { setOpenMenu(null); setChangesConfirmOpen(true) }}>
+                        <RotateCcw size={15} /> Enviar para alteração
                       </button>
-                      <button type="button" className={activeTool === 'general' ? 'active' : ''} onClick={() => chooseTool('general')} aria-pressed={activeTool === 'general'} aria-label="Comentário geral" title="Comentário geral"><MessageSquareText size={19} /></button>
-                      <button type="button" className={brushOpen ? 'active' : ''} onClick={toggleBrushTools} aria-expanded={brushOpen} aria-label="Ferramentas de marcação" title="Desenhar e marcar"><Brush size={19} /></button>
-                    </div>
-
-                    {brushOpen && (
-                      <div className="file-review-brush-options" aria-label="Opções do pincel">
-                        <div className="file-review-color-options" role="group" aria-label="Cor da anotação">
-                          {annotationColors.map((color) => <button type="button" className={inkColor === color ? 'active' : ''} style={{ '--annotation-color': color } as CSSProperties} onClick={() => setInkColor(color)} aria-label={`Usar cor ${color}`} aria-pressed={inkColor === color} key={color}><i /></button>)}
-                        </div>
-                        <i />
-                        <button type="button" className="file-review-stroke" onClick={cycleStrokeWidth} aria-label={`Espessura ${strokeWidth} pixels`} title="Alterar espessura"><AlignJustify size={18} /><small>{strokeWidth}</small></button>
-                        <button type="button" className={activeTool === 'draw' ? 'active' : ''} onClick={() => chooseTool('draw')} aria-pressed={activeTool === 'draw'} aria-label="Desenho livre" title="Desenho livre"><Brush size={18} /></button>
-                        <button type="button" className={activeTool === 'text' ? 'active' : ''} onClick={() => chooseTool('text')} aria-pressed={activeTool === 'text'} aria-label="Adicionar texto" title="Adicionar texto"><Type size={18} /></button>
-                        <button type="button" className={activeTool === 'rectangle' ? 'active' : ''} onClick={() => chooseTool('rectangle')} aria-pressed={activeTool === 'rectangle'} aria-label="Destacar área" title="Destacar área"><Square size={18} /></button>
-                        <button type="button" className={activeTool === 'arrow' ? 'active' : ''} onClick={() => chooseTool('arrow')} aria-pressed={activeTool === 'arrow'} aria-label="Adicionar seta" title="Adicionar seta"><ArrowUpRight size={19} /></button>
-                        <i />
-                        <button type="button" onClick={() => dispatchAnnotation({ type: 'undo' })} disabled={annotationHistory.index === 0} aria-label="Desfazer anotação" title="Desfazer"><Undo2 size={18} /></button>
-                        <button type="button" onClick={() => dispatchAnnotation({ type: 'redo' })} disabled={annotationHistory.index === annotationHistory.snapshots.length - 1} aria-label="Refazer anotação" title="Refazer"><Redo2 size={18} /></button>
-                      </div>
                     )}
                   </div>
-                </>
-              ) : (
-                <>
-                  <i className="file-review-divider" />
-                  <div className="file-review-delivery-actions">
-                    <button type="button" className="file-review-general-comment" onClick={() => chooseTool('general')}>
-                      <MessageSquareText size={16} /> Comentar entrega
-                    </button>
-                  </div>
-                </>
-              )}
+                )}
+              </div>
+              <button type="button" onClick={onClose} className="review-icon" aria-label="Fechar revisão" title="Fechar revisão (Esc)"><X size={19} /></button>
             </div>
+          </div>
+          <div className="review-secondary">
+            {hasRail && (
+              <button className="review-icon review-thumbnails-toggle" type="button" aria-pressed={railVisible} onClick={() => setRailVisible((value) => !value)} title="Miniaturas" aria-label="Alternar miniaturas">
+                <DesignReviewIcon name="pages" />
+              </button>
+            )}
+              {isCollection && activeCollectionItem && (
+                <div className="file-review-collection-nav" role="group" aria-label={`Navegação ${collectionName === 'carrossel' ? 'do' : 'da'} ${collectionName}`}>
+                  <span title={cleanName}><strong>{activeCollectionItem.label}</strong><small>{collectionIndex + 1} de {collectionItems.length} · {approvedCollectionCount} aprovados</small></span>
+                </div>
+              )}
+
+              {!isCollection && kind === 'pdf' && pdfNumPages > 1 && (
+                <div className="file-review-pdf-page-controls" role="group" aria-label="Navegação do PDF">
+                  <button type="button" onClick={() => openPdfPage(pdfPage - 1)} disabled={commentSubmitting || pdfPage <= 1} aria-label="Página anterior"><ChevronLeft size={16} /></button>
+                  <span className="file-review-pdf-page-label">Pág. <b>{pdfPage}</b> / {pdfNumPages}</span>
+                  <button type="button" onClick={() => openPdfPage(pdfPage + 1)} disabled={commentSubmitting || pdfPage >= pdfNumPages} aria-label="Próxima página"><ChevronRight size={16} /></button>
+                </div>
+              )}
           </div>
         </header>
 
-        {hasRail && (
-          <aside className={`file-review-rail${railVisible ? '' : ' is-hidden'}`} aria-label="Navegação de páginas">
+        {hasRail && railVisible && (
+          <aside className="file-review-rail" aria-label={isCollection ? 'Miniaturas da coleção' : 'Miniaturas do arquivo'}>
             <div className="file-review-rail-list">
-              {Array.from({ length: pdfNumPages }, (_, i) => i + 1).map((pageNum) => {
-                const isSelected = pageNum === pdfPage;
-                return (
-                  <button
-                    key={pageNum}
-                    type="button"
-                    className={`file-review-rail-page ${isSelected ? 'active' : ''}`}
-                    onClick={() => setPdfPage(pageNum)}
-                    title={`Página ${pageNum}`}
-                  >
-                    <PdfPageThumb pdfDoc={pdfDoc} pageNum={pageNum} />
-                    <span>
-                      <b>{pageNum}</b>
-                      <small>{isSelected ? 'Atual' : `Pág. ${pageNum}`}</small>
-                    </span>
-                  </button>
-                );
-              })}
+              {isCollection ? collectionItems.map((item, index) => (
+                <button type="button" key={item.delivery.id} disabled={commentSubmitting} className={`file-review-rail-page${index === collectionIndex ? ' active' : ''}`} aria-current={index === collectionIndex ? 'true' : undefined} onClick={() => onDeliveryChange(item.delivery)} title={item.label}>
+                  {(item.delivery.thumbnailUrl || item.delivery.fileUrl) ? <img src={item.delivery.thumbnailUrl || item.delivery.fileUrl || ''} alt="" /> : <FileText size={24} />}
+                  <span>{item.label}</span>
+                </button>
+              )) : kind === 'pdf' ? Array.from({ length: pdfNumPages }, (_, index) => index + 1).map((pageNum) => (
+                <button type="button" key={pageNum} disabled={commentSubmitting} className={`file-review-rail-page${pageNum === pdfPage ? ' active' : ''}`} aria-current={pageNum === pdfPage ? 'page' : undefined} onClick={() => openPdfPage(pageNum)} title={`Página ${pageNum}`}>
+                  <PdfPageThumb pdfDoc={pdfDoc} pageNum={pageNum} />
+                  <span>Página {pageNum}</span>
+                </button>
+              )) : (
+                <div className="file-review-rail-page active">{fileUrl && !fileLoadError ? <img src={fileUrl} alt="" /> : <FileText size={24} />}<span>1</span></div>
+              )}
             </div>
           </aside>
         )}
 
-        <main ref={artStageRef} className={`file-review-art-stage${hasRail && railVisible ? '' : ' is-expanded'} is-${effectiveTool}${isPanning ? ' is-panning' : ''}`}>
+        <div ref={artStageRef} className={`file-review-art-stage${isCollection || (kind === 'pdf' && pdfNumPages > 1) ? ' has-page-nav' : ''}${railVisible && hasRail ? ' has-rail' : ''}${commentsOpen ? ' has-comments' : ''} is-${effectiveTool}${isPanning ? ' is-panning' : ''}`}>
           <div
-            className={`file-review-art file-review-art--v${activeVersion}${artReady ? ' is-ready' : ' is-transitioning'}`}
+            className={`file-review-art file-review-art--v${activeVersion}`}
             ref={artRef}
             style={{ width: canvasSize.width * zoom / 100, height: canvasSize.height * zoom / 100 }}
             onPointerDown={supportsCanvas ? beginArtInteraction : undefined}
             onPointerMove={supportsCanvas ? continueArtInteraction : undefined}
             onPointerUp={supportsCanvas ? finishArtInteraction : undefined}
-            onPointerCancel={supportsCanvas ? finishArtInteraction : undefined}
+            onPointerCancel={() => {
+              panStartRef.current = null
+              setIsPanning(false)
+              setDraftAnnotation(null)
+            }}
             onKeyDown={(event) => {
               if (event.target !== event.currentTarget) return
-              if (event.key !== 'Enter') return
+              if (event.key !== 'Enter' || !canComment || commentSubmitting) return
               if (effectiveTool === 'point') {
                 event.preventDefault()
                 setPendingPoint({ x: 50, y: 50 })
@@ -1180,11 +1169,17 @@ export function DesignReviewModal({
           >
             {deliveryContent}
             {supportsCanvas && <svg className="file-review-annotation-layer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <defs><marker id="file-review-arrow-head" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,7 L6,3.5 z" fill="context-stroke" /></marker></defs>
               {visibleAnnotations.filter((annotation) => annotation.type !== 'text').map(renderAnnotation)}
+              {pageAnnotations.filter((annotation) => annotation.type !== 'text').map((annotation) => (
+                <g key={annotation.id} className={effectiveTool === 'erase' && !commentSubmitting ? 'review-erasable' : undefined} onPointerDown={(event) => {
+                  if (effectiveTool !== 'erase' || commentSubmitting) return
+                  event.stopPropagation()
+                  dispatchAnnotation({ type: 'remove', id: annotation.id })
+                }}>{renderAnnotation(annotation)}</g>
+              ))}
               {draftAnnotation && renderAnnotation(draftAnnotation)}
             </svg>}
-            {supportsCanvas && visibleAnnotations.filter((annotation): annotation is TextAnnotation => annotation.type === 'text').map(renderAnnotation)}
+            {supportsCanvas && [...visibleAnnotations, ...pageAnnotations].filter((annotation): annotation is TextAnnotation => annotation.type === 'text').map(renderAnnotation)}
             {supportsCanvas && pointedComments.map((comment) => (
               <button
                 type="button"
@@ -1210,6 +1205,8 @@ export function DesignReviewModal({
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation()
+                    if (!canComment || commentSubmitting) return
+                    chooseTool('point')
                     setSelectedSnippet(activeTextSelection.text)
                     setPendingPoint(activeTextSelection.point)
                     setActiveTextSelection(null)
@@ -1224,18 +1221,6 @@ export function DesignReviewModal({
             )}
             {supportsCanvas && !projectCompleted && pendingPoint && <span className="file-review-pin is-pending" style={{ left: `${pendingPoint.x}%`, top: `${pendingPoint.y}%` }}><span>{allVersionPointedComments.length + 1}</span></span>}
 
-            {!projectCompleted && pendingPoint && <form className={`file-review-inline-comment${pendingPoint.x > 62 ? ' is-left' : ''}`} style={{ left: `${pendingPoint.x}%`, top: `${Math.min(78, Math.max(12, pendingPoint.y))}%` }} onPointerDown={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} onSubmit={addComment}>
-              <header><strong>Comentário neste ponto</strong><button type="button" onClick={() => { setPendingPoint(null); setSelectedSnippet(null); }} aria-label="Cancelar comentário pontual"><X size={18} /></button></header>
-              {selectedSnippet && (
-                <div className="file-review-comment-snippet-badge">
-                  <span><strong>Trecho:</strong> "{selectedSnippet}"</span>
-                  <button type="button" onClick={() => setSelectedSnippet(null)} title="Remover trecho"><X size={12} /></button>
-                </div>
-              )}
-              <textarea ref={inlineCommentInputRef} value={commentDraft} onChange={(event) => setCommentDraft(event.target.value)} placeholder={selectedSnippet ? "O que ajustar neste trecho?" : "O que precisa ser ajustado aqui?"} aria-label="Comentário neste ponto" />
-              <footer><span>Vinculado à versão {activeVersion}</span><button type="submit" disabled={!commentDraft.trim() || commentSubmitting}>{commentSubmitting ? 'Enviando...' : 'Comentar'}</button></footer>
-            </form>}
-
             {!projectCompleted && textEditor && <form className={`file-review-text-editor${textEditor.point.x > 72 ? ' is-left' : ''}`} style={{ left: `${textEditor.point.x}%`, top: `${textEditor.point.y}%`, color: inkColor }} onPointerDown={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} onSubmit={submitTextAnnotation}>
               <input ref={textInputRef} value={textEditor.value} onChange={(event) => setTextEditor({ ...textEditor, value: event.target.value })} placeholder="Digite a orientação" aria-label="Texto na arte" />
               <button type="submit" disabled={!textEditor.value.trim()}>Adicionar</button>
@@ -1244,9 +1229,80 @@ export function DesignReviewModal({
           </div>
 
 
-        </main>
+        </div>
 
-        <aside className="file-review-comments" ref={commentsPanelRef}>
+        {supportsCanvas && (
+          <div className="review-zoom-dock" role="group" aria-label="Zoom">
+            <button className="review-icon" type="button" disabled={zoom <= 1} onClick={() => { setFitToStage(false); setZoom(Math.max(1, Math.min(zoom - 1, Math.round(zoom / 1.25)))) }} aria-label="Reduzir zoom" title="Reduzir zoom"><Minus size={16} /></button>
+            <button className="review-zoom-value" type="button" onClick={() => { setFitToStage(true); artStageRef.current?.scrollTo(0, 0) }} aria-label={`Ajustar à tela, zoom atual ${zoom}%`} title="Ajustar à tela">{zoom}%</button>
+            <button className="review-icon" type="button" disabled={zoom >= 400} onClick={() => { setFitToStage(false); setZoom(Math.min(400, Math.max(zoom + 1, Math.round(zoom * 1.25)))) }} aria-label="Aumentar zoom" title="Aumentar zoom"><Plus size={16} /></button>
+          </div>
+        )}
+
+        <div className={`review-dock${commentsOpen ? ' has-comments' : ''}`}>
+          {canComment && (pendingPoint || generalComposerOpen || (annotationComposerOpen && pageAnnotations.length > 0)) && (
+            <form className={`review-composer${pendingPoint ? ' review-composer--point' : ''}`} style={pendingPoint && pointComposerPosition ? pointComposerPosition : undefined} onSubmit={addComment}>
+              {selectedSnippet && <blockquote>{selectedSnippet}</blockquote>}
+              <textarea
+                ref={pendingPoint ? inlineCommentInputRef : commentInputRef}
+                value={commentDraft}
+                onChange={(event) => setCommentDraft(event.target.value)}
+                placeholder={pendingPoint ? 'Comente neste ponto…' : annotationComposerOpen ? 'O que deve mudar aqui?' : 'Comente sobre o arquivo…'}
+                aria-label={pendingPoint ? 'Comentário neste ponto' : 'Novo comentário'}
+                readOnly={commentSubmitting}
+              />
+              <button className="review-icon review-composer-close" type="button" onClick={closeComposer} disabled={commentSubmitting} aria-label="Cancelar comentário" title="Cancelar comentário"><X size={15} /></button>
+              <footer>
+                <div className="review-composer-format" role="group" aria-label="Formatar comentário">
+                  <button className="review-icon" type="button" disabled={commentSubmitting} onClick={() => insertCommentText((text) => `**${text || 'texto'}**`)} aria-label="Negrito" title="Negrito"><Bold size={15} /></button>
+                  <button className="review-icon" type="button" disabled={commentSubmitting} onClick={() => insertCommentText((text) => `*${text || 'texto'}*`)} aria-label="Itálico" title="Itálico"><Italic size={15} /></button>
+                  <button className="review-icon" type="button" disabled={commentSubmitting} onClick={() => insertCommentText((text) => (text || 'Item').split('\n').map((line) => `• ${line}`).join('\n'))} aria-label="Lista" title="Lista"><List size={16} /></button>
+                  <div className="review-menu-anchor">
+                    <button className="review-icon" type="button" disabled={commentSubmitting} aria-expanded={openMenu === 'emoji'} onClick={() => setOpenMenu(openMenu === 'emoji' ? null : 'emoji')} aria-label="Inserir emoji" title="Inserir emoji"><Smile size={16} /></button>
+                    {openMenu === 'emoji' && <div className="review-menu review-menu--emoji">{['👍', '👏', '🙌', '✨', '❤️'].map((emoji) => <button type="button" key={emoji} onClick={() => { insertCommentText((text) => text + emoji); setOpenMenu(null) }}>{emoji}</button>)}</div>}
+                  </div>
+                </div>
+                <button type="submit" disabled={!commentDraft.trim() || commentSubmitting} aria-label="Enviar comentário" title="Enviar comentário"><ArrowUp size={17} /></button>
+              </footer>
+            </form>
+          )}
+
+          {canComment && brushOpen && (
+            <div className="review-tool-dock review-tool-dock--markup" role="toolbar" aria-label="Opções de marcação">
+              <div className="review-menu-anchor">
+                <button className="review-icon" type="button" aria-expanded={openMenu === 'color'} onClick={() => setOpenMenu(openMenu === 'color' ? null : 'color')} aria-label="Cor da anotação" title="Cor da anotação"><i className="review-swatch" style={{ background: inkColor }} /></button>
+                {openMenu === 'color' && <div className="review-menu" role="group" aria-label="Cores da anotação">{annotationColors.map((color) => <button type="button" key={color.value} aria-pressed={inkColor === color.value} onClick={() => { setInkColor(color.value); setOpenMenu(null) }}><i className="review-swatch" style={{ background: color.value }} />{color.name}</button>)}</div>}
+              </div>
+              <div className="review-menu-anchor">
+                <button className="review-icon" type="button" aria-expanded={openMenu === 'width'} onClick={() => setOpenMenu(openMenu === 'width' ? null : 'width')} aria-label={`Espessura ${strokeWidth} pixels`} title="Espessura da linha"><AlignJustify size={17} /></button>
+                {openMenu === 'width' && <div className="review-menu" role="group" aria-label="Espessuras da linha">{strokeWidths.map((width) => <button type="button" key={width} aria-pressed={strokeWidth === width} onClick={() => { setStrokeWidth(width); setOpenMenu(null) }}><i style={{ height: width }} />{width} px</button>)}</div>}
+              </div>
+              <span className="review-tool-divider" />
+              <button className="review-icon" type="button" onClick={() => chooseTool('draw')} aria-pressed={activeTool === 'draw'} aria-label="Desenho livre" title="Desenho livre"><DesignReviewIcon name="pencil" size={17} /></button>
+              <button className="review-icon" type="button" onClick={() => chooseTool('erase')} aria-pressed={activeTool === 'erase'} aria-label="Apagar marcação do rascunho" title="Apagar marcação do rascunho"><Delete size={17} /></button>
+              <button className="review-icon" type="button" onClick={() => chooseTool('rectangle')} aria-pressed={activeTool === 'rectangle'} aria-label="Destacar área" title="Destacar área"><Square size={17} /></button>
+              <button className="review-icon" type="button" onClick={() => chooseTool('arrow')} aria-pressed={activeTool === 'arrow'} aria-label="Adicionar seta" title="Adicionar seta"><ArrowUpRight size={18} /></button>
+              <button className="review-icon" type="button" onClick={() => chooseTool('text')} aria-pressed={activeTool === 'text'} aria-label="Adicionar texto" title="Adicionar texto"><Type size={17} /></button>
+              <span className="review-tool-divider" />
+              <button className="review-icon" type="button" onClick={() => { dispatchAnnotation({ type: 'undo' }); setAnnotationComposerOpen(true) }} disabled={commentSubmitting || annotationHistory.index === 0} aria-label="Desfazer anotação" title="Desfazer"><Undo2 size={17} /></button>
+              <button className="review-icon" type="button" onClick={() => { dispatchAnnotation({ type: 'redo' }); setAnnotationComposerOpen(true) }} disabled={commentSubmitting || annotationHistory.index === annotationHistory.snapshots.length - 1} aria-label="Refazer anotação" title="Refazer"><Redo2 size={17} /></button>
+            </div>
+          )}
+
+          {canComment ? (
+            <div className="review-tool-dock" role="toolbar" aria-label="Ferramentas de anotação">
+              {supportsCanvas && <>
+                <button className="review-icon" type="button" onClick={() => chooseTool('pan')} aria-pressed={effectiveTool === 'pan'} aria-label="Mover arquivo" title="Mover arquivo"><DesignReviewIcon name="hand" /></button>
+                <span className="review-tool-divider" />
+                <button className="review-icon" type="button" onClick={() => chooseTool('point')} aria-pressed={effectiveTool === 'point'} aria-label="Comentário pontual" title="Fixar comentário (C)"><DesignReviewIcon name="pointComment" size={19} /></button>
+              </>}
+              <button className="review-icon" type="button" onClick={() => chooseTool('general')} aria-pressed={generalComposerOpen} aria-label={supportsCanvas ? 'Comentário geral' : 'Comentar entrega'} title="Comentar o arquivo"><DesignReviewIcon name="fileComment" /></button>
+              {supportsCanvas && <button className="review-icon" type="button" onClick={toggleBrushTools} aria-expanded={brushOpen} aria-pressed={brushOpen} aria-label="Ferramentas de marcação" title="Desenhar e marcar"><DesignReviewIcon name="pencil" /></button>}
+            </div>
+          ) : projectCompleted && <div className="file-review-review-closed" role="status"><LockKeyhole size={16} /> Projeto concluído · revisão encerrada</div>}
+        </div>
+
+        <aside className="file-review-comments" ref={commentsPanelRef} hidden={!commentsOpen} aria-label="Comentários da entrega">
           <div className="file-review-filters"><button type="button" className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>Todos</button><button type="button" className={filter === 'open' ? 'active' : ''} onClick={() => setFilter('open')}>Aberto</button><button type="button" className={filter === 'resolved' ? 'active' : ''} onClick={() => setFilter('resolved')}>Resolvido</button></div>
           <div className="file-review-comment-list">
             {reviewLoading && <p className="file-review-comments-empty">Carregando comentários...</p>}
@@ -1272,7 +1328,6 @@ export function DesignReviewModal({
                     </span>
                     {!projectCompleted && !isAlteracao && (
                       <span>
-                        <button type="button" aria-label="Mais opções do comentário"><img src={figmaAsset('design_review.imgTablerDots1')} alt="" /></button>
                         <button type="button" onClick={() => void toggleResolved(comment.id)} aria-label={comment.resolved ? 'Reabrir comentário' : 'Resolver comentário'}><img src={figmaAsset('design_review.imgGroup2')} alt="" /></button>
                       </span>
                     )}
@@ -1292,31 +1347,16 @@ export function DesignReviewModal({
                       <span>“{parsed.snippet}”</span>
                     </div>
                   )}
-                  <p>{parsed.cleanText}</p>
-                  {!projectCompleted && !isAlteracao && <button type="button" className="file-review-reply"><img src={figmaAsset('design_review.imgMaterialSymbolsReplyRounded')} alt="" />Responder</button>}
+                  <p>{parsed.cleanText.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/).map((part, index) => (
+                    part.startsWith('**') && part.endsWith('**') && part.length > 4 ? <strong key={index}>{part.slice(2, -2)}</strong>
+                      : part.startsWith('*') && part.endsWith('*') && part.length > 2 ? <em key={index}>{part.slice(1, -1)}</em> : part
+                  ))}</p>
                 </article>
               )
             })}
             {!reviewLoading && visibleComments.length === 0 && <p className="file-review-comments-empty">Nenhum comentário nesta versão.</p>}
           </div>
 
-          {isAlteracao ? null : projectCompleted ? (
-            <div className="file-review-comment-closed"><LockKeyhole size={18} /><div><strong>Revisão encerrada</strong><span>Todas as tarefas do projeto foram concluídas.</span></div></div>
-          ) : (
-            <form className={`file-review-comment-form${pendingPoint ? ' is-point-pending' : ''}`} onSubmit={addComment}>
-            <div><strong>{commentFormTitle}</strong>{(pendingPoint || contextAnnotation) && <button type="button" onClick={() => chooseTool('general')}>Alterar para geral</button>}</div>
-            {pendingPoint ? <p>Escreva no campo que abriu ao lado do marcador na arte.</p> : <>
-              {selectedSnippet && (
-                <div className="file-review-comment-snippet-badge">
-                  <span><strong>Trecho:</strong> "{selectedSnippet}"</span>
-                  <button type="button" onClick={() => setSelectedSnippet(null)} title="Remover trecho"><X size={12} /></button>
-                </div>
-              )}
-              <textarea ref={commentInputRef} value={commentDraft} onChange={(event) => setCommentDraft(event.target.value)} placeholder={selectedSnippet ? "O que ajustar no trecho selecionado..." : contextAnnotation ? 'Descreva o ajuste relacionado à anotação...' : 'Adicionar comentário geral...'} aria-label="Novo comentário" />
-              <button type="submit" disabled={!commentDraft.trim() || commentSubmitting}>{commentSubmitting ? 'Enviando...' : 'Comentar'}</button>
-            </>}
-          </form>
-          )}
         </aside>
       </div>
       {changesConfirmOpen && (
@@ -1377,9 +1417,6 @@ export function DesignReviewModal({
           <footer><button type="button" className="secondary-button" disabled={approvalSubmitting} onClick={() => setApprovalFeedbackOpen(false)}>Voltar</button><button type="submit" className="primary-button" disabled={!approvalRating || approvalSubmitting}>{approvalSubmitting ? 'Enviando...' : 'Aprovar e enviar avaliação'}</button></footer>
         </form>
       </div>}
-    </div>
-    {clonePhase && cloneRect && <div className="file-review-shared-clone" ref={cloneRef} style={{ left: cloneRect.left, top: cloneRect.top, width: cloneRect.width, height: cloneRect.height }} aria-hidden="true"><img src={currentDelivery.thumbnailUrl || currentDelivery.fileUrl || ''} alt="" /></div>}
-    </>,
-    document.body,
+    </section>
   )
 }

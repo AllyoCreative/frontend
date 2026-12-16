@@ -3,6 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PanelLeft } from 'lucide-react'
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
 import { DashedFolderSvg, SsIcon } from '../components/SupersideIcons'
+import { useApp } from '../AppContext'
+import { designFavoriteKey, readDesignFavorite } from '../utils/designFavorites'
 import { api, type GlobalLibraryItem } from '../services/api'
 
 type LibraryView = 'all' | 'designs' | 'files' | 'brand' | 'reports'
@@ -10,6 +12,7 @@ type SidebarSection = 'full' | 'favorites' | 'brand' | 'projects'
 
 export function LibraryPage() {
   const navigate = useNavigate()
+  const { currentUser, workspace } = useApp()
   const [searchParams] = useSearchParams()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [items, setItems] = useState<GlobalLibraryItem[]>([])
@@ -43,8 +46,12 @@ export function LibraryPage() {
     return () => { active = false }
   }, [search, sortBy, typeFilter])
 
+  const isFavorite = (item: GlobalLibraryItem) => item.type === 'designs'
+    ? readDesignFavorite(designFavoriteKey(item.id.replace(/^design:/, ''), workspace?.id, currentUser?.id)) ?? item.favorite
+    : item.favorite
+
   const visibleItems = items.filter((item) => {
-    if (section === 'favorites' && !item.favorite) return false
+    if (section === 'favorites' && !isFavorite(item)) return false
     if (section === 'brand' && item.type !== 'brand') return false
     if (section === 'projects' && item.type === 'brand') return false
     if (finalOnly && !/aprovad|final|executad/i.test(item.status || '')) return false
@@ -52,6 +59,7 @@ export function LibraryPage() {
   })
 
   const itemOriginRoute = (item: GlobalLibraryItem) => {
+    if (item.type === 'designs' && item.projectId) return `/projetos/${item.projectId}/entregas?file=${encodeURIComponent(item.id.replace(/^design:/, ''))}`
     if (item.projectId) return `/projetos/${item.projectId}`
     if (item.brandId) return `/brand-kit?marca=${encodeURIComponent(item.brandId)}`
     if (item.type === 'reports') return '/loops'
@@ -105,7 +113,9 @@ export function LibraryPage() {
           type="button"
           className="tile-open"
           onClick={() => {
-            if (item.fileUrl) {
+            if (section === 'favorites' && item.type === 'designs' && originRoute) {
+              navigate(originRoute)
+            } else if (item.fileUrl) {
               setPreviewItem({
                 name: item.title,
                 url: item.fileUrl,
@@ -178,7 +188,7 @@ export function LibraryPage() {
         <div className="sidebar-body">
           {([
             ['full', 'Biblioteca completa', 'library', counts.all ?? items.length],
-            ['favorites', 'Favoritos', 'inspiration', items.filter((i) => i.favorite).length],
+            ['favorites', 'Favoritos', 'inspiration', items.filter(isFavorite).length],
             ['brand', 'Marca', 'brain', counts.brand ?? 0],
             ['projects', 'Projetos', 'projects', (counts.designs ?? 0) + (counts.files ?? 0)],
           ] as const).map(([key, label, iconId, count]) => (

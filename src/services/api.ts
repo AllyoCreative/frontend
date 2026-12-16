@@ -754,8 +754,15 @@ export const api = {
     }>(`/designs/${designId}/review`)
   },
 
-  async addComment(designId: number, data: { text: string; version: number; page?: number; point?: { x: number; y: number }; annotationId?: number }) {
-    return request<ReviewCommentItem>(`/designs/${designId}/comments`, {
+  async addComment(designId: number, data: {
+    text: string
+    version: number
+    page?: number
+    point?: { x: number; y: number }
+    annotationId?: number
+    annotations?: { type: 'draw' | 'arrow' | 'rectangle' | 'text'; color: string; width: number; payload: Record<string, unknown> }[]
+  }) {
+    return request<ReviewCommentItem & { annotations?: Record<string, unknown>[] }>(`/designs/${designId}/comments`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
