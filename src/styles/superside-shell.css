@@ -6897,3 +6897,105 @@ div.balance-disclosure {
   background: #eaeeec;
   color: #1f2723;
 }
+
+/* ─── Hero inline pending tasks link (Superside parity) ─── */
+.ss-hero-pending-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.ss-hero-pending-link {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: linear-gradient(95deg, #4b745d 0%, #8bc67d 62%, #b5e089 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  position: relative;
+  transition: opacity 0.15s ease;
+}
+
+.ss-hero-pending-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: linear-gradient(95deg, #4b745d 0%, #8bc67d 62%, #b5e089 100%);
+  opacity: 0.9;
+}
+
+.ss-hero-pending-link:hover {
+  opacity: 0.82;
+}
+
+.ss-hero-pending-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 280px;
+  max-width: 340px;
+  padding: 6px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid rgba(20, 32, 26, 0.1);
+  box-shadow: 0 14px 34px rgba(15, 25, 20, 0.14);
+  z-index: 40;
+  text-align: left;
+  font-family: var(--font-sans, inherit);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+
+.ss-hero-pending-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #16211c;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+
+.ss-hero-pending-item:hover {
+  background: #f3f6f4;
+}
+
+.ss-hero-pending-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #f0b429;
+  flex-shrink: 0;
+}
+
+.ss-hero-pending-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-hero-pending-meta {
+  font-size: 11px;
+  color: #6a7570;
+  flex-shrink: 0;
+}

@@ -211,6 +211,12 @@ export function HomePage() {
   const averageRating = dashboard?.metrics?.averageRating ?? null
   const firstName = currentUser?.name ? currentUser.name.split(' ')[0] : 'você'
 
+  const pendingProjects = useMemo(
+    () => projects.filter((p) => p.status === 'Em revisão' || p.unread > 0),
+    [projects],
+  )
+  const [pendingMenuOpen, setPendingMenuOpen] = useState(false)
+
   const availableCredits = account?.workspace.creditsAvailable ?? 0
   const creditAllowance = account?.workspace.creditAllowance ?? availableCredits
   const creditBank = account?.workspace.creditBank ?? 0
@@ -452,8 +458,60 @@ export function HomePage() {
 
         <div className="hero-content">
           <h1 className="ss-hero-title">
-            Bem-vindo, {firstName}!<br />
-            Vamos criar algo incrível.
+            {pendingProjects.length > 0 ? (
+              <>
+                {firstName}, temos{' '}
+                <span className="ss-hero-pending-wrap">
+                  <button
+                    type="button"
+                    className="ss-hero-pending-link"
+                    title={
+                      pendingProjects.length === 1
+                        ? `Abrir ${pendingProjects[0].name}`
+                        : `Ver ${pendingProjects.length} tarefas aguardando você`
+                    }
+                    onClick={() => {
+                      if (pendingProjects.length === 1) {
+                        navigate(`/projetos/${pendingProjects[0].id}/chat`)
+                      } else {
+                        setPendingMenuOpen((open) => !open)
+                      }
+                    }}
+                  >
+                    {pendingProjects.length === 1 ? '1 tarefa' : `${pendingProjects.length} tarefas`}
+                  </button>
+                  {pendingMenuOpen && pendingProjects.length > 1 && (
+                    <div className="ss-hero-pending-menu" role="menu">
+                      {pendingProjects.map((proj) => (
+                        <button
+                          key={proj.id}
+                          type="button"
+                          role="menuitem"
+                          className="ss-hero-pending-item"
+                          onClick={() => {
+                            setPendingMenuOpen(false)
+                            navigate(`/projetos/${proj.id}/chat`)
+                          }}
+                        >
+                          <span className="ss-hero-pending-dot" aria-hidden="true" />
+                          <span className="ss-hero-pending-name">{proj.name}</span>
+                          <span className="ss-hero-pending-meta">
+                            {proj.status === 'Em revisão' ? 'Em revisão' : `${proj.unread} nova${proj.unread > 1 ? 's' : ''}`}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </span>
+                <br />
+                precisando do seu olhar.
+              </>
+            ) : (
+              <>
+                Bem-vindo, {firstName}!<br />
+                Vamos criar algo incrível.
+              </>
+            )}
           </h1>
 
           <div className="composer-group">
