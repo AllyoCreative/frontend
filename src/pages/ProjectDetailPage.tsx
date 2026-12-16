@@ -13,6 +13,7 @@ import {
   Calendar,
   CheckCircle2,
   Circle,
+  CircleDot,
   Download,
   ExternalLink,
   Eye,
@@ -38,7 +39,7 @@ import { DesignReviewPage, type ReviewCollectionItem } from '../components/Desig
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
 import { ProjectDialog, ProjectInvite, ProjectMenu } from '../components/ProjectControls'
 import { ResponsibleAvatarStack } from '../components/ResponsibleAvatarStack'
-import { StatusPill } from '../components/StatusPill'
+import { statusToneFor } from '../components/StatusPill'
 import { api, resolveStorageUrl, type BrandKitFolder, type DesignSummary, type ProjectBriefingSummary, type ProjectFileSummary } from '../services/api'
 import { socket, type SocketEventPayload } from '../services/socket'
 import type { Project, ProjectTask, TaskBriefing } from '../types'
@@ -832,6 +833,7 @@ export function ProjectDetailPage() {
     : projectTasks.length > 0 && project.status === 'Concluído'
       ? projectTasks.some((task) => task.status === 'Em revisão') ? 'Em revisão' : 'Em andamento'
       : project.status
+  const projectStatusTone = statusToneFor(projectStatus)
   const displayedProject = projectStatus === project.status && !projectCompleted
     ? project
     : { ...project, status: projectStatus, progress: projectCompleted ? 100 : project.progress }
@@ -938,9 +940,12 @@ export function ProjectDetailPage() {
       <details className="page-card" open>
         <summary>Propriedades</summary>
         <ul className="ss-prop-list">
-          <li>
-            <Circle size={14} strokeWidth={1.7} />
-            <StatusPill status={projectStatus} />
+          <li className="project-property-status">
+            {projectStatusTone === 'active' ? <span className="project-in-progress-icon" aria-hidden="true" />
+              : projectStatusTone === 'done' ? <CheckCircle2 size={14} aria-hidden="true" />
+                : projectStatusTone === 'review' ? <CircleDot size={14} aria-hidden="true" />
+                  : <Circle size={14} aria-hidden="true" />}
+            <span>{projectStatus}</span>
           </li>
           <li>
             <ResponsibleAvatarStack names={projectAssignees} members={allyoTeam} label="Equipe responsável" showEmpty />

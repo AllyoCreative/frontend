@@ -53,6 +53,24 @@
 .ss-project-page .ss-design-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .ss-project-page .ss-design-card__thumb .ss-rail-ai-chip { right: 8px; bottom: 8px; left: auto; }
 .ss-project-page .ss-design-card:has(.project-action-menu[open]) { position: relative; z-index: 6; }
+.project-property-status { color: var(--ink); }
+.project-property-status > svg { flex: none; }
+.project-in-progress-icon {
+  position: relative;
+  flex: 0 0 14px;
+  height: 14px;
+  display: inline-block;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.project-in-progress-icon::after {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent 50%, currentColor 50%);
+  content: '';
+}
+
 .project-section-card { position: relative; }
 .project-section-card > summary { display: flex; justify-content: space-between; padding-right: 0; min-height: 36px; }
 .project-section-actions { position: absolute; display: flex; justify-content: flex-end; gap: 4px; top: 10px; right: 35px; }

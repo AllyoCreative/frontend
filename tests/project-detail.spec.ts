@@ -4,7 +4,7 @@ import type { CatalogProduct } from '../src/services/api'
 
 test('página do projeto usa dados reais, preserva favoritos e organiza recursos em tela estreita', async ({ page }) => {
   const project = {
-    id: 'project-detail', name: 'Campanha de teste', service: 'Design', status: 'Em revisão',
+    id: 'project-detail', name: 'Campanha de teste', service: 'Design', status: 'Em andamento',
     deadline: '2026-12-20', progress: 40, tasks: 0, unread: 0, accent: '#d7ff70', team: [],
     description: 'Descrição do projeto de teste.', createdAt: '2026-12-14T12:00:00Z', requestedBy: 'Marina',
     briefing: { catalogCode: 'design', overview: 'Briefing de teste', objective: 'Criar design', creditsEstimated: 2, estimatedHours: 8, deliverables: ['Arte'], formats: ['SVG'], creativeDirection: [] },
@@ -74,6 +74,11 @@ test('página do projeto usa dados reais, preserva favoritos e organiza recursos
   await page.goto('/projetos/project-detail')
   await expect(page.getByRole('region', { name: 'Histórico do projeto' })).toBeVisible()
   await expect(page.getByText('Solicitado por Marina')).toBeVisible()
+  const properties = page.getByRole('complementary', { name: 'Propriedades do projeto' })
+  const status = properties.getByRole('listitem').filter({ hasText: 'Em andamento' })
+  await expect(status).toBeVisible()
+  await expect(status.locator('.project-in-progress-icon')).toBeVisible()
+  await expect(status.locator('.allyo-status-tag')).toHaveCount(0)
   await page.screenshot({ path: '/private/tmp/allyo-projeto-plano.png', animations: 'disabled' })
   await page.getByRole('button', { name: 'Salvar projeto nos favoritos' }).click()
   await expect.poll(() => favoriteRequests).toBe(1)
