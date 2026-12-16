@@ -18,6 +18,7 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  FileVideo,
   Flag,
   Hash,
   Image as ImageIcon,
@@ -1184,16 +1185,22 @@ export function ProjectDetailPage() {
                 </div>
                 {designList.map((design) => {
                   const isApproved = approved.includes(design.id)
+                  const kind = deliveryKind(design)
+                  const thumbSrc = kind === 'video'
+                    ? (design.thumbnailUrl ? resolveStorageUrl(design.thumbnailUrl) : '')
+                    : (design.fileUrl ? resolveStorageUrl(design.fileUrl) : '')
                   return (
                     <div key={design.id} className="inbox-delivery-card">
                       <button
                         type="button"
-                        className="inbox-delivery-thumb"
+                        className={`inbox-delivery-thumb${kind === 'video' && !thumbSrc ? ' is-video-placeholder' : ''}`}
                         onClick={() => openReview(design.id)}
                         aria-label={`Visualizar ${cleanDecodedText(design.name)}`}
                       >
-                        {design.fileUrl ? (
-                          <img src={resolveStorageUrl(design.fileUrl)} alt={cleanDecodedText(design.name)} />
+                        {thumbSrc ? (
+                          <img src={thumbSrc} alt={cleanDecodedText(design.name)} />
+                        ) : kind === 'video' ? (
+                          <FileVideo size={28} strokeWidth={1.6} aria-hidden="true" />
                         ) : (
                           <span>{design.version || "v1"}</span>
                         )}

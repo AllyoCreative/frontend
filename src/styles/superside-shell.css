@@ -6884,3 +6884,16 @@ div.balance-disclosure {
     font-size: 11px;
   }
 }
+
+/* Video placeholder inside DESIGNS ENTREGUES chat card */
+.inbox-delivery-thumb.is-video-placeholder {
+  background: #f4f5f4;
+  color: #6b736f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.inbox-delivery-thumb.is-video-placeholder:hover {
+  background: #eaeeec;
+  color: #1f2723;
+}

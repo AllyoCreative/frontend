@@ -8,6 +8,7 @@ import {
   Circle,
   ExternalLink,
   FileText,
+  FileVideo,
   Folder,
   Hand,
   Lightbulb,
@@ -1026,16 +1027,20 @@ export function InboxPage() {
                               <span className="inbox-pending-pill">Ação pendente</span>
                             )}
                           </div>
-                          {projectDesigns.map((design) => (
+                          {projectDesigns.map((design) => {
+                            const isVideoFile = /\.(mp4|webm|mov|m4v)(?:$|[?&\s])/i.test(`${design.title} ${design.fileUrl || ''}`)
+                            return (
                             <div key={design.id} className="inbox-delivery-card">
                               <button
                                 type="button"
-                                className="inbox-delivery-thumb"
+                                className={`inbox-delivery-thumb${isVideoFile ? ' is-video-placeholder' : ''}`}
                                 onClick={() => selectedItem.projectId && navigate(`/projetos/${selectedItem.projectId}/designs`)}
                                 aria-label={`Visualizar ${design.title}`}
                               >
-                                {design.fileUrl ? (
+                                {design.fileUrl && !isVideoFile ? (
                                   <img src={design.fileUrl} alt={design.title} />
+                                ) : isVideoFile ? (
+                                  <FileVideo size={28} strokeWidth={1.6} aria-hidden="true" />
                                 ) : (
                                   <span>{design.format}</span>
                                 )}
@@ -1073,7 +1078,8 @@ export function InboxPage() {
                                 )}
                               </div>
                             </div>
-                          ))}
+                            )
+                          })}
                         </div>
                       )}
                     </>

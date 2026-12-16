@@ -27,6 +27,7 @@ import {
   MessageSquare,
   Redo2,
   Share2,
+  Sparkles,
   Square,
   Star,
   Type,
@@ -40,6 +41,7 @@ import { DesignReviewIcon } from './DesignReviewIcon'
 import { api, type DesignSummary } from '../services/api'
 import { parseCopyContent } from '../utils/copyContent'
 import { PdfReviewCanvas, PdfPageThumb, type PDFDocumentProxy } from './PdfReviewCanvas'
+import { SupersideVideoPlayer } from './SupersideVideoPlayer'
 
 export function parseQuotedSnippet(rawText: string): { snippet: string | null; cleanText: string } {
   if (!rawText) return { snippet: null, cleanText: '' }
@@ -947,7 +949,12 @@ export function DesignReviewPage({
       }}
     />
   ) : kind === 'video' && fileUrl ? (
-    <video className="file-review-video" src={fileUrl} controls playsInline aria-label={cleanName} />
+    <SupersideVideoPlayer
+      src={fileUrl}
+      title={cleanName}
+      poster={currentDelivery.thumbnailUrl || undefined}
+      onDimensions={(width, height) => setCanvasSize({ width, height })}
+    />
   ) : kind === 'copy' ? (
     <article
       ref={copyContainerRef}
@@ -1039,6 +1046,15 @@ export function DesignReviewPage({
                 </label>
               ) : (
                 <span className="file-review-current-version">{currentDelivery.version || `Versão ${activeVersion}`}</span>
+              )}
+              {currentDelivery.aiGenerated && (
+                <span
+                  className="file-review-ai-badge"
+                  title="Contém material gerado por IA"
+                  aria-label="Contém material gerado por IA"
+                >
+                  <Sparkles size={11} /> IA
+                </span>
               )}
 
             </div>
