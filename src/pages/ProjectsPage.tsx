@@ -1,16 +1,30 @@
-import { useMemo, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
+  ArrowUpDown,
+  Calendar,
   CalendarDays,
+  CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Circle,
+  CircleDashed,
+  Contrast,
+  Folder,
   List,
-  Star,
+  ListFilter,
 } from 'lucide-react'
 import { useApp } from '../AppContext'
-import { StatusPill } from '../components/StatusPill'
 import { SsIcon } from '../components/SupersideIcons'
-import type { Project, ProjectStatus, ProjectTask } from '../types'
+import type { Project, ProjectStatus } from '../types'
+
+function ProjectStatusGlyph({ status }: { status: ProjectStatus | string }) {
+  if (status === 'Concluído') return <CheckCircle2 size={14} strokeWidth={1.8} style={{ color: '#166534' }} />
+  if (status === 'Rascunho') return <CircleDashed size={14} strokeWidth={1.8} style={{ color: '#6b706d' }} />
+  if (status === 'Em revisão') return <Circle size={14} strokeWidth={1.8} style={{ color: '#4b504d' }} />
+  return <Contrast size={14} strokeWidth={1.8} style={{ color: '#2b302d' }} />
+}
 
 type ProjectsView = 'list' | 'calendar'
 type ProjectCollapseOverrides = Record<string, boolean>
@@ -190,115 +204,83 @@ function ProjectsCalendar({ projects, cursor, showWeekends, onCursorChange, onSh
   )
 }
 
-function ProjectTableRow({ project, collapsed, onToggleCollapsed }: {
+function ProjectTableRow({ project }: {
   project: Project
-  collapsed: boolean
-  onToggleCollapsed: () => void
+  collapsed?: boolean
+  onToggleCollapsed?: () => void
 }) {
   const navigate = useNavigate()
-  const { toggleProjectFavorite } = useApp()
-  const [savingFavorite, setSavingFavorite] = useState(false)
   const status = effectiveStatus(project)
-  const lead = project.team?.[0] || 'AL'
-  const tasks: ProjectTask[] = project.tasksList || []
-
-  const toggleFavorite = async (event: ReactMouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation()
-    if (savingFavorite) return
-    setSavingFavorite(true)
-    try {
-      await toggleProjectFavorite(project.id)
-    } finally {
-      setSavingFavorite(false)
-    }
-  }
+  const teamNames = project.team?.length ? project.team.slice(0, 4) : ['AL']
+  const needsHighlight = project.unread > 0 || status === 'Em revisão'
+  const designsCount = project.tasksList?.length || 0
 
   return (
-    <>
-      <div className="project-row">
-        <div className="project-name">
-          <button
-            type="button"
-            className="ui-icon"
-            style={{ width: 24, height: 24, border: 0, background: 'transparent' }}
-            aria-label={collapsed ? `Expandir tarefas de ${project.name}` : `Recolher tarefas de ${project.name}`}
-            aria-expanded={!collapsed}
-            onClick={onToggleCollapsed}
-          >
-            <ChevronRight size={14} style={{ transform: collapsed ? 'none' : 'rotate(90deg)', transition: 'transform 120ms' }} />
-          </button>
-          <span className="folder-tint"><SsIcon id="projects" /></span>
-          <button
-            type="button"
-            className="breadcrumb-link"
-            style={{ textAlign: 'left', fontWeight: 500 }}
-            onClick={() => navigate(`/projetos/${project.id}`)}
-          >
-            {project.name}
-            <small>{project.service}</small>
-          </button>
-        </div>
-
-        <span><StatusPill status={status} /></span>
-
-        <span style={{ fontSize: 13, color: 'var(--muted)' }}>
-          {project.unread > 0 ? `${project.unread} nova(s)` : `${tasks.length} tarefa(s)`}
+    <div
+      className="project-row ss-proj-list-row"
+      role="button"
+      tabIndex={0}
+      onClick={() => navigate(`/projetos/${project.id}`)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          navigate(`/projetos/${project.id}`)
+        }
+      }}
+    >
+      <div className="project-name">
+        <span className={`folder-tint${needsHighlight ? ' is-warm' : ''}`}>
+          <Folder size={15} strokeWidth={1.7} />
         </span>
-
-        <span>
-          <span className="initial-badge" title={lead}>{lead.slice(0, 2).toUpperCase()}</span>
+        <span className="ss-proj-list-title">
+          <strong>{project.name}</strong>
+          <small>{project.service}</small>
         </span>
-
-        <span style={{ fontSize: 13, color: 'var(--muted)' }}>
-          <SsIcon id="brief" />
-          {formatDeadline(project.deadline)}
-        </span>
-
-        <div className="ui-tools">
-          <button
-            type="button"
-            className="ui-icon"
-            style={{ border: 0, background: 'transparent', color: project.favorite ? '#d97706' : '#848984' }}
-            disabled={savingFavorite}
-            onClick={(e) => void toggleFavorite(e)}
-            aria-label={project.favorite ? `Remover ${project.name} dos favoritos` : `Adicionar ${project.name} aos favoritos`}
-            aria-pressed={Boolean(project.favorite)}
-          >
-            <Star size={15} fill={project.favorite ? 'currentColor' : 'none'} />
-          </button>
-          <details className="ui-dropdown">
-            <summary className="ui-icon" aria-label={`Ações para ${project.name}`}>
-              <SsIcon id="more" />
-            </summary>
-            <div className="ui-menu">
-              <button type="button" onClick={() => navigate(`/projetos/${project.id}`)}>Abrir projeto</button>
-              <button type="button" onClick={() => navigate(`/projetos/${project.id}/mensagens`)}>Abrir chat</button>
-              <button type="button" onClick={() => navigate(`/projetos/${project.id}/entregas`)}>Ver entregas</button>
-            </div>
-          </details>
-        </div>
       </div>
 
-      {!collapsed && tasks.length > 0 && (
-        <div style={{ paddingLeft: 56, paddingBottom: 8, display: 'grid', gap: 4 }}>
-          {tasks.map((task) => (
-            <button
-              key={task.id}
-              type="button"
-              className="side-link"
-              style={{ border: '1px solid #f0f1ef', borderRadius: 6, background: '#fafbfa', justifyContent: 'space-between' }}
-              onClick={() => navigate(`/projetos/${project.id}/visao-geral?task=${encodeURIComponent(task.id)}`)}
-            >
-              <span>{task.title} · <small style={{ marginLeft: 4 }}>{task.team || 'Equipe Allyo'}</small></span>
-              <span className="ui-tools">
-                {task.delivery && <span className="ui-badge ui-badge--blue">{task.delivery}</span>}
-                <StatusPill status={task.status} />
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-    </>
+      <span className="ss-proj-list-status">
+        <ProjectStatusGlyph status={status} />
+        <span>{status}</span>
+      </span>
+
+      <span className="ss-proj-list-updates">
+        <small>{project.unread > 0 ? 'Hoje' : 'Ontem'}</small>
+        {project.unread > 0 && (
+          <span className="ss-proj-new-badge">{project.unread} nova{project.unread > 1 ? 's' : ''}</span>
+        )}
+      </span>
+
+      <span className="ss-proj-avatars">
+        {teamNames.map((person, idx) => (
+          <span
+            key={`${person}-${idx}`}
+            className="ss-proj-avatar-dot"
+            title={person}
+            style={{ background: ['#e7ece6', '#d9defb', '#f7d5e8', '#f8e5bd'][idx % 4] }}
+          >
+            {person.slice(0, 2).toUpperCase()}
+          </span>
+        ))}
+      </span>
+
+      <span className="ss-proj-list-date">
+        <Calendar size={14} strokeWidth={1.7} />
+        <span>{formatDeadline(project.deadline)}</span>
+      </span>
+
+      <span className="ss-proj-list-designs">
+        {designsCount > 0 && (
+          <>
+            <span className="ss-proj-design-minis" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+            <small>{designsCount} design{designsCount > 1 ? 's' : ''}</small>
+          </>
+        )}
+      </span>
+    </div>
   )
 }
 
@@ -323,11 +305,6 @@ export function ProjectsPage() {
   )
 
   const displayProjects = useMemo(() => projects.map((project) => ({ ...project, status: effectiveStatus(project) })), [projects])
-
-  const statusOptions = useMemo(
-    () => Array.from(new Set(displayProjects.map((project) => project.status))).sort(),
-    [displayProjects]
-  )
 
   const teamOptions = useMemo(() => {
     const names = new Set(displayProjects.flatMap((project) => project.tasksList?.map((task) => task.team).filter(Boolean) || []))
@@ -422,63 +399,84 @@ export function ProjectsPage() {
               setStatusFilter('')
             }}
           >
-            Ação necessária
+            Precisa da sua atenção
           </button>
-          {statusOptions.map((st) => (
-            <button
-              key={st}
-              type="button"
-              className="ui-tab"
-              aria-pressed={statusFilter === st}
-              onClick={() => {
-                setAttentionOnly(false)
-                setStatusFilter(statusFilter === st ? '' : st)
-              }}
-            >
-              {st}
-            </button>
-          ))}
+          <button
+            type="button"
+            className="ui-tab"
+            aria-pressed={statusFilter === 'Rascunho'}
+            onClick={() => {
+              setAttentionOnly(false)
+              setStatusFilter(statusFilter === 'Rascunho' ? '' : 'Rascunho')
+            }}
+          >
+            Briefing
+          </button>
+          <button
+            type="button"
+            className="ui-tab"
+            aria-pressed={statusFilter === 'Concluído'}
+            onClick={() => {
+              setAttentionOnly(false)
+              setStatusFilter(statusFilter === 'Concluído' ? '' : 'Concluído')
+            }}
+          >
+            Concluídos
+          </button>
         </div>
 
         <div className="ui-tools">
-          {teamOptions.length > 0 && (
-            <details className="ui-dropdown">
-              <summary className="ui-button">
-                {teamFilter || 'Todos os times'} <SsIcon id="chevron" />
-              </summary>
-              <div className="ui-menu">
-                <button
-                  type="button"
-                  aria-pressed={!teamFilter}
-                  onClick={(e) => {
-                    setTeamFilter('')
-                    e.currentTarget.closest('details')?.removeAttribute('open')
-                  }}
-                >
-                  <span>Todos os times</span>
-                  <span aria-hidden="true">{!teamFilter ? '✓' : ''}</span>
-                </button>
-                {teamOptions.map((t) => (
+          <details className="ui-dropdown">
+            <summary className="ui-button">
+              <ListFilter size={14} strokeWidth={1.8} /> Filtros
+            </summary>
+            <div className="ui-menu">
+              <button
+                type="button"
+                aria-pressed={groupByStatus}
+                onClick={(e) => {
+                  setGroupByStatus((g) => !g)
+                  e.currentTarget.closest('details')?.removeAttribute('open')
+                }}
+              >
+                <span>Agrupar por status</span>
+                <span aria-hidden="true">{groupByStatus ? '✓' : ''}</span>
+              </button>
+              {teamOptions.length > 0 && (
+                <>
                   <button
-                    key={t}
                     type="button"
-                    aria-pressed={teamFilter === t}
+                    aria-pressed={!teamFilter}
                     onClick={(e) => {
-                      setTeamFilter(t)
+                      setTeamFilter('')
                       e.currentTarget.closest('details')?.removeAttribute('open')
                     }}
                   >
-                    <span>{t}</span>
-                    <span aria-hidden="true">{teamFilter === t ? '✓' : ''}</span>
+                    <span>Todos os times</span>
+                    <span aria-hidden="true">{!teamFilter ? '✓' : ''}</span>
                   </button>
-                ))}
-              </div>
-            </details>
-          )}
+                  {teamOptions.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={teamFilter === t}
+                      onClick={(e) => {
+                        setTeamFilter(t)
+                        e.currentTarget.closest('details')?.removeAttribute('open')
+                      }}
+                    >
+                      <span>{t}</span>
+                      <span aria-hidden="true">{teamFilter === t ? '✓' : ''}</span>
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+          </details>
 
           <details className="ui-dropdown">
             <summary className="ui-icon" aria-label="Ordenar projetos" title="Ordenar">
-              <SsIcon id="chevron" />
+              <ArrowUpDown size={15} strokeWidth={1.8} />
             </summary>
             <div className="ui-menu">
               {([
@@ -504,21 +502,13 @@ export function ProjectsPage() {
 
           <button
             type="button"
-            className="ui-button"
-            aria-pressed={groupByStatus}
-            onClick={() => setGroupByStatus((g) => !g)}
+            className="ui-icon"
+            aria-label={view === 'list' ? 'Alternar para calendário' : 'Alternar para lista'}
+            title={view === 'list' ? 'Calendário' : 'Lista'}
+            onClick={() => setView((v) => (v === 'list' ? 'calendar' : 'list'))}
           >
-            {groupByStatus ? 'Agrupado: Status' : 'Lista plana'}
+            {view === 'list' ? <List size={15} strokeWidth={1.8} /> : <CalendarDays size={15} strokeWidth={1.8} />}
           </button>
-
-          <div className="ui-tabs" role="group" aria-label="Modo de visualização">
-            <button type="button" className="ui-tab" aria-pressed={view === 'list'} onClick={() => setView('list')}>
-              <List size={14} /> Lista
-            </button>
-            <button type="button" className="ui-tab" aria-pressed={view === 'calendar'} onClick={() => setView('calendar')}>
-              <CalendarDays size={14} /> Calendário
-            </button>
-          </div>
         </div>
       </div>
 
@@ -547,15 +537,15 @@ export function ProjectsPage() {
             <span>Atualizações</span>
             <span>Responsável</span>
             <span>Prazo</span>
-            <span>Ações</span>
+            <span>Designs</span>
           </div>
 
           {groupByStatus ? (
             statusGroups.map(([status, groupedProjects]) => (
               <details key={status} className="project-group" open>
                 <summary>
-                  <SsIcon id="chevron" />
-                  <SsIcon id="brain" />
+                  <ChevronDown size={14} strokeWidth={1.8} />
+                  <ProjectStatusGlyph status={status} />
                   <span>{status}</span>
                   <small>{groupedProjects.length}</small>
                 </summary>
