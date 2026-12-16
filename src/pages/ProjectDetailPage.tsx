@@ -37,6 +37,7 @@ import { useApp } from '../AppContext'
 import { figmaAsset } from '../assets/figma'
 import { DesignReviewPage, type ReviewCollectionItem } from '../components/DesignReviewPage'
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
+import { ProjectPlanApprovalCard } from '../components/ProjectPlanApprovalCard'
 import { ProjectDialog, ProjectInvite, ProjectMenu } from '../components/ProjectControls'
 import { ResponsibleAvatarStack } from '../components/ResponsibleAvatarStack'
 import { statusToneFor } from '../components/StatusPill'
@@ -1152,6 +1153,26 @@ export function ProjectDetailPage() {
                 </div>
               </div>
             </div>
+
+            <ProjectPlanApprovalCard
+              projectId={project.id}
+              projectName={project.name}
+              description={project.description}
+              scope={briefing?.overview}
+              deliverables={briefing?.deliverables}
+              objective={briefing?.objective}
+              deadlineLabel={formatProjectDeadline(project.deadline)}
+              estimatedCredits={briefing?.creditsEstimated || 4}
+              submittedAtLabel={formatProjectDeadline(project.deadline)}
+              approverName={currentUser?.name || 'Você'}
+              onReject={() => {
+                setDraft('Gostaria de ajustar o escopo/estimativa deste plano: ')
+                notify('Escreva no chat o ajuste desejado para o plano do projeto.')
+              }}
+              onApprovedChange={(isApproved) => {
+                notify(isApproved ? 'Plano do projeto aprovado! Produção liberada.' : 'Aprovação do plano desfeita.')
+              }}
+            />
 
             {designList.length > 0 && (
               <div className="inbox-delivery-group">
