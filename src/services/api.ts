@@ -113,6 +113,7 @@ export interface DesignSummary {
   version: string
   color: string
   approved: boolean
+  aiGenerated?: boolean
   fileKey?: string | null
   fileUrl?: string | null
   thumbnailUrl?: string | null
@@ -168,7 +169,7 @@ export interface ProjectFileSummary {
   fileUrl: string
   contentType: string
   sizeBytes: number
-  category: 'arquivo' | 'design' | 'briefing'
+  category: 'arquivo' | 'design' | 'briefing' | 'link'
   uploadedBy: string
   createdAt: string
 }
@@ -716,10 +717,11 @@ export const api = {
       text: string
       time: string
       mine: boolean
+      deliveryId?: number | null
     }>>(`/projects/${projectId}/messages`)
   },
 
-  async sendMessage(projectId: string, text: string) {
+  async sendMessage(projectId: string, text: string, deliveryId?: number) {
     return request<{
       id: number
       person: string
@@ -728,9 +730,10 @@ export const api = {
       text: string
       time: string
       mine: boolean
+      deliveryId?: number | null
     }>(`/projects/${projectId}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, deliveryId }),
     })
   },
 
@@ -878,9 +881,16 @@ export const api = {
     fileKey: string
     contentType: string
     sizeBytes: number
-    category?: ProjectFileSummary['category']
+    category?: Exclude<ProjectFileSummary['category'], 'link'>
   }) {
     return request<ProjectFileSummary>(`/projects/${projectId}/files`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  async addProjectResourceLink(projectId: string, data: { name: string; url: string }) {
+    return request<ProjectFileSummary>(`/projects/${projectId}/resource-links`, {
       method: 'POST',
       body: JSON.stringify(data),
     })

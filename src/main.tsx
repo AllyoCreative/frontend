@@ -14,6 +14,7 @@ import './styles/format-configurator.css'
 import './styles/brief-studio.css'
 import './styles/superside-shell.css'
 import './styles/design-review.css'
+import './styles/project-detail.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

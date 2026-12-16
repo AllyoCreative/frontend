@@ -107,13 +107,16 @@ export function LibraryPage() {
 
   const renderTile = (item: GlobalLibraryItem) => {
     const originRoute = itemOriginRoute(item)
+    const resourceLink = item.contentType === 'text/uri-list' && item.fileUrl && /^https?:\/\//i.test(item.fileUrl) ? item.fileUrl : null
     return (
       <article key={item.id} className="library-tile">
         <button
           type="button"
           className="tile-open"
           onClick={() => {
-            if (section === 'favorites' && item.type === 'designs' && originRoute) {
+            if (resourceLink) {
+              window.open(resourceLink, '_blank', 'noopener,noreferrer')
+            } else if (section === 'favorites' && item.type === 'designs' && originRoute) {
               navigate(originRoute)
             } else if (item.fileUrl) {
               setPreviewItem({
@@ -139,7 +142,7 @@ export function LibraryPage() {
             <SsIcon id="more" />
           </summary>
           <div className="ui-menu">
-            {item.fileUrl && (
+            {resourceLink ? <a href={resourceLink} target="_blank" rel="noreferrer">Abrir link</a> : item.fileUrl && (
               <button
                 type="button"
                 onClick={(e) => {

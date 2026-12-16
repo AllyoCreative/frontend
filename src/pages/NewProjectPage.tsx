@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, Clock3, ExternalLink, FileOutput, FileText, Layers3, Link2, Loader2, Maximize2, Minus, PaintBucket, Paperclip, PenTool, Pencil, Plus, Search, Sparkles, Upload, X } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { figmaAsset } from '../assets/figma'
 import { isConceptVisualEligible } from '../config/creativePathConfig'
-import { api, type CatalogProduct, type CatalogQuote, type CatalogScope, type CreditPackageSummary, type ProjectDeliveryItem, type ProjectDeliverySchema } from '../services/api'
+import { api, type CatalogProduct, type CatalogQuote, type CatalogScope, type CreditPackageSummary, type ProjectDeliveryItem, type ProjectDeliverySchema, type ProjectBriefingSummary } from '../services/api'
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
 import { ReferenceFileCard } from '../components/ReferenceFileCard'
 import { AddFormatsModal } from '../components/formats/AddFormatsModal'
@@ -325,6 +325,9 @@ function CatalogMediaPreview({
 
 export function NewProjectPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const duplicate = location.state?.duplicate as { name: string; service: string; briefing: ProjectBriefingSummary } | undefined
+  const pendingDuplicate = useRef(duplicate)
   const [searchParams] = useSearchParams()
   const fixedProjectId = searchParams.get('projectId') || ''
   const initialServiceParam = searchParams.get('servico') || ''
@@ -508,10 +511,11 @@ export function NewProjectPage() {
   const queryPrefillRef = useRef(false)
   useEffect(() => {
     if (!loaded || queryPrefillRef.current || products.length === 0) return
-    if (!initialServiceParam && !initialPromptParam && !initialRefParam) return
+    if (!initialServiceParam && !initialPromptParam && !initialRefParam && !duplicate) return
     queryPrefillRef.current = true
-    if (initialServiceParam) {
-      const targetNorm = normalizeText(initialServiceParam)
+    const initialService = initialServiceParam || duplicate?.briefing.catalogCode || duplicate?.service || ''
+    if (initialService) {
+      const targetNorm = normalizeText(initialService)
       const matched = products.find(
         (p) =>
           normalizeText(p.code) === targetNorm ||
@@ -524,7 +528,7 @@ export function NewProjectPage() {
         if (initialRefParam) setReferenceLinks([initialRefParam])
         return
       }
-      setCatalogSearch(initialServiceParam)
+      if (!duplicate) setCatalogSearch(initialService)
     }
     if (initialPromptParam) setOverview(initialPromptParam)
     if (initialRefParam) setReferenceLinks([initialRefParam])
@@ -700,13 +704,31 @@ export function NewProjectPage() {
       setActiveFormatId(null)
     }
 
+    const copy = pendingDuplicate.current
+    if (copy) {
+      pendingDuplicate.current = undefined
+      const brief = copy.briefing
+      setTargetProjectId('')
+      setCreatingNewProject(true)
+      setName(`${copy.name} – cópia`)
+      if (brief.objective) setObjective(brief.objective)
+      const notes = brief.creativeDirection || []
+      const goal = notes.find((line) => line.startsWith('Objetivo: '))?.slice('Objetivo: '.length)
+      if (goal) setProjectGoal(goal)
+      const freeDirection = notes.filter((line) => !line.startsWith('Referência: ') && !line.startsWith('Objetivo: '))
+      setOverview([brief.overview, ...freeDirection].filter(Boolean).join('\n\n'))
+      setAudience(brief.audience || '')
+      setTone(brief.tone || '')
+      const referencePrefix = 'Referência: '
+      setReferenceLinks((brief.creativeDirection || []).filter((line) => line.startsWith(referencePrefix)).map((line) => line.slice(referencePrefix.length)))
+    }
     setStep('brief')
   }
 
   // A restauração deve acontecer apenas uma vez após o catálogo carregar.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!loaded || draftRestoredRef.current) return
+    if (!loaded || draftRestoredRef.current || duplicate) return
     draftRestoredRef.current = true
     const rawDraft = window.localStorage.getItem(draftStorageKey)
     if (!rawDraft) return

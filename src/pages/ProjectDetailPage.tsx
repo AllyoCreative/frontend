@@ -2,6 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowUp,
+  ArrowLeft,
+  ArrowRight,
+  Ellipsis,
+  FolderPlus,
+  Share2,
+  Upload,
+  X,
   Bookmark,
   Calendar,
   CheckCircle2,
@@ -24,17 +31,19 @@ import {
   Send,
   Sparkles,
   Users,
-  Zap,
 } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { figmaAsset } from '../assets/figma'
 import { DesignReviewPage, type ReviewCollectionItem } from '../components/DesignReviewPage'
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
+import { ProjectDialog, ProjectInvite, ProjectMenu } from '../components/ProjectControls'
 import { ResponsibleAvatarStack } from '../components/ResponsibleAvatarStack'
 import { StatusPill } from '../components/StatusPill'
-import { api, resolveStorageUrl, type DesignSummary, type ProjectBriefingSummary, type ProjectFileSummary } from '../services/api'
+import { api, resolveStorageUrl, type BrandKitFolder, type DesignSummary, type ProjectBriefingSummary, type ProjectFileSummary } from '../services/api'
 import { socket, type SocketEventPayload } from '../services/socket'
 import type { Project, ProjectTask, TaskBriefing } from '../types'
+import { designFavoriteKey, readDesignFavorite } from '../utils/designFavorites'
+import { downloadProjectArchive, downloadProjectFile, type ProjectDownload } from '../utils/projectDownloads'
 import { parseCopyContent } from '../utils/copyContent'
 
 void 0; const _unusedMessageTools = [
@@ -81,7 +90,7 @@ const cleanDecodedText = (text?: string | null): string => {
 const formatProjectDeadline = (value?: string | null): string => {
   if (!value || value === 'A definir') return 'Prazo a definir'
   if (value.toLowerCase() === 'hoje') return 'Hoje'
-  const date = new Date(value)
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value)
   if (!Number.isNaN(date.getTime()) && (value.includes('-') || value.includes('T'))) {
     const today = new Date()
     const isSameDay = date.getDate() === today.getDate() && date.getMonth() === today.getMonth() && date.getFullYear() === today.getFullYear()
@@ -114,7 +123,7 @@ function projectTimeline(project: Project, tasks: ProjectTask[], designs: Design
         id: `task-updated-${task.id}`,
         date: taskUpdatedAt,
         title: task.title,
-        detail: task.status === 'Concluído' ? 'Tarefa concluída' : `Status alterado para ${task.status.toLowerCase()}`,
+        detail: task.status === 'Concluído' ? 'Tarefa concluída' : `Último status: ${task.status.toLowerCase()}`,
         completed: task.status === 'Concluído',
       })
     }
@@ -132,27 +141,33 @@ function projectTimeline(project: Project, tasks: ProjectTask[], designs: Design
   return events.sort((left, right) => left.date.getTime() - right.date.getTime()).slice(-12)
 }
 
-function _OverviewTimeline({ project, tasks, designs }: { project: Project; tasks: ProjectTask[]; designs: DesignSummary[] }) {
+function OverviewTimeline({ project, tasks, designs }: { project: Project; tasks: ProjectTask[]; designs: DesignSummary[] }) {
   const projectCompleted = project.status === 'Concluído' || (tasks.length > 0 && tasks.every((task) => task.status === 'Concluído'))
-  const createdAt = validDate(project.createdAt) || new Date()
+  const viewport = useRef<HTMLDivElement>(null)
+  const createdAt = validDate(project.createdAt)
   const activity = projectTimeline(project, tasks, designs).filter((event) => event.id !== 'project-created')
-  const latestActivity = activity.at(-1)
   const completedMilestone = projectCompleted ? {
     id: 'project-finished',
-    date: validDate(project.updatedAt) || latestActivity?.date || createdAt,
+    date: validDate(project.updatedAt) || activity.at(-1)?.date || createdAt,
     title: 'Projeto concluído',
     detail: 'Todas as tarefas foram finalizadas',
-  } : latestActivity?.completed ? latestActivity : null
+  } : null
   const events = activity.filter((event) => event.id !== completedMilestone?.id && !(projectCompleted && event.completed)).slice(-8)
   const formatDateTime = (date: Date) => `${date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')} · ${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
   return (
     <article className="overview-timeline-card">
-      <header><h2>Timeline do projeto</h2><span>Arraste para ver o histórico</span></header>
-      <div className="overview-timeline-viewport" tabIndex={0} aria-label="Histórico do projeto">
+      <header>
+        <h2>Cronograma</h2>
+        <div className="project-timeline-controls" role="group" aria-label="Navegação do cronograma">
+          <button type="button" className="ui-icon" aria-label="Marcos anteriores" onClick={() => viewport.current?.scrollBy({ left: -200 })}><ArrowLeft size={16} /></button>
+          <button type="button" className="ui-icon" aria-label="Próximos marcos" onClick={() => viewport.current?.scrollBy({ left: 200 })}><ArrowRight size={16} /></button>
+        </div>
+      </header>
+      <div ref={viewport} className="overview-timeline-viewport" role="region" tabIndex={0} aria-label="Histórico do projeto">
         <ol className="overview-timeline-list">
           <li className="overview-timeline-step is-start">
             <span className="overview-timeline-node"><Flag size={15} /></span>
-            <article><time>{formatDateTime(createdAt)}</time><strong>Briefing enviado</strong><p>Projeto criado</p></article>
+            <article>{createdAt && <time>{formatDateTime(createdAt)}</time>}<strong>Briefing enviado</strong><p>Projeto criado</p></article>
           </li>
           {events.map((event) => (
             <li className={`overview-timeline-step${event.completed ? ' is-complete' : ''}`} key={event.id}>
@@ -163,7 +178,7 @@ function _OverviewTimeline({ project, tasks, designs }: { project: Project; task
           <li className={`overview-timeline-step is-finish${completedMilestone ? ' is-complete' : ''}`}>
             <span className="overview-timeline-node"><Rocket size={15} /></span>
             <article>
-              <time>{completedMilestone ? formatDateTime(completedMilestone.date) : 'Próximo marco'}</time>
+              <time>{completedMilestone?.date ? formatDateTime(completedMilestone.date) : completedMilestone ? 'Finalizado' : formatProjectDeadline(project.deadline)}</time>
               <strong>{completedMilestone?.title || 'Conclusão do projeto'}</strong>
               <p>{completedMilestone?.detail || 'Aguardando as tarefas'}</p>
             </article>
@@ -174,7 +189,7 @@ function _OverviewTimeline({ project, tasks, designs }: { project: Project; task
   )
 }
 
-function _ProjectBriefing({
+function ProjectBriefing({
   project,
   briefing,
   files,
@@ -188,8 +203,8 @@ function _ProjectBriefing({
   onPreviewFile?: (file: ProjectFileSummary) => void
 }) {
   if (!briefing) return <article className="project-briefing-card project-briefing-card--empty"><header><div><h2>Briefing do projeto</h2><p>O briefing ainda não foi disponibilizado.</p></div></header></article>
-  const links = briefing.creativeDirection.filter((item) => item.startsWith('Referência: ')).map((item) => item.replace('Referência: ', ''))
-  const directions = briefing.creativeDirection.filter((item) => !item.startsWith('Referência: '))
+  const links = (briefing.creativeDirection || []).filter((item) => item.startsWith('Referência: ')).map((item) => item.replace('Referência: ', ''))
+  const directions = (briefing.creativeDirection || []).filter((item) => !item.startsWith('Referência: '))
   const briefingFiles = files.filter((file) => file.category === 'briefing')
   return (
     <article className="project-briefing-card">
@@ -206,14 +221,8 @@ function _ProjectBriefing({
         <p>{briefing.overview || project.description}</p>
       </section>
       <section><h3>Pedido</h3><p>{briefing.objective}</p>{briefing.audience && <p><strong>Público:</strong> {briefing.audience}</p>}{briefing.tone && <p><strong>Tom:</strong> {briefing.tone}</p>}</section>
-      <section>
-        <h3>Entregável</h3>
-        <ol>{briefing.deliverables.map((item) => <li key={item}>{item}</li>)}</ol>
-      </section>
-      <section>
-        <h3>Formatos</h3>
-        <ol>{briefing.formats.map((item) => <li key={item}>{item}</li>)}</ol>
-      </section>
+      {briefing.deliverables?.length > 0 && <section><h3>Entregáveis</h3><ol>{briefing.deliverables.map((item) => <li key={item}>{item}</li>)}</ol></section>}
+      {briefing.formats?.length > 0 && <section><h3>Formatos</h3><ol>{briefing.formats.map((item) => <li key={item}>{item}</li>)}</ol></section>}
       {directions.length > 0 && <section><h3>Direção criativa</h3><ol>{directions.map((item) => <li key={item}>{item}</li>)}</ol></section>}
       {(links.length > 0 || briefingFiles.length > 0) && (
         <section className="project-briefing-references">
@@ -321,7 +330,7 @@ function deliveryKind(delivery: DesignSummary): DeliveryKind {
   if (delivery.textContent || type.startsWith('text/')) return 'copy'
   if (type === 'application/pdf' || /\.pdf(?:$|[?&\s])/.test(source)) return 'pdf'
   if (type.startsWith('video/')) return 'video'
-  if (type.startsWith('image/') || Boolean(delivery.thumbnailUrl) || /\.(png|jpe?g|webp|gif|svg)(?:$|[?&\s])/i.test(source)) return 'image'
+  if (delivery.fileUrl?.startsWith('data:image/') || type.startsWith('image/') || Boolean(delivery.thumbnailUrl) || /\.(png|jpe?g|webp|gif|svg)(?:$|[?&\s])/i.test(source)) return 'image'
   if (/\.(mp4|webm|mov)(?:$|[?&\s])/i.test(source)) return 'video'
   return 'file'
 }
@@ -372,11 +381,12 @@ export function ProjectDetailPage() {
   const { id = '', tab = 'visao-geral' } = useParams()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { projects, currentUser, allyoTeam, notify } = useApp()
+  const { projects, currentUser, workspace, members, allyoTeam, notify, toggleProjectFavorite, isLoading } = useApp()
   const project = useMemo(() => projects.find((item) => item.id === id), [id, projects])
   const [messageList, setMessageList] = useState<ChatMessage[]>([])
   const [designList, setDesignList] = useState<DesignSummary[]>([])
   const [projectFiles, setProjectFiles] = useState<ProjectFileSummary[]>([])
+  const [requestedBy, setRequestedBy] = useState<{ projectId: string; name?: string | null } | null>(null)
   const [briefing, setBriefing] = useState<ProjectBriefingSummary | null>(null)
   const [projectTasks, setProjectTasks] = useState<ProjectTask[]>(() => project?.tasksList || [])
   const [loadedAssetsFor, setLoadedAssetsFor] = useState<string | null>(null)
@@ -492,6 +502,7 @@ export function ProjectDetailPage() {
     ]).then(([projectResult, messagesResult, designsResult, filesResult]) => {
       if (!isMounted) return
       if (projectResult.status === 'fulfilled') {
+        setRequestedBy({ projectId: project.id, name: projectResult.value.requestedBy })
         setBriefing(projectResult.value.briefing)
         setProjectTasks(projectResult.value.tasksList || [])
       }
@@ -612,20 +623,22 @@ export function ProjectDetailPage() {
     const text = draft
     setDraft('')
     const tempId = Date.now()
+    const deliveryId = chatDesign?.id
     const senderName = currentUser?.name || 'Cliente'
     const senderInitials = currentUser?.avatarInitials || 'LC'
 
     setMessageList((current) => [
       ...current,
-      { id: tempId, person: senderName, role: 'Cliente', initials: senderInitials, text, time: 'Agora', mine: true }
+      { id: tempId, person: senderName, role: 'Cliente', initials: senderInitials, text, time: 'Agora', mine: true, deliveryId }
     ])
-    notify('Mensagem enviada')
-
     try {
-      const saved = await api.sendMessage(project.id, text)
+      const saved = await api.sendMessage(project.id, text, deliveryId)
+      notify('Mensagem enviada')
       setMessageList((current) => current.map((m) => m.id === tempId ? { ...m, id: saved.id } : m))
-    } catch (err) {
-      console.warn('Failed to sync message with backend:', err)
+    } catch (error: unknown) {
+      setMessageList((current) => current.filter((message) => message.id !== tempId))
+      setDraft((current) => current || text)
+      notify(error instanceof Error ? error.message : 'Não foi possível enviar a mensagem')
     }
   }
 
@@ -672,30 +685,127 @@ export function ProjectDetailPage() {
     }, { replace: true })
   }
 
-  const uploadProjectFile = async (file: File) => {
-    if (!project || uploadingFile) return
+  const uploadProjectFiles = async (files: File[]) => {
+    if (!project || uploadingFile || files.length === 0) return
     setUploadingFile(true)
-    try {
+    const results = await Promise.allSettled(files.map(async (file) => {
       const uploaded = await api.uploadFile(file, 'project-files')
-      const saved = await api.addProjectFile(project.id, {
+      return api.addProjectFile(project.id, {
         name: file.name,
         fileKey: uploaded.fileKey,
         contentType: uploaded.contentType,
         sizeBytes: uploaded.sizeBytes,
         category: 'arquivo',
       })
+    }))
+    const saved = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : [])
+    setProjectFiles((current) => [...saved, ...current])
+    const failures = results.flatMap((result, index) => result.status === 'rejected' ? [files[index].name] : [])
+    if (failures.length) notify(`Não foi possível enviar: ${failures.join(', ')}${saved.length ? `. Arquivos enviados: ${saved.length}.` : ''}`)
+    else notify(saved.length === 1 ? `${saved[0].name} enviado com sucesso` : `${saved.length} arquivos enviados`)
+    setUploadingFile(false)
+    if (projectFileInputRef.current) projectFileInputRef.current.value = ''
+  }
+
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 810px)').matches)
+  const [detailsOpen, setDetailsOpen] = useState<boolean | null>(null)
+  const showRightRail = detailsOpen ?? !narrow
+  const [favoritePending, setFavoritePending] = useState(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [resourceLink, setResourceLink] = useState<{ name: string; url: string } | null>(null)
+  const [savingResource, setSavingResource] = useState(false)
+  const [folderPicker, setFolderPicker] = useState<{ design: DesignSummary; folders: BrandKitFolder[] | null } | null>(null)
+  const [destinationFolder, setDestinationFolder] = useState('')
+  const [bulkDownload, setBulkDownload] = useState(false)
+  const [savingFolder, setSavingFolder] = useState(false)
+  const [designFavoriteChanges, setDesignFavoriteChanges] = useState<Record<string, boolean>>({})
+  const chatDesign = tab === 'mensagens'
+    ? designList.find((design) => String(design.id) === searchParams.get('design'))
+    : undefined
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 810px)')
+    const update = () => { setNarrow(media.matches); setDetailsOpen(null) }
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+
+  const saveResourceLink = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!project || !resourceLink || !resourceLink.name.trim() || !/^https?:\/\//i.test(resourceLink.url.trim()) || savingResource) return
+    setSavingResource(true)
+    try {
+      const saved = await api.addProjectResourceLink(project.id, { name: resourceLink.name.trim(), url: resourceLink.url.trim() })
       setProjectFiles((current) => [saved, ...current])
-      notify(`${file.name} enviado com sucesso`)
+      setResourceLink(null)
+      notify('Link adicionado aos recursos')
     } catch (error: unknown) {
-      notify(error instanceof Error ? error.message : 'Não foi possível enviar o arquivo')
+      notify(error instanceof Error ? error.message : 'Não foi possível adicionar o link')
     } finally {
-      setUploadingFile(false)
-      if (projectFileInputRef.current) projectFileInputRef.current.value = ''
+      setSavingResource(false)
     }
   }
 
-  const [showRightRail, setShowRightRail] = useState(true)
-  const [bookmarked, setBookmarked] = useState(false)
+  const copyLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url)
+      notify('Link copiado')
+    } catch {
+      notify('Não foi possível copiar o link')
+    }
+  }
+
+  const shareDesign = async (design: DesignSummary, url: string) => {
+    if (!navigator.share) return copyLink(url)
+    try {
+      await navigator.share({ title: cleanDecodedText(design.name), url })
+    } catch (error: unknown) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) await copyLink(url)
+    }
+  }
+
+  const openFolderPicker = async (design: DesignSummary) => {
+    setDestinationFolder('')
+    setFolderPicker({ design, folders: null })
+    try {
+      const folders = await api.getBrandKit()
+      setFolderPicker((current) => current?.design.id === design.id ? { design, folders } : current)
+    } catch (error: unknown) {
+      setFolderPicker((current) => current?.design.id === design.id ? null : current)
+      notify(error instanceof Error ? error.message : 'Não foi possível carregar as pastas')
+    }
+  }
+
+  const addDesignToFolder = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const design = folderPicker?.design
+    if (!design || !destinationFolder || savingFolder) return
+    setSavingFolder(true)
+    try {
+      const name = cleanDecodedText(design.name)
+      let blob: Blob
+      if (design.fileUrl) {
+        const response = await fetch(resolveStorageUrl(design.fileUrl))
+        if (!response.ok) throw new Error('Não foi possível obter o arquivo original')
+        blob = await response.blob()
+      } else if (design.textContent) {
+        blob = new Blob([design.textContent], { type: 'text/plain' })
+      } else {
+        throw new Error('Esta arte está sem arquivo')
+      }
+      const original = new File([blob], design.fileUrl || /\.txt$/i.test(name) ? name : `${name}.txt`, { type: blob.type || design.contentType || '' })
+      const uploaded = await api.uploadFile(original, 'brand-kit')
+      await api.addBrandKitResource({ folderId: destinationFolder, name: name.slice(0, 160), meta: 'Entrega de projeto', fileKey: uploaded.fileKey })
+      setFolderPicker(null)
+      notify('Arquivo adicionado à pasta do Brand Kit')
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : 'Não foi possível adicionar o arquivo à pasta')
+    } finally {
+      setSavingFolder(false)
+    }
+  }
+
+  if (!project && isLoading) return <div className="ui-empty" role="status">Carregando projeto…</div>
 
   if (!project) {
     return (
@@ -714,7 +824,9 @@ export function ProjectDetailPage() {
   }
 
   const loadingAssets = loadedAssetsFor !== project.id
-  const projectCompleted = projectTasks.length > 0 && projectTasks.every((task) => task.status === 'Concluído')
+  const projectCompleted = projectTasks.length > 0
+    ? projectTasks.every((task) => task.status === 'Concluído')
+    : project.status === 'Concluído'
   const projectStatus: Project['status'] = projectCompleted
     ? 'Concluído'
     : projectTasks.length > 0 && project.status === 'Concluído'
@@ -724,12 +836,47 @@ export function ProjectDetailPage() {
     ? project
     : { ...project, status: projectStatus, progress: projectCompleted ? 100 : project.progress }
   const expandedTask = projectTasks.find((task) => task.id === expandedTaskId) || null
-  void [_unusedMessageTools, _OverviewTimeline, _ProjectBriefing, _deliveryTypeLabel, _CollectionPreview, _startEditingTaskBriefing, _saveTaskBriefing];
+  void [_unusedMessageTools, _deliveryTypeLabel, _CollectionPreview, _startEditingTaskBriefing, _saveTaskBriefing];
   void (Boolean(expandedTask && editingTaskId === expandedTask.id && taskBriefingDraft))
 
+  const projectUrl = new URL(`/projetos/${project.id}`, window.location.origin).href
+  const designLink = (designId: number) => new URL(`/projetos/${project.id}/entregas?file=${designId}`, window.location.origin).href
+  const requesterName = requestedBy?.projectId === project.id ? requestedBy.name : project.requestedBy
+  const designDownload = (design: DesignSummary): ProjectDownload => {
+    const name = cleanDecodedText(design.name)
+    return design.fileUrl
+      ? { name, url: resolveStorageUrl(design.fileUrl) }
+      : { name: /\.txt$/i.test(name) ? name : `${name}.txt`, text: design.textContent || '' }
+  }
+  const downloadOne = async (file: ProjectDownload) => {
+    try { await downloadProjectFile(file) } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : 'Não foi possível baixar o arquivo')
+    }
+  }
+  const downloadAll = async (kind: string, files: ProjectDownload[]) => {
+    if (bulkDownload) return
+    setBulkDownload(true)
+    try { await downloadProjectArchive(`${project.name} - ${kind}.zip`, files) } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : 'Não foi possível montar o pacote')
+    } finally { setBulkDownload(false) }
+  }
+  const downloadProjectResources = () => downloadAll('recursos', projectFiles.map((file) => file.category === 'link'
+    ? { name: `${file.name}.url`, text: `[InternetShortcut]\r\nURL=${file.fileUrl}\r\n` }
+    : { name: file.name, url: resolveStorageUrl(file.fileUrl) }))
+  const downloadProjectDesigns = () => downloadAll('designs', designList.filter((design) => design.fileUrl || design.textContent).map(designDownload))
+  const duplicateBriefing = () => {
+    if (!briefing) return
+    navigate('/novo-projeto', { state: { duplicate: { name: project.name, service: project.service, briefing: { ...briefing, overview: briefing.overview || project.description } } } })
+  }
+  const previewProjectFile = (file: ProjectFileSummary) => setFilePreview({
+    name: cleanDecodedText(file.name),
+    url: resolveStorageUrl(file.fileUrl),
+    sizeBytes: file.sizeBytes,
+    contentType: file.contentType,
+  })
   const railDesigns = designList.slice(0, 3)
   const extraDesignsCount = Math.max(0, designList.length - 3)
-  const shortProjectId = project.id.slice(0, 6).toUpperCase()
+  const shortProjectId = /^[a-f\d]{8}-[a-f\d-]{27}$/i.test(project.id) ? project.id.slice(0, 8).toUpperCase() : project.id
 
   const targetDelivery = loadedAssetsFor === id ? designList.find((item) => item.id === reviewing) : undefined
   if (targetDelivery) {
@@ -786,16 +933,116 @@ export function ProjectDetailPage() {
     )
   }
 
+  const detailsPanel = (
+    <aside className="detail-rail ss-project-rail" aria-label="Propriedades do projeto">
+      <details className="page-card" open>
+        <summary>Propriedades</summary>
+        <ul className="ss-prop-list">
+          <li>
+            <Circle size={14} strokeWidth={1.7} />
+            <StatusPill status={projectStatus} />
+          </li>
+          <li>
+            <ResponsibleAvatarStack names={projectAssignees} members={allyoTeam} label="Equipe responsável" showEmpty />
+            <span>{projectAssignees[0] || 'Equipe Allyo'}</span>
+          </li>
+          <li>
+            <Calendar size={14} strokeWidth={1.7} />
+            <span>Prazo: {formatProjectDeadline(project.deadline)}</span>
+          </li>
+          <li>
+            <Users size={14} strokeWidth={1.7} />
+            <span>{project.service || 'Allyo Space'}</span>
+          </li>
+          {requesterName && <li><Send size={14} strokeWidth={1.7} /><span>Solicitado por {requesterName}</span></li>}
+          <li>
+            <Hash size={14} strokeWidth={1.7} />
+            <span title={project.id}>ID {shortProjectId}</span>
+          </li>
+        </ul>
+      </details>
+
+      <details className="page-card project-section-card" open>
+        <summary>Recursos</summary>
+        <div className="project-section-actions">
+          <ProjectMenu label="Adicionar recurso" trigger={<Plus size={16} />}>
+            <button type="button" disabled={uploadingFile} onClick={() => projectFileInputRef.current?.click()}><Upload size={15} /> Enviar arquivos</button>
+            <button type="button" onClick={() => setResourceLink({ name: '', url: '' })}><Link2 size={15} /> Adicionar link</button>
+          </ProjectMenu>
+          {projectFiles.length > 0 && <button type="button" className="ui-icon" aria-label="Baixar todos os recursos" title="Baixar todos os recursos" disabled={bulkDownload} onClick={() => void downloadProjectResources()}><Download size={15} /></button>}
+        </div>
+        {projectFiles.length === 0 ? (
+          <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0 }}>
+            Adicione os arquivos e links que a equipe deve usar como referência.
+          </p>
+        ) : (
+          <div className="ss-rail-files">
+            {projectFiles.map((file) => file.category === 'link'
+              ? <a key={file.id} className="ss-rail-file-chip" href={file.fileUrl} target="_blank" rel="noreferrer"><Link2 size={13} /><span>{file.name}</span></a>
+              : <button key={file.id} type="button" className="ss-rail-file-chip" onClick={() => previewProjectFile(file)}><FileText size={13} /><span>{cleanDecodedText(file.name)}</span></button>)}
+
+          </div>
+        )}
+      </details>
+
+      <details className="page-card project-section-card" open>
+        <summary>Designs</summary>
+        {designList.some((design) => design.fileUrl || design.textContent) && (
+          <div className="project-section-actions"><button type="button" className="ui-icon" aria-label="Baixar todos os designs" title="Baixar todos os designs" disabled={bulkDownload} onClick={() => void downloadProjectDesigns()}><Download size={15} /></button></div>
+        )}
+        {designList.length === 0 ? (
+          <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0 }}>
+            Os designs aparecem aqui assim que a equipe realizar as entregas.
+          </p>
+        ) : (
+          <>
+            <div className="ss-rail-designs-grid">
+              {railDesigns.map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  className="ss-rail-design-thumb"
+                  onClick={() => openReview(d.id)}
+                >
+                  {d.fileUrl ? (
+                    <img src={resolveStorageUrl(d.fileUrl)} alt={cleanDecodedText(d.name)} />
+                  ) : (
+                    <span>{d.version || 'Design'}</span>
+                  )}
+                  {d.aiGenerated && <span className="ss-rail-ai-chip"><Sparkles size={10} /> IA</span>}
+                </button>
+              ))}
+              {extraDesignsCount > 0 && (
+                <button
+                  type="button"
+                  className="ss-rail-design-more"
+                  onClick={() => navigate(`/projetos/${project.id}/entregas`)}
+                >
+                  +{extraDesignsCount}
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              className="ss-rail-view-all"
+              onClick={() => navigate(`/projetos/${project.id}/entregas`)}
+            >
+              Ver todos os {designList.length} →
+            </button>
+          </>
+        )}
+      </details>
+    </aside>
+  )
+
   return (
     <div className={`ss-project-page project-detail-page project-detail-page--${tab}`}>
       <input
         ref={projectFileInputRef}
         className="project-visually-hidden"
         type="file"
-        onChange={(event) => {
-          const file = event.target.files?.[0]
-          if (file) void uploadProjectFile(file)
-        }}
+        multiple
+        onChange={(event) => void uploadProjectFiles(Array.from(event.target.files || []))}
       />
 
       <header className="page-breadcrumb" style={{ margin: 0 }}>
@@ -804,36 +1051,29 @@ export function ProjectDetailPage() {
             Projetos
           </button>
           <span aria-hidden="true">›</span>
-          <strong>{project.name}</strong>
+          <strong title={project.name}>{project.name}</strong>
           <button
             type="button"
             className="ui-icon"
-            aria-label="Salvar projeto nos favoritos"
-            aria-pressed={bookmarked}
-            onClick={() => {
-              setBookmarked((b) => !b)
-              notify(bookmarked ? 'Removido dos favoritos.' : 'Projeto salvo nos favoritos.')
+            aria-label={project.favorite ? 'Remover projeto dos favoritos' : 'Salvar projeto nos favoritos'}
+            aria-pressed={Boolean(project.favorite)}
+            disabled={favoritePending}
+            onClick={async () => {
+              setFavoritePending(true)
+              try { await toggleProjectFavorite(project.id) } catch { /* O contexto exibe o erro. */ }
+              finally { setFavoritePending(false) }
             }}
           >
-            <Bookmark size={14} fill={bookmarked ? 'currentColor' : 'none'} />
+            <Bookmark size={14} fill={project.favorite ? 'currentColor' : 'none'} />
           </button>
         </div>
         <div className="ui-tools">
-          <button type="button" className="ui-button compact" onClick={() => navigate('/conta?tab=time')}>
-            Convidar
-          </button>
-          <button
-            type="button"
-            className="ui-icon"
-            aria-label="Copiar link do projeto"
-            title="Copiar link"
-            onClick={() => {
-              void navigator.clipboard?.writeText(window.location.href)
-              notify('Link do projeto copiado.')
-            }}
-          >
-            <Link2 size={15} />
-          </button>
+          <ProjectMenu label="Ações do projeto" trigger={<Ellipsis size={18} />}>
+            <button type="button" onClick={() => void copyLink(projectUrl)}><Link2 size={15} /> Copiar link</button>
+            <button type="button" disabled={!briefing} onClick={duplicateBriefing}><FileText size={15} /> Duplicar briefing</button>
+          </ProjectMenu>
+          <button type="button" className="ui-button compact" onClick={() => setInviteOpen(true)}>Convidar</button>
+          <button type="button" className="ui-icon" aria-label="Copiar link do projeto" title="Copiar link" onClick={() => void copyLink(projectUrl)}><Link2 size={15} /></button>
         </div>
       </header>
 
@@ -852,91 +1092,34 @@ export function ProjectDetailPage() {
           className="ui-icon"
           style={{ marginLeft: 'auto' }}
           aria-label={showRightRail ? 'Ocultar propriedades' : 'Mostrar propriedades'}
-          onClick={() => setShowRightRail((r) => !r)}
+          aria-expanded={showRightRail}
+          onClick={() => setDetailsOpen(!showRightRail)}
         >
           <PanelRight size={16} strokeWidth={1.7} />
         </button>
       </nav>
 
-      <div className={`detail-layout${showRightRail ? '' : ' wide'}`}>
+      <div className={`detail-layout${showRightRail && !narrow ? '' : ' wide'}`}>
         <div className="ss-project-main">
 
       {tab === 'visao-geral' && (
         <section className="project-overview ss-plan-view">
           <div className="ss-plan-title-row">
             <h1>{project.name}</h1>
-            <span className="ui-badge">Versão 1</span>
           </div>
 
-          <div className="ss-plan-timeline">
-            <h2>Cronograma</h2>
-            <div className="ss-plan-timeline__bar">
-              <span className="ss-plan-timeline__node is-done"><Flag size={12} /></span>
-              <span className="ss-plan-timeline__track">
-                <i style={{ width: `${Math.max(18, displayedProject.progress || 25)}%` }} />
-              </span>
-              <span className="ss-plan-timeline__node"><Rocket size={12} /></span>
-            </div>
-            <div className="ss-plan-timeline__cards">
-              <div className="ss-plan-milestone">
-                <small>Briefing</small>
-                <strong>Projeto enviado</strong>
-              </div>
-              <div className="ss-plan-milestone">
-                <small>Status atual</small>
-                <strong>{projectStatus}</strong>
-              </div>
-              <div className="ss-plan-milestone" style={{ marginLeft: 'auto' }}>
-                <small>Entrega prevista</small>
-                <strong>{formatProjectDeadline(project.deadline)}</strong>
-              </div>
-            </div>
-          </div>
+          <OverviewTimeline project={displayedProject} tasks={projectTasks} designs={designList} />
 
           <div className="ss-plan-estimate">
             <h2>Estimativa</h2>
             <p>
-              {briefing?.creditsEstimated
+              {briefing?.creditsEstimated != null
                 ? `${briefing.creditsEstimated} créditos estimados · ${project.service || "Produção criativa Allyo"} · Prazo: ${formatProjectDeadline(project.deadline)}.`
                 : "Nossa equipe está consolidando a estimativa e compartilhará os detalhes com você em breve."}
             </p>
           </div>
 
-          <div className="ss-plan-brief">
-            <h2>Briefing do projeto</h2>
-            <div className="ss-plan-brief-block">
-              <h3>Descrição</h3>
-              <p>{project.description || briefing?.overview || "Briefing cadastrado no workspace."}</p>
-            </div>
-            {briefing?.overview && briefing.overview !== project.description && (
-              <div className="ss-plan-brief-block">
-                <h3>Escopo</h3>
-                <p style={{ whiteSpace: "pre-wrap" }}>{briefing.overview}</p>
-              </div>
-            )}
-            {briefing?.deliverables && briefing.deliverables.length > 0 && (
-              <div className="ss-plan-brief-block">
-                <h3>Entregáveis</h3>
-                <ul>
-                  {briefing.deliverables.map((item) => <li key={item}>{item}</li>)}
-                </ul>
-              </div>
-            )}
-            {briefing?.objective && (
-              <div className="ss-plan-brief-block">
-                <h3>Objetivo e estratégia</h3>
-                <p>{briefing.objective}</p>
-              </div>
-            )}
-            {briefing?.creativeDirection && briefing.creativeDirection.length > 0 && (
-              <div className="ss-plan-brief-block">
-                <h3>Direção criativa</h3>
-                <ul>
-                  {briefing.creativeDirection.map((item) => <li key={item}>{item}</li>)}
-                </ul>
-              </div>
-            )}
-          </div>
+          <ProjectBriefing project={project} briefing={briefing} files={projectFiles} onDuplicate={duplicateBriefing} onPreviewFile={previewProjectFile} />
         </section>
       )}
 
@@ -952,7 +1135,7 @@ export function ProjectDetailPage() {
               <div className="ss-proj-started__cols">
                 <div>
                   <small>Créditos estimados</small>
-                  <strong>{briefing?.creditsEstimated || 4} cr</strong>
+                  <strong>{briefing?.creditsEstimated != null ? `${briefing.creditsEstimated} cr` : 'A definir'}</strong>
                 </div>
                 <div>
                   <small>Duração</small>
@@ -995,10 +1178,7 @@ export function ProjectDetailPage() {
                             {isApproved ? "Aprovado" : "Aguardando aprovação"}
                           </span>
                           <span className="ui-badge">{design.version || "Versão 1"}</span>
-                          <span className="inbox-ai-badge" tabIndex={0}>
-                            <Sparkles size={11} /> IA
-                            <span className="inbox-ai-tooltip" role="tooltip">Contém material gerado por IA</span>
-                          </span>
+                          {design.aiGenerated && <span className="inbox-ai-badge"><Sparkles size={11} /> IA</span>}
                         </div>
                         <strong className="inbox-delivery-name">{cleanDecodedText(design.name)}</strong>
                         {!isApproved && (
@@ -1044,6 +1224,11 @@ export function ProjectDetailPage() {
                       </div>
                     )}
                     <div className="ss-proj-msg__bubble">
+                      {msg.deliveryId != null && (
+                        <button type="button" className="project-chat-file" onClick={() => { if (msg.deliveryId != null) openReview(msg.deliveryId) }}>
+                          <FileText size={14} /> {designList.find((design) => design.id === msg.deliveryId)?.name || 'Ver entrega'}
+                        </button>
+                      )}
                       <p>{cleanDecodedText(msg.text)}</p>
                     </div>
                   </div>
@@ -1052,6 +1237,16 @@ export function ProjectDetailPage() {
             </div>
           </div>
 
+          {chatDesign && (
+            <div className="project-chat-context">
+              <span>Conversa sobre <strong>{cleanDecodedText(chatDesign.name)}</strong></span>
+              <button type="button" className="ui-icon" aria-label="Remover contexto da entrega" onClick={() => setSearchParams((params) => {
+                const next = new URLSearchParams(params)
+                next.delete('design')
+                return next
+              }, { replace: true })}><X size={16} /></button>
+            </div>
+          )}
           <form className="ss-proj-composer" onSubmit={sendMessage}>
             <button type="button" className="ui-icon" aria-label="Anexar arquivo" onClick={() => projectFileInputRef.current?.click()}>
               <Plus size={15} />
@@ -1086,30 +1281,35 @@ export function ProjectDetailPage() {
             <div className="ss-designs-grid">
               {designList.map((design) => {
                 const isApproved = approved.includes(design.id)
+                const name = cleanDecodedText(design.name)
+                const url = designLink(design.id)
+                const favoriteKey = designFavoriteKey(design.id, workspace?.id, currentUser?.id)
+                const favorite = favoriteKey ? designFavoriteChanges[favoriteKey] ?? readDesignFavorite(favoriteKey) ?? Boolean(project.favorite || isApproved) : false
                 return (
                   <article key={design.id} className="ss-design-card">
-                    <button
-                      type="button"
-                      className="ss-design-card__thumb"
-                      onClick={() => openReview(design.id)}
-                      aria-label={`Revisar ${cleanDecodedText(design.name)}`}
-                    >
-                      {design.fileUrl ? (
-                        <img src={resolveStorageUrl(design.fileUrl)} alt={cleanDecodedText(design.name)} />
-                      ) : (
-                        <DeliveryPreview delivery={design} />
-                      )}
-                      <span className="ss-rail-ai-chip" style={{ left: "auto", right: 8, bottom: 8 }}>
-                        <Sparkles size={10} /> IA
-                      </span>
+                    <button type="button" className="ss-design-card__thumb" onClick={() => openReview(design.id)} aria-label={`Revisar ${name}`}>
+                      <DeliveryPreview key={design.id} delivery={design} />
+                      {design.aiGenerated && <span className="ss-rail-ai-chip"><Sparkles size={10} /> IA</span>}
                     </button>
                     <div className="ss-design-card__foot">
-                      <span className="ss-design-card__name" title={cleanDecodedText(design.name)}>
-                        {cleanDecodedText(design.name)}
-                      </span>
-                      <span className={`ss-design-card__status${isApproved ? " is-approved" : ""}`}>
-                        <i /> {isApproved ? "Aprovado" : "Em revisão"}
-                      </span>
+                      <div className="project-design-caption">
+                        <span className="ss-design-card__name" title={name}>{name}</span>
+                        <span className={`ss-design-card__status${isApproved ? ' is-approved' : ''}`}><i /> {isApproved ? 'Aprovado' : 'Em revisão'}</span>
+                      </div>
+                      <ProjectMenu label={`Ações de ${name}`} trigger={<Ellipsis size={18} />}>
+                        <button type="button" onClick={() => navigate(`/projetos/${project.id}/mensagens?design=${design.id}`)}><MessageSquareText size={15} /> Conversar sobre esta entrega</button>
+                        <button type="button" disabled={!favoriteKey} onClick={() => {
+                          if (!favoriteKey) return
+                          try {
+                            localStorage.setItem(favoriteKey, String(!favorite))
+                            setDesignFavoriteChanges((current) => ({ ...current, [favoriteKey]: !favorite }))
+                            notify(favorite ? 'Arquivo removido dos favoritos' : 'Arquivo adicionado aos favoritos')
+                          } catch { notify('Não foi possível atualizar os favoritos') }
+                        }}><Bookmark size={15} /> {favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}</button>
+                        {(design.fileUrl || design.textContent) && <button type="button" onClick={() => void downloadOne(designDownload(design))}><Download size={15} /> Baixar</button>}
+                        <button type="button" onClick={() => void shareDesign(design, url)}><Share2 size={15} /> Compartilhar</button>
+                        {(design.fileUrl || design.textContent) && <button type="button" onClick={() => void openFolderPicker(design)}><FolderPlus size={15} /> Adicionar a uma pasta</button>}
+                      </ProjectMenu>
                     </div>
                   </article>
                 )
@@ -1120,136 +1320,30 @@ export function ProjectDetailPage() {
       )}
         </div>
 
-        {showRightRail && (
-          <aside className="detail-rail ss-project-rail" aria-label="Propriedades do projeto">
-            <details className="page-card" open>
-              <summary>Propriedades</summary>
-              <ul className="ss-prop-list">
-                <li>
-                  <Circle size={14} strokeWidth={1.7} />
-                  <StatusPill status={projectStatus} />
-                </li>
-                <li>
-                  <Zap size={14} strokeWidth={1.7} />
-                  <span>Entrega: 48h+</span>
-                </li>
-                <li>
-                  <ResponsibleAvatarStack names={projectAssignees} members={allyoTeam} label="Equipe responsável" showEmpty />
-                  <span>{projectAssignees[0] || 'Equipe Allyo'}</span>
-                </li>
-                <li>
-                  <Calendar size={14} strokeWidth={1.7} />
-                  <span>Prazo: {formatProjectDeadline(project.deadline)}</span>
-                </li>
-                <li>
-                  <Users size={14} strokeWidth={1.7} />
-                  <span>{project.service || 'Allyo Space'}</span>
-                </li>
-                <li>
-                  <Send size={14} strokeWidth={1.7} />
-                  <span>Solicitado por {currentUser?.name || 'Cliente'}</span>
-                </li>
-                <li>
-                  <Hash size={14} strokeWidth={1.7} />
-                  <span>ID {shortProjectId}</span>
-                </li>
-              </ul>
-            </details>
-
-            <details className="page-card" open>
-              <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span>Recursos</span>
-                <button
-                  type="button"
-                  className="ui-icon"
-                  aria-label="Adicionar recurso"
-                  onClick={(e) => {
-                    e.preventDefault()
-                    projectFileInputRef.current?.click()
-                  }}
-                >
-                  <Plus size={14} />
-                </button>
-              </summary>
-              {projectFiles.length === 0 ? (
-                <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0 }}>
-                  Adicione os arquivos e links que a equipe deve usar como referência.
-                </p>
-              ) : (
-                <div className="ss-rail-files">
-                  {projectFiles.slice(0, 4).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      className="ss-rail-file-chip"
-                      onClick={() => setFilePreview({
-                        name: cleanDecodedText(f.name),
-                        url: resolveStorageUrl(f.fileUrl),
-                        sizeBytes: f.sizeBytes,
-                        contentType: f.contentType,
-                      })}
-                    >
-                      <FileText size={13} />
-                      <span>{cleanDecodedText(f.name)}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </details>
-
-            <details className="page-card" open>
-              <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span>Designs</span>
-                {designList.length > 0 && (
-                  <Download size={14} style={{ color: 'var(--muted)' }} />
-                )}
-              </summary>
-              {designList.length === 0 ? (
-                <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0 }}>
-                  Os designs aparecem aqui assim que a equipe realizar as entregas.
-                </p>
-              ) : (
-                <>
-                  <div className="ss-rail-designs-grid">
-                    {railDesigns.map((d) => (
-                      <button
-                        key={d.id}
-                        type="button"
-                        className="ss-rail-design-thumb"
-                        onClick={() => openReview(d.id)}
-                      >
-                        {d.fileUrl ? (
-                          <img src={resolveStorageUrl(d.fileUrl)} alt={cleanDecodedText(d.name)} />
-                        ) : (
-                          <span>{d.version || 'Design'}</span>
-                        )}
-                        <span className="ss-rail-ai-chip"><Sparkles size={10} /> IA</span>
-                      </button>
-                    ))}
-                    {extraDesignsCount > 0 && (
-                      <button
-                        type="button"
-                        className="ss-rail-design-more"
-                        onClick={() => navigate(`/projetos/${project.id}/entregas`)}
-                      >
-                        +{extraDesignsCount}
-                      </button>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className="ss-rail-view-all"
-                    onClick={() => navigate(`/projetos/${project.id}/entregas`)}
-                  >
-                    Ver todos os {designList.length} →
-                  </button>
-                </>
-              )}
-            </details>
-          </aside>
-        )}
+        {showRightRail && !narrow && detailsPanel}
       </div>
 
+      {showRightRail && narrow && !resourceLink && !filePreview && <ProjectDialog title="Detalhes do projeto" drawer onClose={() => setDetailsOpen(false)}>{detailsPanel}</ProjectDialog>}
+      {inviteOpen && <ProjectInvite members={members || []} projectName={project.name} projectUrl={projectUrl} onCopy={() => void copyLink(projectUrl)} onClose={() => setInviteOpen(false)} />}
+      {resourceLink && (
+        <ProjectDialog title="Adicionar link" onClose={() => { if (!savingResource) setResourceLink(null) }}>
+          <form className="project-dialog-form" onSubmit={saveResourceLink}>
+            <label>Nome<input autoFocus value={resourceLink.name} maxLength={200} onChange={(event) => setResourceLink({ ...resourceLink, name: event.target.value })} required /></label>
+            <label>URL<input type="url" value={resourceLink.url} onChange={(event) => setResourceLink({ ...resourceLink, url: event.target.value })} placeholder="https://" maxLength={2000} required /></label>
+            <footer><button type="button" className="ui-button" onClick={() => setResourceLink(null)} disabled={savingResource}>Cancelar</button><button type="submit" className="ui-button primary" disabled={savingResource || !resourceLink.name.trim() || !/^https?:\/\//i.test(resourceLink.url.trim())}>Adicionar link</button></footer>
+          </form>
+        </ProjectDialog>
+      )}
+      {folderPicker && (
+        <ProjectDialog title="Adicionar a uma pasta" onClose={() => { if (!savingFolder) setFolderPicker(null) }}>
+          {folderPicker.folders === null ? <p role="status">Carregando pastas do Brand Kit…</p> : folderPicker.folders.length === 0 ? <p>Crie uma pasta no Brand Kit para guardar esta entrega.</p> : (
+            <form className="project-dialog-form" onSubmit={addDesignToFolder}>
+              <label>Pasta do Brand Kit<select value={destinationFolder} onChange={(event) => setDestinationFolder(event.target.value)} required><option value="">Selecione uma pasta</option>{folderPicker.folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>
+              <footer><button type="submit" className="ui-button primary" disabled={!destinationFolder || savingFolder}>{savingFolder ? 'Adicionando…' : 'Adicionar arquivo'}</button></footer>
+            </form>
+          )}
+        </ProjectDialog>
+      )}
       {filePreview && (
         <FilePreviewModal
           file={filePreview}
