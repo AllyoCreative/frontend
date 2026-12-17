@@ -142,6 +142,8 @@ export interface BrandKitFolder {
   description: string
   count: string
   preview: string
+  managedBrandId?: string | null
+  brandName?: string | null
   resources: Array<{
     id: string
     name: string
