@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
-import { useApp, type ProjectWithTasks } from '../AppContext'
-import { StatusPill } from '../components/StatusPill'
+import { useApp } from '../AppContext'
 import { SsIcon } from '../components/SupersideIcons'
 import { AllyoBriefStudio } from '../components/briefStudio/AllyoBriefStudio'
 import { useSpeechToText } from '../components/briefStudio/useSpeechToText'
-import { api, type CatalogProduct, type ClientDashboardSummary, type DataSourceConnectionItem } from '../services/api'
+import { api, type CatalogProduct, type DataSourceConnectionItem } from '../services/api'
 
 type HomePopoverId = 'credits' | 'add' | 'sources' | 'create' | 'brief' | 'analyze' | null
 type AddViewId = 'main' | 'brand' | 'people'
@@ -72,9 +71,6 @@ export const BRIEF_CAROUSEL_SERVICES: ReferenceServiceCard[] = [
   ...SERVICE_CATALOG.ai,
 ]
 
-const recentTimestamp = (item: { updatedAt?: string; createdAt?: string }) =>
-  new Date(item.updatedAt || item.createdAt || 0).getTime() || 0
-
 export function HomePage() {
   const { projects, currentUser, account, brands, members, notify } = useApp()
   const navigate = useNavigate()
@@ -100,7 +96,6 @@ export function HomePage() {
     query: string
   } | null>(null)
   const [mentionIndex, setMentionIndex] = useState(0)
-  const [dashboard, setDashboard] = useState<ClientDashboardSummary | null>(null)
 
   const promptInputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -129,19 +124,8 @@ export function HomePage() {
     toggleListening()
   }
 
-  const projectTasks = useMemo(() => {
-    return projects.flatMap((p) => {
-      const pWithTasks = p as ProjectWithTasks
-      const list = pWithTasks.tasksList || []
-      return list
-        .filter((task) => task.status !== 'Concluído' || task.delivery === 'Aguardando aprovação')
-        .map((task) => ({ ...task, projectName: p.name, projectId: p.id, reviewDesignId: null as number | null }))
-    })
-  }, [projects])
-
   useEffect(() => {
     let active = true
-    api.getClientDashboard().then((summary) => { if (active) setDashboard(summary) }).catch(() => {})
     api.getCatalog().then((res) => { if (active && res.products) setCatalogProducts(res.products) }).catch(() => {})
     api.getDataSources().then((res) => { if (active && res.connections) setDataSources(res.connections.filter((c) => c.status === 'conectado')) }).catch(() => {})
     return () => { active = false }
@@ -183,32 +167,6 @@ export function HomePage() {
     setOpenPopover(id)
   }
 
-  const tasks = useMemo(() => {
-    if (!dashboard || !Array.isArray(dashboard.tasks)) {
-      return [...projectTasks].sort((left, right) => recentTimestamp(right) - recentTimestamp(left)).slice(0, 5)
-    }
-    const liveTasks = new Map(projectTasks.map((task) => [task.id, task]))
-    return dashboard.tasks
-      .map((task) => {
-        const liveTask = liveTasks.get(task.id)
-        return liveTask
-          ? {
-              ...task,
-              status: liveTask.status,
-              delivery: liveTask.delivery,
-              team: liveTask.team,
-              assignee: liveTask.assignee,
-              assigneeName: liveTask.assigneeName,
-              assigneeRole: liveTask.assigneeRole,
-            }
-          : task
-      })
-      .sort((left, right) => recentTimestamp(right) - recentTimestamp(left))
-      .slice(0, 5)
-  }, [dashboard, projectTasks])
-
-  const totalTaskCount = dashboard?.metrics?.queueCount ?? projectTasks.length
-  const averageRating = dashboard?.metrics?.averageRating ?? null
   const firstName = currentUser?.name ? currentUser.name.split(' ')[0] : 'você'
 
   const pendingProjects = useMemo(
@@ -1041,60 +999,6 @@ export function HomePage() {
           </div>
         </div>
       </section>
-
-      {(tasks.length > 0 || projects.length > 0 || averageRating !== null) && (
-        <section className="ss-home-tasks" aria-label="Resumo operacional">
-          <div className="home-card">
-            <header className="panel-header" style={{ marginBottom: 12 }}>
-              <h2 style={{ fontSize: 18, margin: 0 }}>
-                Suas tarefas e projetos
-                {totalTaskCount > 0 ? ` (${totalTaskCount})` : ''}
-                {averageRating != null && (
-                  <span className="home-rating-summary" style={{ fontSize: 13, fontWeight: 700, color: '#2a4e45', marginLeft: 10 }}>
-                    ★ {averageRating.toFixed(1).replace('.', ',')}
-                  </span>
-                )}
-              </h2>
-              <button type="button" className="ui-button" onClick={() => navigate('/projetos')}>
-                Ver todos os projetos
-              </button>
-            </header>
-
-            {tasks.length === 0 ? (
-              <p style={{ margin: 0, color: '#585a58', fontSize: 13 }}>
-                Nenhuma tarefa pendente agora. Você possui {projects.length} projeto(s) no workspace.
-              </p>
-            ) : (
-              <div style={{ display: 'grid', gap: 8 }}>
-                {tasks.map((task) => (
-                  <button
-                    key={task.id}
-                    type="button"
-                    className="project-row"
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '10px 14px',
-                      border: '1px solid #e8e9e7',
-                      borderRadius: 10,
-                      background: '#fff',
-                      textAlign: 'left',
-                    }}
-                    onClick={() => navigate(`/projetos/${task.projectId}/${task.reviewDesignId ? 'entregas' : 'visao-geral'}?task=${encodeURIComponent(task.id)}`)}
-                  >
-                    <span>
-                      <strong style={{ display: 'block', fontSize: 14 }}>{task.title}</strong>
-                      <small style={{ color: '#585a58' }}>{task.projectName} · {task.team}</small>
-                    </span>
-                    <StatusPill status={task.status} />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-      )}
     </div>
   )
 }
