@@ -9571,3 +9571,63 @@ div.balance-disclosure {
 .ss-bb-file-row strong { flex: 1; font-weight: 500; }
 .ss-bb-file-row small { color: #7c8681; font-size: 11.5px; }
 .ss-bb-file-row a { color: #46504b; }
+
+/* ─── Fixed viewport sidebar + independently scrollable main (Brand Brain & Library) ─── */
+.ss-bb-layout,
+.ss-lib-layout {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ss-bb-sidebar,
+.ss-lib-sidebar {
+  height: 100vh;
+  overflow-y: auto;
+  position: sticky;
+  top: 0;
+}
+
+.ss-bb-main,
+.ss-lib-main {
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.ss-bb-topbar {
+  border-bottom: 0;
+  background: #ffffff;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.ss-bb-detail-topbar {
+  background: #ffffff;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.ss-bb-sources-card.is-sticky {
+  position: sticky;
+  top: 84px;
+}
+
+.ss-bb-kit-icon {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #4f5954;
+  flex-shrink: 0;
+}
+.ss-bb-kit-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ss-bb-section-card {
+  scroll-margin-top: 84px;
+}

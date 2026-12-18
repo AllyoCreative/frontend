@@ -39,6 +39,7 @@ import {
   X,
 } from 'lucide-react'
 import { useApp } from '../AppContext'
+import { SsIcon } from '../components/SupersideIcons'
 import { api, type BrandBrainKit } from '../services/api'
 
 type DesignSectionId =
@@ -203,6 +204,7 @@ export function BrandBrainPage() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const uploadTargetFolderRef = useRef<string | null>(null)
+  const mainScrollRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     let active = true
@@ -244,6 +246,34 @@ export function BrandBrainPage() {
     () => kits.find((k) => k.id === selectedKitId) || null,
     [kits, selectedKitId],
   )
+
+  useEffect(() => {
+    if (!selectedKit || activeTab === 'files') return
+    const root = mainScrollRef.current
+    if (!root) return
+    const sectionIds = activeTab === 'design'
+      ? DESIGN_SECTIONS.map((s) => s.id)
+      : STRATEGY_SECTIONS.map((s) => s.id)
+    const elements = sectionIds
+      .map((id) => document.getElementById(`bb-sec-${id}`))
+      .filter((el): el is HTMLElement => Boolean(el))
+    if (elements.length === 0) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+        if (visible[0]) {
+          const id = visible[0].target.id.replace(/^bb-sec-/, '') as ActiveSectionId
+          setActiveSection(id)
+        }
+      },
+      { root, rootMargin: '-80px 0px -65% 0px', threshold: 0.05 },
+    )
+    for (const el of elements) observer.observe(el)
+    return () => observer.disconnect()
+  }, [selectedKit, activeTab])
 
   const openKit = (kitId: string | null) => {
     setSelectedKitId(kitId)
@@ -995,7 +1025,7 @@ export function BrandBrainPage() {
                     className={`ss-bb-nav-item${isOpen ? ' is-open' : ''}`}
                     onClick={() => openKit(kit.id)}
                   >
-                    <span className="ss-bb-kit-dot" style={{ borderColor: kit.profile.primaryColor || kit.color }} />
+                    <span className="ss-bb-kit-icon" aria-hidden="true"><SsIcon id="brain" /></span>
                     <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{kit.name}</span>
                     {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                   </button>
@@ -1046,7 +1076,7 @@ export function BrandBrainPage() {
       )}
 
       {/* Main Content */}
-      <main className="ss-bb-main">
+      <main ref={mainScrollRef} className="ss-bb-main">
         {!selectedKit ? (
           /* OVERVIEW */
           <>
