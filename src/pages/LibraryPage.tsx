@@ -4,8 +4,11 @@ import {
   ArrowLeft,
   ArrowUpDown,
   Bookmark,
+  Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Download,
   ExternalLink,
   FileImage,
@@ -18,11 +21,15 @@ import {
   ListFilter,
   MoreVertical,
   PanelLeft,
+  Plug,
   Search,
   Share2,
   Sparkles,
   Star,
+  Trash2,
   Upload,
+  Users,
+  X,
 } from 'lucide-react'
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
 import { DashedFolderSvg } from '../components/SupersideIcons'
@@ -34,6 +41,7 @@ type SidebarSection = 'full' | 'favorites' | 'brand' | 'projects'
 type FullTypeTab = 'all' | 'assets' | 'briefs' | 'artifacts' | 'folders'
 type ProjectSubTab = 'all' | 'open' | 'attention' | 'closed'
 type SortOption = 'newest' | 'oldest' | 'az' | 'za'
+type FilterSubmenu = 'root' | 'service' | 'type' | 'project'
 
 const GUIDED_BRAND_FOLDERS: Array<{ key: string; name: string; preview: string; description: string }> = [
   { key: 'imagens', name: 'Imagens', preview: 'images', description: 'Fotografia, direção de arte e referências visuais' },
@@ -47,6 +55,22 @@ const GUIDED_BRAND_FOLDERS: Array<{ key: string; name: string; preview: string; 
   { key: 'icones', name: 'Ícones', preview: 'icons', description: 'Biblioteca de ícones e elementos gráficos da marca' },
 ]
 
+const LIBRARY_FILE_TYPES: Array<{ id: string; label: string; match: RegExp }> = [
+  { id: '3d', label: '3D/AR', match: /\.(glb|gltf|usdz|obj|fbx|blend)$/i },
+  { id: 'adobe', label: 'Adobe', match: /\.(psd|ai|indd|aep|prproj|xd)$/i },
+  { id: 'documents', label: 'Documentos', match: /\.(docx?|txt|md|rtf)$/i },
+  { id: 'figma', label: 'Figma', match: /\.fig$|figma/i },
+  { id: 'fonts', label: 'Fontes', match: /\.(ttf|otf|woff2?)$/i },
+  { id: 'images', label: 'Imagens', match: /\.(png|jpe?g|webp|gif|svg|avif)$|image\//i },
+  { id: 'links', label: 'Links', match: /^https?:\/\//i },
+  { id: 'pdf', label: 'PDF', match: /\.pdf$|application\/pdf/i },
+  { id: 'presentations', label: 'Apresentações', match: /\.(pptx?|key)$/i },
+  { id: 'audios', label: 'Áudios', match: /\.(mp3|wav|aac|ogg|m4a)$|audio\//i },
+  { id: 'videos', label: 'Vídeos', match: /\.(mp4|webm|mov|m4v)$|video\//i },
+  { id: 'spreadsheets', label: 'Planilhas', match: /\.(xlsx?|csv)$/i },
+  { id: 'zip', label: 'ZIP', match: /\.(zip|rar|7z|tar\.gz)$/i },
+]
+
 function isVideoUrl(url?: string | null, name?: string | null) {
   return /\.(mp4|webm|mov|m4v)(?:$|[?&\s])/i.test(`${name || ''} ${url || ''}`)
 }
@@ -57,10 +81,11 @@ function isImageUrl(url?: string | null, contentType?: string | null, name?: str
   return Boolean(url && /\.(png|jpe?g|webp|gif|svg|avif)(?:$|[?&\s])/i.test(`${name || ''} ${url}`))
 }
 
-function fileExtLabel(name?: string | null, format?: string | null) {
+function fileExtLabel(name?: string | null, contentType?: string | null) {
   const m = (name || '').match(/\.([a-z0-9]{2,5})$/i)
   if (m) return m[1].toUpperCase()
-  return (format || 'ARQUIVO').toUpperCase().slice(0, 8)
+  if (contentType?.includes('/')) return contentType.split('/')[1].toUpperCase().slice(0, 8)
+  return 'ARQUIVO'
 }
 
 function shortDate(iso?: string | null) {
@@ -68,6 +93,18 @@ function shortDate(iso?: string | null) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+}
+
+function briefFavKey(projectId: string, workspaceId?: string, userId?: string) {
+  return `allyo:brief-fav:${workspaceId || 'ws'}:${userId || 'u'}:${projectId}`
+}
+
+function readBriefFavorite(projectId: string, workspaceId?: string, userId?: string): boolean {
+  try {
+    return window.localStorage.getItem(briefFavKey(projectId, workspaceId, userId)) === 'true'
+  } catch {
+    return false
+  }
 }
 
 export function LibraryPage() {
@@ -94,12 +131,18 @@ export function LibraryPage() {
   const [search, setSearch] = useState('')
   const [finalOnly, setFinalOnly] = useState(false)
   const [filterProjectId, setFilterProjectId] = useState<string>('')
+  const [filterService, setFilterService] = useState<string>('')
+  const [selectedFileTypes, setSelectedFileTypes] = useState<string[]>([])
   const [filterPopoverOpen, setFilterPopoverOpen] = useState(false)
+  const [filterSubmenu, setFilterSubmenu] = useState<FilterSubmenu>('root')
   const [filterSearch, setFilterSearch] = useState('')
   const [sortPopoverOpen, setSortPopoverOpen] = useState(false)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
   const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null)
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null)
+  const [newFolderModalOpen, setNewFolderModalOpen] = useState(false)
+  const [newFolderName, setNewFolderName] = useState('')
+  const [creatingFolder, setCreatingFolder] = useState(false)
 
   const [items, setItems] = useState<GlobalLibraryItem[]>([])
   const [brandFolders, setBrandFolders] = useState<BrandKitFolder[]>([])
@@ -107,12 +150,12 @@ export function LibraryPage() {
   const [uploading, setUploading] = useState(false)
   const [previewItem, setPreviewItem] = useState<PreviewableFile | null>(null)
   const [favoriteTick, setFavoriteTick] = useState(0)
+  const [refreshTick, setRefreshTick] = useState(0)
 
   const uploadInputRef = useRef<HTMLInputElement | null>(null)
+  const uploadTargetFolderRef = useRef<BrandKitFolder | null>(null)
   const defaultBrandName = brands[0]?.name || workspace?.name || 'Marca'
   const defaultBrandId = brands[0]?.id || ''
-
-  const [refreshTick, setRefreshTick] = useState(0)
 
   const loadData = useCallback(() => {
     setRefreshTick((t) => t + 1)
@@ -138,6 +181,7 @@ export function LibraryPage() {
       if (!target) return
       if (!target.closest('.ss-lib-popover-anchor')) {
         setFilterPopoverOpen(false)
+        setFilterSubmenu('root')
         setSortPopoverOpen(false)
         setNewMenuOpen(false)
       }
@@ -145,11 +189,24 @@ export function LibraryPage() {
         setOpenCardMenuId(null)
       }
     }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFilterPopoverOpen(false)
+        setFilterSubmenu('root')
+        setSortPopoverOpen(false)
+        setNewMenuOpen(false)
+        setOpenCardMenuId(null)
+        setNewFolderModalOpen(false)
+      }
+    }
     document.addEventListener('mousedown', closeMenus)
-    return () => document.removeEventListener('mousedown', closeMenus)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', closeMenus)
+      window.removeEventListener('keydown', onKeyDown)
+    }
   }, [])
 
-  // Merge real backend folders with the 9 guided folders so every account always sees them
   const normalizedBrandFolders = useMemo<BrandKitFolder[]>(() => {
     if (brandFolders.length > 0) return brandFolders
     return GUIDED_BRAND_FOLDERS.map((g) => ({
@@ -181,6 +238,14 @@ export function LibraryPage() {
     [favoriteTick, workspace?.id, currentUser?.id],
   )
 
+  const isBriefFavorite = useCallback(
+    (projectId: string) => {
+      void favoriteTick
+      return readBriefFavorite(projectId, workspace?.id, currentUser?.id)
+    },
+    [favoriteTick, workspace?.id, currentUser?.id],
+  )
+
   const toggleFavorite = (item: GlobalLibraryItem) => {
     if (item.type === 'designs') {
       const key = designFavoriteKey(item.id.replace(/^design:/, ''), workspace?.id, currentUser?.id)
@@ -189,7 +254,7 @@ export function LibraryPage() {
         try {
           window.localStorage.setItem(key, String(next))
         } catch {
-          // ignore storage errors
+          // ignore
         }
       }
       setFavoriteTick((t) => t + 1)
@@ -200,9 +265,22 @@ export function LibraryPage() {
     setOpenCardMenuId(null)
   }
 
+  const toggleBriefFavorite = (projectId: string) => {
+    const next = !isBriefFavorite(projectId)
+    try {
+      window.localStorage.setItem(briefFavKey(projectId, workspace?.id, currentUser?.id), String(next))
+    } catch {
+      // ignore
+    }
+    setFavoriteTick((t) => t + 1)
+    notify(next ? 'Briefing adicionado aos favoritos.' : 'Briefing removido dos favoritos.')
+    setOpenCardMenuId(null)
+  }
+
   const handleUploadToFolder = async (files: FileList | null, targetFolder?: BrandKitFolder | null) => {
     if (!files || files.length === 0) return
-    const folder = targetFolder || activeFolder || normalizedBrandFolders[0]
+    const folder = targetFolder || uploadTargetFolderRef.current || activeFolder || normalizedBrandFolders[0]
+    uploadTargetFolderRef.current = null
     if (!folder) {
       notify('Selecione uma pasta da marca para enviar arquivos.')
       return
@@ -229,14 +307,14 @@ export function LibraryPage() {
         await api.addBrandKitResource({
           folderId,
           name: file.name,
-          meta: fileExtLabel(file.name),
+          meta: fileExtLabel(file.name, uploaded.contentType),
           fileKey: uploaded.fileKey,
           contentType: uploaded.contentType || file.type || undefined,
           sizeBytes: uploaded.sizeBytes || file.size,
         })
       }
       notify(`${files.length} arquivo(s) enviado(s) para "${folder.name}".`)
-      await loadData()
+      loadData()
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Não foi possível enviar o arquivo.')
     } finally {
@@ -249,7 +327,7 @@ export function LibraryPage() {
     setOpenCardMenuId(null)
     const targetFolder = normalizedBrandFolders.find((f) => /imagens|melhores|outros/i.test(f.name)) || normalizedBrandFolders[0]
     if (!targetFolder || targetFolder.id.startsWith('guided:')) {
-      notify('Abra a aba Marca e envie ou crie uma pasta para salvar este asset.')
+      notify('Abra a aba Marca para salvar este asset.')
       return
     }
     try {
@@ -261,33 +339,51 @@ export function LibraryPage() {
         sizeBytes: item.sizeBytes || undefined,
       })
       notify(`"${item.title}" adicionado à pasta ${targetFolder.name} da Marca.`)
-      await loadData()
+      loadData()
     } catch {
       notify('Não foi possível copiar para os assets da marca.')
     }
   }
 
-  const handleCreateNewFolder = async () => {
-    setNewMenuOpen(false)
+  const handleCreateNewFolder = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newFolderName.trim()) return
     if (!defaultBrandId) {
+      setNewFolderModalOpen(false)
       navigate('/brand-kit')
       return
     }
-    const name = window.prompt('Nome da nova pasta da marca:')
-    if (!name || !name.trim()) return
+    setCreatingFolder(true)
     try {
       const created = await api.createBrandKitFolder({
         brandId: defaultBrandId,
-        name: name.trim(),
+        name: newFolderName.trim(),
         description: 'Pasta personalizada da marca',
         preview: 'images',
       })
       notify(`Pasta "${created.name}" criada.`)
-      await loadData()
+      setNewFolderName('')
+      setNewFolderModalOpen(false)
+      loadData()
       setSection('brand')
       setActiveFolderId(created.id)
     } catch {
       notify('Não foi possível criar a pasta.')
+    } finally {
+      setCreatingFolder(false)
+    }
+  }
+
+  const handleDeleteFolder = async (folder: BrandKitFolder) => {
+    setOpenCardMenuId(null)
+    if (folder.id.startsWith('guided:')) return
+    try {
+      await api.deleteBrandKitFolder(folder.id)
+      notify(`Pasta "${folder.name}" removida.`)
+      if (activeFolderId === folder.id) setActiveFolderId(null)
+      loadData()
+    } catch {
+      notify('Não foi possível excluir esta pasta.')
     }
   }
 
@@ -304,6 +400,32 @@ export function LibraryPage() {
     [sortBy],
   )
 
+  const matchesFileTypeFilter = useCallback(
+    (title: string, contentType?: string | null, fileUrl?: string | null) => {
+      if (selectedFileTypes.length === 0) return true
+      const haystack = `${title} ${contentType || ''} ${fileUrl || ''}`
+      return selectedFileTypes.some((id) => {
+        const def = LIBRARY_FILE_TYPES.find((t) => t.id === id)
+        return def ? def.match.test(haystack) : false
+      })
+    },
+    [selectedFileTypes],
+  )
+
+  const activeFilterCount =
+    (finalOnly ? 1 : 0) +
+    (filterProjectId ? 1 : 0) +
+    (filterService ? 1 : 0) +
+    selectedFileTypes.length
+
+  const uniqueServices = useMemo(() => {
+    const set = new Set<string>()
+    for (const p of projects) {
+      if (p.service) set.add(p.service)
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  }, [projects])
+
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase()
     const base = items.filter((item) => {
@@ -311,8 +433,13 @@ export function LibraryPage() {
       if (section === 'projects' && item.type === 'brand') return false
       if (finalOnly && !/aprovad|final|executad/i.test(item.status || '')) return false
       if (filterProjectId && item.projectId !== filterProjectId) return false
+      if (filterService) {
+        const proj = projects.find((p) => p.id === item.projectId)
+        if (!proj || proj.service !== filterService) return false
+      }
+      if (!matchesFileTypeFilter(item.title, item.contentType, item.fileUrl)) return false
       if (q && !`${item.title} ${item.subtitle} ${item.projectName || ''}`.toLowerCase().includes(q)) return false
-      if (section === 'full') {
+      if (section === 'full' || section === 'favorites') {
         if (typeTab === 'assets' && item.type !== 'designs' && item.type !== 'files') return false
         if (typeTab === 'artifacts' && item.type !== 'reports') return false
         if (typeTab === 'briefs' || typeTab === 'folders') return false
@@ -320,19 +447,30 @@ export function LibraryPage() {
       return true
     })
     return sortItems(base)
-  }, [items, section, typeTab, finalOnly, filterProjectId, search, isFavorite, sortItems])
+  }, [items, section, typeTab, finalOnly, filterProjectId, filterService, projects, search, isFavorite, sortItems, matchesFileTypeFilter])
 
   const filteredFolders = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return normalizedBrandFolders.filter((f) => !q || f.name.toLowerCase().includes(q) || (f.brandName || '').toLowerCase().includes(q))
-  }, [normalizedBrandFolders, search])
+    return normalizedBrandFolders.filter((f) => {
+      if (q && !f.name.toLowerCase().includes(q) && !(f.brandName || '').toLowerCase().includes(q)) return false
+      if (selectedFileTypes.length > 0) {
+        return f.resources.some((r) => matchesFileTypeFilter(r.name, r.contentType, r.fileUrl))
+      }
+      return true
+    })
+  }, [normalizedBrandFolders, search, selectedFileTypes, matchesFileTypeFilter])
 
   const filteredBriefProjects = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return projects.filter((p) => !q || `${p.name} ${p.description} ${p.service}`.toLowerCase().includes(q))
-  }, [projects, search])
+    return projects.filter((p) => {
+      if (section === 'favorites' && !isBriefFavorite(p.id)) return false
+      if (filterService && p.service !== filterService) return false
+      if (filterProjectId && p.id !== filterProjectId) return false
+      if (q && !`${p.name} ${p.description} ${p.service}`.toLowerCase().includes(q)) return false
+      return true
+    })
+  }, [projects, section, isBriefFavorite, filterService, filterProjectId, search])
 
-  // Group project items by project for the "Projetos" sidebar view
   const groupedByProject = useMemo(() => {
     const map = new Map<string, { project: (typeof projects)[number] | null; projectId: string; title: string; items: GlobalLibraryItem[] }>()
     for (const item of filteredItems) {
@@ -360,7 +498,10 @@ export function LibraryPage() {
     () => normalizedBrandFolders.reduce((acc, f) => acc + f.resources.length, 0),
     [normalizedBrandFolders],
   )
-  const totalFavorites = useMemo(() => items.filter((i) => isFavorite(i)).length, [items, isFavorite])
+  const totalFavorites = useMemo(
+    () => items.filter((i) => isFavorite(i)).length + projects.filter((p) => isBriefFavorite(p.id)).length,
+    [items, isFavorite, projects, isBriefFavorite],
+  )
   const totalProjectAssets = useMemo(() => items.filter((i) => Boolean(i.projectId)).length, [items])
   const totalFullCount = items.length + projects.length
 
@@ -395,7 +536,7 @@ export function LibraryPage() {
     const menuOpen = openCardMenuId === item.id
 
     return (
-      <article key={item.id} className={`ss-lib-card${isReport ? ' is-artifact' : ''}`}>
+      <article key={item.id} role="article" className={`ss-lib-card${isReport ? ' is-artifact' : ''}`}>
         <div className="ss-lib-card__media" onClick={() => openAssetPreview(item)} role="button" tabIndex={0}>
           {isReport ? (
             <div className="ss-lib-artifact-surface">
@@ -410,73 +551,77 @@ export function LibraryPage() {
             </>
           ) : (
             <div className="ss-lib-unavailable">
+              {isFinal && <span className="ss-lib-final-pill">Final</span>}
               {isVid ? <FileVideo size={26} strokeWidth={1.5} /> : <FileText size={26} strokeWidth={1.5} />}
               <span>Prévia indisponível</span>
             </div>
           )}
 
-          <div className="ss-lib-card-menu-anchor" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="ss-lib-card__more"
-              aria-label="Opções do arquivo"
-              aria-expanded={menuOpen}
-              onClick={() => setOpenCardMenuId(menuOpen ? null : item.id)}
-            >
-              <MoreVertical size={15} />
-            </button>
-            {menuOpen && (
-              <div className="ss-lib-context-menu" role="menu">
-                {item.fileUrl && (
+          {!isReport && (
+            <div className="ss-lib-card-menu-anchor" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                className="ss-lib-card__more"
+                aria-label="Opções do arquivo"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => setOpenCardMenuId(menuOpen ? null : item.id)}
+              >
+                <MoreVertical size={15} />
+              </button>
+              {menuOpen && (
+                <div className="ss-lib-context-menu" role="menu">
+                  {item.fileUrl && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        window.open(item.fileUrl!, '_blank', 'noopener,noreferrer')
+                        setOpenCardMenuId(null)
+                      }}
+                    >
+                      <ExternalLink size={14} /> Abrir em nova aba
+                    </button>
+                  )}
+                  {originRoute && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        navigate(originRoute)
+                        setOpenCardMenuId(null)
+                      }}
+                    >
+                      <Folder size={14} /> Ir para o projeto
+                    </button>
+                  )}
+                  {item.fileUrl && (
+                    <a href={item.fileUrl} download={item.title} role="menuitem" onClick={() => setOpenCardMenuId(null)}>
+                      <Download size={14} /> Baixar
+                    </a>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => {
-                      window.open(item.fileUrl!, '_blank', 'noopener,noreferrer')
+                      void navigator.clipboard?.writeText(item.fileUrl || window.location.href)
+                      notify('Link copiado para a área de transferência.')
                       setOpenCardMenuId(null)
                     }}
                   >
-                    <ExternalLink size={14} /> Abrir em nova aba
+                    <Share2 size={14} /> Compartilhar
                   </button>
-                )}
-                {originRoute && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      navigate(originRoute)
-                      setOpenCardMenuId(null)
-                    }}
-                  >
-                    <Folder size={14} /> Ir para o projeto
+                  <button type="button" role="menuitem" onClick={() => toggleFavorite(item)}>
+                    <Bookmark size={14} /> {fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
                   </button>
-                )}
-                {item.fileUrl && (
-                  <a href={item.fileUrl} download={item.title} role="menuitem" onClick={() => setOpenCardMenuId(null)}>
-                    <Download size={14} /> Baixar
-                  </a>
-                )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(item.fileUrl || window.location.href)
-                    notify('Link copiado para a área de transferência.')
-                    setOpenCardMenuId(null)
-                  }}
-                >
-                  <Share2 size={14} /> Compartilhar
-                </button>
-                <button type="button" role="menuitem" onClick={() => toggleFavorite(item)}>
-                  <Bookmark size={14} /> {fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
-                </button>
-                <div className="ss-lib-context-sep" />
-                <button type="button" role="menuitem" onClick={() => void handleAddAssetToBrand(item)}>
-                  <CheckCircle2 size={14} /> Adicionar aos assets da marca
-                </button>
-              </div>
-            )}
-          </div>
+                  <div className="ss-lib-context-sep" />
+                  <button type="button" role="menuitem" onClick={() => void handleAddAssetToBrand(item)}>
+                    <CheckCircle2 size={14} /> Adicionar aos assets da marca
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="ss-lib-card__foot" onClick={() => openAssetPreview(item)} role="button" tabIndex={0}>
@@ -497,16 +642,20 @@ export function LibraryPage() {
     const countNum = folder.resources.length
     const brandLabel = folder.brandName || defaultBrandName
     const brandInitial = brandLabel.slice(0, 1).toUpperCase()
+    const menuId = `folder:${folder.id}`
+    const menuOpen = openCardMenuId === menuId
+    const isGuided = folder.id.startsWith('guided:')
 
     return (
       <article
         key={folder.id}
+        role="article"
         className="ss-lib-folder-card"
         onClick={() => {
           setSection('brand')
           setActiveFolderId(folder.id)
         }}
-        role="button"
+        role-button="true"
         tabIndex={0}
       >
         <div className="ss-lib-folder-card__canvas">
@@ -519,6 +668,56 @@ export function LibraryPage() {
           ) : (
             <DashedFolderSvg />
           )}
+
+          <div className="ss-lib-card-menu-anchor" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="ss-lib-card__more"
+              aria-label={`Opções da pasta ${folder.name}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setOpenCardMenuId(menuOpen ? null : menuId)}
+            >
+              <MoreVertical size={15} />
+            </button>
+            {menuOpen && (
+              <div className="ss-lib-context-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpenCardMenuId(null)
+                    setSection('brand')
+                    setActiveFolderId(folder.id)
+                  }}
+                >
+                  <Folder size={14} /> Abrir pasta
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpenCardMenuId(null)
+                    uploadTargetFolderRef.current = folder
+                    uploadInputRef.current?.click()
+                  }}
+                >
+                  <Upload size={14} /> Enviar arquivos
+                </button>
+                <button type="button" role="menuitem" disabled={countNum === 0}>
+                  <Download size={14} /> Baixar pasta
+                </button>
+                {!isGuided && (
+                  <>
+                    <div className="ss-lib-context-sep" />
+                    <button type="button" role="menuitem" onClick={() => void handleDeleteFolder(folder)}>
+                      <Trash2 size={14} /> Excluir pasta
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
         <div className="ss-lib-folder-card__foot">
           <strong>{folder.name}</strong>
@@ -537,19 +736,52 @@ export function LibraryPage() {
     const isDraft = proj.status === 'Rascunho'
     const requester = proj.requestedBy || currentUser?.name || 'Você'
     const initials = requester.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()
+    const menuId = `brief:${proj.id}`
+    const menuOpen = openCardMenuId === menuId
+    const fav = isBriefFavorite(proj.id)
 
     return (
       <article
-        key={`brief:${proj.id}`}
+        key={menuId}
+        role="article"
         className="ss-lib-brief-card"
         onClick={() => navigate(`/projetos/${proj.id}`)}
-        role="button"
         tabIndex={0}
       >
         <div className="ss-lib-brief-card__doc">
           {isDraft && <span className="ss-lib-brief-draft">Rascunho</span>}
           <strong>{proj.name}</strong>
           <p>{proj.description || `Escopo de ${proj.service}. Clique para visualizar o briefing completo do projeto.`}</p>
+
+          <div className="ss-lib-card-menu-anchor" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="ss-lib-card__more"
+              aria-label={`Opções do briefing ${proj.name}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setOpenCardMenuId(menuOpen ? null : menuId)}
+            >
+              <MoreVertical size={15} />
+            </button>
+            {menuOpen && (
+              <div className="ss-lib-context-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpenCardMenuId(null)
+                    navigate(`/projetos/${proj.id}`)
+                  }}
+                >
+                  <Folder size={14} /> Ir para o projeto
+                </button>
+                <button type="button" role="menuitem" onClick={() => toggleBriefFavorite(proj.id)}>
+                  <Bookmark size={14} /> {fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
         <div className="ss-lib-brief-card__foot">
           <strong title={proj.name}>{proj.name}</strong>
@@ -570,6 +802,9 @@ export function LibraryPage() {
         brand: 'Marca',
         projects: 'Projetos',
       }[section]
+
+  const showNewButton = section !== 'projects'
+  const showFinalToggle = !activeFolder && section !== 'brand' && typeTab !== 'folders' && typeTab !== 'briefs'
 
   return (
     <div className="ss-lib-layout">
@@ -599,7 +834,7 @@ export function LibraryPage() {
             <button
               type="button"
               className={section === 'full' && !activeFolder ? 'is-active' : ''}
-              onClick={() => { setSection('full'); setActiveFolderId(null) }}
+              onClick={() => { setSection('full'); setActiveFolderId(null); setFilterSubmenu('root') }}
             >
               <LayoutGrid size={15} />
               <span>Biblioteca completa</span>
@@ -608,7 +843,11 @@ export function LibraryPage() {
             <button
               type="button"
               className={section === 'favorites' && !activeFolder ? 'is-active' : ''}
-              onClick={() => { setSection('favorites'); setActiveFolderId(null) }}
+              onClick={() => {
+                setSection('favorites')
+                setActiveFolderId(null)
+                if (typeTab === 'folders') setTypeTab('all')
+              }}
             >
               <Star size={15} />
               <span>Favoritos</span>
@@ -675,41 +914,41 @@ export function LibraryPage() {
               </label>
             )}
 
-            <div className="ss-lib-popover-anchor">
-              <button
-                type="button"
-                className="ss-lib-new-btn"
-                onClick={() => setNewMenuOpen((o) => !o)}
-              >
-                <span>{uploading ? 'Enviando...' : 'Novo'}</span>
-                <ChevronDown size={14} />
-              </button>
-              {newMenuOpen && (
-                <div className="ss-lib-popover ss-lib-popover--right">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewMenuOpen(false)
-                      uploadInputRef.current?.click()
-                    }}
-                  >
-                    <Upload size={14} /> Enviar arquivo para {activeFolder ? activeFolder.name : 'Marca'}
-                  </button>
-                  <button type="button" onClick={() => void handleCreateNewFolder()}>
-                    <FolderPlus size={14} /> Nova pasta de marca
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewMenuOpen(false)
-                      navigate('/inbox')
-                    }}
-                  >
-                    <FileText size={14} /> Novo briefing
-                  </button>
-                </div>
-              )}
-            </div>
+            {showNewButton && (
+              <div className="ss-lib-popover-anchor">
+                <button
+                  type="button"
+                  className="ss-lib-new-btn"
+                  aria-expanded={newMenuOpen}
+                  onClick={() => setNewMenuOpen((o) => !o)}
+                >
+                  <span>{uploading ? 'Enviando...' : 'Novo'}</span>
+                  <ChevronDown size={14} />
+                </button>
+                {newMenuOpen && (
+                  <div className="ss-lib-popover ss-lib-popover--right">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewMenuOpen(false)
+                        setNewFolderModalOpen(true)
+                      }}
+                    >
+                      <FolderPlus size={14} /> Nova pasta
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewMenuOpen(false)
+                        uploadInputRef.current?.click()
+                      }}
+                    >
+                      <Upload size={14} /> Enviar arquivo
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </header>
 
@@ -724,6 +963,26 @@ export function LibraryPage() {
                   ['briefs', 'Briefings'],
                   ['artifacts', 'Artefatos'],
                   ['folders', 'Pastas'],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={typeTab === key ? 'is-active' : ''}
+                    onClick={() => setTypeTab(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </>
+            )}
+
+            {!activeFolder && section === 'favorites' && (
+              <>
+                {([
+                  ['all', 'Todos os tipos'],
+                  ['assets', 'Assets'],
+                  ['briefs', 'Briefings'],
+                  ['artifacts', 'Artefatos'],
                 ] as const).map(([key, label]) => (
                   <button
                     key={key}
@@ -759,10 +1018,11 @@ export function LibraryPage() {
           </div>
 
           <div className="ss-lib-controls">
-            {!activeFolder && section !== 'brand' && typeTab !== 'folders' && typeTab !== 'briefs' && (
+            {showFinalToggle && (
               <button
                 type="button"
                 className={`ss-lib-final-toggle${finalOnly ? ' is-active' : ''}`}
+                aria-pressed={finalOnly}
                 onClick={() => setFinalOnly((f) => !f)}
               >
                 <CheckCircle2 size={14} /> Final
@@ -773,62 +1033,150 @@ export function LibraryPage() {
               <div className="ss-lib-popover-anchor">
                 <button
                   type="button"
-                  className={`ss-lib-icon-btn${filterPopoverOpen || filterProjectId ? ' is-active' : ''}`}
-                  aria-label="Filtros"
+                  className={`ss-lib-icon-btn${filterPopoverOpen || activeFilterCount > 0 ? ' is-active' : ''}`}
+                  aria-label={activeFilterCount > 0 ? `Filtros (${activeFilterCount} ativos)` : 'Filtros'}
                   title="Filtros"
                   onClick={() => {
                     setFilterPopoverOpen((o) => !o)
+                    setFilterSubmenu(section === 'brand' ? 'type' : 'root')
                     setSortPopoverOpen(false)
                   }}
                 >
                   <ListFilter size={15} />
+                  {activeFilterCount > 0 && <span className="ss-lib-filter-badge">{activeFilterCount}</span>}
                 </button>
                 {filterPopoverOpen && (
                   <div className="ss-lib-popover ss-lib-popover--filter">
-                    <div className="ss-lib-filter-search">
-                      <Search size={13} />
-                      <input
-                        value={filterSearch}
-                        onChange={(e) => setFilterSearch(e.target.value)}
-                        placeholder="Adicionar filtro..."
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      className={finalOnly ? 'is-selected' : ''}
-                      onClick={() => {
-                        setFinalOnly((f) => !f)
-                        setFilterPopoverOpen(false)
-                      }}
-                    >
-                      <CheckCircle2 size={14} /> Somente finais
-                    </button>
-                    {projects
-                      .filter((p) => !filterSearch.trim() || p.name.toLowerCase().includes(filterSearch.trim().toLowerCase()))
-                      .slice(0, 6)
-                      .map((p) => (
+                    {filterSubmenu === 'root' && (
+                      <>
+                        <div className="ss-lib-filter-search">
+                          <Search size={13} />
+                          <input
+                            value={filterSearch}
+                            onChange={(e) => setFilterSearch(e.target.value)}
+                            placeholder="Adicionar filtro..."
+                          />
+                        </div>
                         <button
-                          key={p.id}
                           type="button"
-                          className={filterProjectId === p.id ? 'is-selected' : ''}
-                          onClick={() => {
-                            setFilterProjectId((curr) => (curr === p.id ? '' : p.id))
-                            setFilterPopoverOpen(false)
-                          }}
+                          className={finalOnly ? 'is-selected' : ''}
+                          onClick={() => setFinalOnly((f) => !f)}
                         >
-                          <Folder size={14} /> {p.name}
+                          <CheckCircle2 size={14} />
+                          <span style={{ flex: 1 }}>Somente finais</span>
+                          {finalOnly && <Check size={13} />}
                         </button>
-                      ))}
-                    {filterProjectId && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFilterProjectId('')
-                          setFilterPopoverOpen(false)
-                        }}
-                      >
-                        Limpar filtro de projeto
-                      </button>
+                        <button type="button" onClick={() => setFilterSubmenu('service')}>
+                          <Plug size={14} />
+                          <span style={{ flex: 1 }}>Serviço</span>
+                          <ChevronRight size={13} />
+                        </button>
+                        <button type="button" onClick={() => setFilterSubmenu('type')}>
+                          <FileImage size={14} />
+                          <span style={{ flex: 1 }}>Tipo</span>
+                          <ChevronRight size={13} />
+                        </button>
+                        <button type="button" onClick={() => setFilterSubmenu('project')}>
+                          <Folder size={14} />
+                          <span style={{ flex: 1 }}>Projeto</span>
+                          <ChevronRight size={13} />
+                        </button>
+                        {activeFilterCount > 0 && (
+                          <>
+                            <div className="ss-lib-context-sep" />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFinalOnly(false)
+                                setFilterProjectId('')
+                                setFilterService('')
+                                setSelectedFileTypes([])
+                                setFilterPopoverOpen(false)
+                              }}
+                            >
+                              <Users size={14} /> Limpar filtros ({activeFilterCount})
+                            </button>
+                          </>
+                        )}
+                      </>
+                    )}
+
+                    {filterSubmenu === 'type' && (
+                      <>
+                        {section !== 'brand' && (
+                          <button type="button" className="ss-lib-popover__back" onClick={() => setFilterSubmenu('root')}>
+                            <ChevronLeft size={14} /> Voltar
+                          </button>
+                        )}
+                        <span className="ss-lib-popover__title">Tipo de arquivo</span>
+                        <div className="ss-lib-popover__scroll">
+                          {LIBRARY_FILE_TYPES.map((t) => {
+                            const checked = selectedFileTypes.includes(t.id)
+                            return (
+                              <button
+                                key={t.id}
+                                type="button"
+                                className={checked ? 'is-selected' : ''}
+                                onClick={() =>
+                                  setSelectedFileTypes((curr) =>
+                                    curr.includes(t.id) ? curr.filter((x) => x !== t.id) : [...curr, t.id],
+                                  )
+                                }
+                              >
+                                <span style={{ flex: 1 }}>{t.label}</span>
+                                {checked && <Check size={13} />}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </>
+                    )}
+
+                    {filterSubmenu === 'service' && (
+                      <>
+                        <button type="button" className="ss-lib-popover__back" onClick={() => setFilterSubmenu('root')}>
+                          <ChevronLeft size={14} /> Voltar
+                        </button>
+                        <span className="ss-lib-popover__title">Serviço</span>
+                        {uniqueServices.length === 0 ? (
+                          <span className="ss-lib-popover__empty">Nenhum serviço disponível</span>
+                        ) : (
+                          uniqueServices.map((srv) => (
+                            <button
+                              key={srv}
+                              type="button"
+                              className={filterService === srv ? 'is-selected' : ''}
+                              onClick={() => setFilterService((curr) => (curr === srv ? '' : srv))}
+                            >
+                              <span style={{ flex: 1 }}>{srv}</span>
+                              {filterService === srv && <Check size={13} />}
+                            </button>
+                          ))
+                        )}
+                      </>
+                    )}
+
+                    {filterSubmenu === 'project' && (
+                      <>
+                        <button type="button" className="ss-lib-popover__back" onClick={() => setFilterSubmenu('root')}>
+                          <ChevronLeft size={14} /> Voltar
+                        </button>
+                        <span className="ss-lib-popover__title">Projeto</span>
+                        <div className="ss-lib-popover__scroll">
+                          {projects.map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              className={filterProjectId === p.id ? 'is-selected' : ''}
+                              onClick={() => setFilterProjectId((curr) => (curr === p.id ? '' : p.id))}
+                            >
+                              <Folder size={13} />
+                              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
+                              {filterProjectId === p.id && <Check size={13} />}
+                            </button>
+                          ))}
+                        </div>
+                      </>
                     )}
                   </div>
                 )}
@@ -896,7 +1244,7 @@ export function LibraryPage() {
 
         {/* Main Content Area */}
         <div className="ss-lib-content">
-          {/* 1. Inside a Brand Folder (Print 11: ← Fontes) */}
+          {/* 1. Inside a Brand Folder (← Fontes) */}
           {activeFolder ? (
             activeFolder.resources.length === 0 ? (
               <div className="ss-lib-folder-empty">
@@ -932,7 +1280,7 @@ export function LibraryPage() {
                         ) : (
                           <div className="ss-lib-unavailable">
                             <FileImage size={24} strokeWidth={1.5} />
-                            <span>{fileExtLabel(res.name, res.meta)}</span>
+                            <span>{fileExtLabel(res.name, res.contentType)}</span>
                           </div>
                         )}
                       </div>
@@ -965,32 +1313,36 @@ export function LibraryPage() {
                       <FileText size={16} />
                       <strong>{res.name}</strong>
                     </span>
-                    <span>{fileExtLabel(res.name, res.meta)}</span>
+                    <span>{fileExtLabel(res.name, res.contentType)}</span>
                     <span>{activeFolder.name}</span>
                     <span>{activeFolder.brandName || defaultBrandName}</span>
                   </button>
                 ))}
               </div>
             )
-          ) : /* 2. Brand Folders Grid (Print 2) */
+          ) : /* 2. Brand Folders Grid */
           section === 'brand' || (section === 'full' && typeTab === 'folders') ? (
             <div className="ss-lib-folders-grid">
               {filteredFolders.map(renderFolderCard)}
             </div>
-          ) : /* 3. Briefs Tab (Print 10) */
-          section === 'full' && typeTab === 'briefs' ? (
+          ) : /* 3. Briefs Tab */
+          (section === 'full' || section === 'favorites') && typeTab === 'briefs' ? (
             filteredBriefProjects.length === 0 ? (
               <div className="ss-lib-folder-empty">
                 <div className="ss-lib-folder-empty__icon"><FileText size={20} /></div>
-                <strong>Nenhum briefing encontrado</strong>
-                <p>Crie um briefing no Inbox para vê-lo listado aqui.</p>
+                <strong>{section === 'favorites' ? 'Nada favoritado ainda' : 'Nenhum briefing encontrado'}</strong>
+                <p>
+                  {section === 'favorites'
+                    ? 'Favorite briefings ou arquivos pelo menu de opções (⋮) para acessá-los rapidamente aqui.'
+                    : 'Crie um briefing no Inbox para vê-lo listado aqui.'}
+                </p>
               </div>
             ) : (
               <div className="ss-lib-briefs-grid">
                 {filteredBriefProjects.map(renderBriefCard)}
               </div>
             )
-          ) : /* 4. Projects Grouped View (Prints 3, 4, 8) */
+          ) : /* 4. Projects Grouped View */
           section === 'projects' ? (
             groupedByProject.length === 0 ? (
               <div className="ss-lib-folder-empty">
@@ -1071,65 +1423,117 @@ export function LibraryPage() {
                 ))}
               </div>
             )
-          ) : /* 5. Full Library / Favorites / Artifacts / Assets (Prints 1 & 9) */
+          ) : /* 5. Full Library / Favorites / Artifacts / Assets */
           loading ? (
             <div className="ss-lib-folder-empty">
               <p>Carregando biblioteca...</p>
             </div>
           ) : (
-            <>
-              {section === 'full' && typeTab === 'all' && filteredItems.length === 0 && filteredBriefProjects.length === 0 && filteredFolders.length === 0 ? (
-                <div className="ss-lib-folder-empty">
-                  <div className="ss-lib-folder-empty__icon"><LayoutGrid size={20} /></div>
-                  <strong>Sua biblioteca está vazia</strong>
-                  <p>Envie arquivos da sua marca ou inicie um projeto para centralizar tudo aqui.</p>
-                </div>
-              ) : viewMode === 'grid' ? (
-                <div className="ss-lib-grid">
-                  {section === 'full' && typeTab === 'all' && filteredBriefProjects.slice(0, 2).map(renderBriefCard)}
-                  {section === 'full' && typeTab === 'all' && filteredFolders.slice(0, 1).map(renderFolderCard)}
+            (() => {
+              const showMixedBriefs = (section === 'full' || section === 'favorites') && typeTab === 'all'
+              const showMixedFolder = section === 'full' && typeTab === 'all' && !finalOnly && selectedFileTypes.length === 0
+              const mixedBriefs = showMixedBriefs ? filteredBriefProjects.slice(0, 2) : []
+              const mixedFolders = showMixedFolder ? filteredFolders.slice(0, 1) : []
+              const isEmpty = filteredItems.length === 0 && mixedBriefs.length === 0 && mixedFolders.length === 0
+
+              if (isEmpty) {
+                return (
+                  <div className="ss-lib-folder-empty">
+                    <div className="ss-lib-folder-empty__icon">
+                      {section === 'favorites' ? <Star size={20} /> : <LayoutGrid size={20} />}
+                    </div>
+                    <strong>{section === 'favorites' ? 'Nada favoritado ainda' : 'Sua biblioteca está vazia'}</strong>
+                    <p>
+                      {section === 'favorites'
+                        ? 'Use o menu de opções (⋮) em qualquer arquivo ou briefing para salvá-lo aqui.'
+                        : 'Envie arquivos da sua marca ou inicie um projeto para centralizar tudo aqui.'}
+                    </p>
+                  </div>
+                )
+              }
+
+              if (viewMode === 'list') {
+                return (
+                  <div className="ss-lib-table">
+                    <div className="ss-lib-table__head">
+                      <span>Nome</span>
+                      <span>Tipo</span>
+                      <span>Origem</span>
+                      <span>Atualizado</span>
+                    </div>
+                    {filteredItems.map((item) => {
+                      const isVid = isVideoUrl(item.fileUrl, item.title)
+                      const thumb = !isVid ? (item.thumbnailUrl || item.fileUrl) : item.thumbnailUrl
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="ss-lib-table__row"
+                          onClick={() => openAssetPreview(item)}
+                        >
+                          <span className="ss-lib-table__name">
+                            {thumb ? (
+                              <img src={thumb} alt="" className="ss-lib-table__thumb" />
+                            ) : (
+                              <span className="ss-lib-table__thumb is-placeholder">
+                                {isVid ? <FileVideo size={14} /> : <FileText size={14} />}
+                              </span>
+                            )}
+                            <strong>{item.title}</strong>
+                          </span>
+                          <span>{fileExtLabel(item.title, item.contentType)}</span>
+                          <span>{item.projectName || item.brandName || item.subtitle || 'Biblioteca'}</span>
+                          <span>{shortDate(item.createdAt)}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )
+              }
+
+              return (
+                <div className={typeTab === 'all' && section === 'full' ? 'ss-lib-masonry' : 'ss-lib-grid'}>
+                  {mixedBriefs.map(renderBriefCard)}
+                  {mixedFolders.map(renderFolderCard)}
                   {filteredItems.map(renderAssetCard)}
                 </div>
-              ) : (
-                <div className="ss-lib-table">
-                  <div className="ss-lib-table__head">
-                    <span>Nome</span>
-                    <span>Tipo</span>
-                    <span>Origem</span>
-                    <span>Atualizado</span>
-                  </div>
-                  {filteredItems.map((item) => {
-                    const isVid = isVideoUrl(item.fileUrl, item.title)
-                    const thumb = !isVid ? (item.thumbnailUrl || item.fileUrl) : item.thumbnailUrl
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className="ss-lib-table__row"
-                        onClick={() => openAssetPreview(item)}
-                      >
-                        <span className="ss-lib-table__name">
-                          {thumb ? (
-                            <img src={thumb} alt="" className="ss-lib-table__thumb" />
-                          ) : (
-                            <span className="ss-lib-table__thumb is-placeholder">
-                              {isVid ? <FileVideo size={14} /> : <FileText size={14} />}
-                            </span>
-                          )}
-                          <strong>{item.title}</strong>
-                        </span>
-                        <span>{fileExtLabel(item.title, item.contentType)}</span>
-                        <span>{item.projectName || item.brandName || item.subtitle || 'Biblioteca'}</span>
-                        <span>{shortDate(item.createdAt)}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </>
+              )
+            })()
           )}
         </div>
       </main>
+
+      {/* New Folder Modal */}
+      {newFolderModalOpen && (
+        <div className="ss-lib-modal-backdrop" onClick={() => setNewFolderModalOpen(false)}>
+          <form className="ss-lib-modal" onClick={(e) => e.stopPropagation()} onSubmit={(e) => void handleCreateNewFolder(e)}>
+            <header>
+              <strong>Nova pasta da marca</strong>
+              <button type="button" aria-label="Fechar" onClick={() => setNewFolderModalOpen(false)}>
+                <X size={16} />
+              </button>
+            </header>
+            <label>
+              <span>Nome da pasta</span>
+              <input
+                autoFocus
+                value={newFolderName}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                placeholder="Ex.: Campanhas Q1, Packaging, Vídeos..."
+                maxLength={60}
+              />
+            </label>
+            <footer>
+              <button type="button" className="ss-lib-upload-btn" onClick={() => setNewFolderModalOpen(false)}>
+                Cancelar
+              </button>
+              <button type="submit" className="ss-lib-new-btn" disabled={creatingFolder || !newFolderName.trim()}>
+                {creatingFolder ? 'Criando...' : 'Criar pasta'}
+              </button>
+            </footer>
+          </form>
+        </div>
+      )}
 
       {previewItem && (
         <FilePreviewModal file={previewItem} onClose={() => setPreviewItem(null)} />
