@@ -11,7 +11,6 @@ import { api, clearAuthToken } from './services/api'
 const HomePage = lazy(() => import('./pages/HomePage').then((module) => ({ default: module.HomePage })))
 const ProjectsPage = lazy(() => import('./pages/ProjectsPage').then((module) => ({ default: module.ProjectsPage })))
 const ProjectDetailPage = lazy(() => import('./pages/ProjectDetailPage').then((module) => ({ default: module.ProjectDetailPage })))
-const BrandKitPage = lazy(() => import('./pages/BrandKitPage').then((module) => ({ default: module.BrandKitPage })))
 const BrandBrainPage = lazy(() => import('./pages/BrandBrainPage').then((module) => ({ default: module.BrandBrainPage })))
 const NewProjectPage = lazy(() => import('./pages/NewProjectPage').then((module) => ({ default: module.NewProjectPage })))
 const AccountPage = lazy(() => import('./pages/AccountPage').then((module) => ({ default: module.AccountPage })))
@@ -162,7 +161,7 @@ export default function App() {
                   <Route path="/projetos/:id" element={<ProjectDetailPage />} />
                   <Route path="/projetos/:id/:tab" element={<ProjectDetailPage />} />
                   <Route path="/library" element={<LibraryPage />} />
-                  <Route path="/brand-kit" element={<BrandKitPage />} />
+                  <Route path="/brand-kit" element={<Navigate to="/brand-brain" replace />} />
                   {canAccessBrandBrain && <Route path="/brand-brain" element={<BrandBrainPage />} />}
                   <Route path="/loops" element={<LoopsPage />} />
                   <Route path="/loops/:id" element={<LoopsPage />} />

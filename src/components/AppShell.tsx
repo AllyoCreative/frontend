@@ -145,8 +145,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const initials = currentUser?.avatarInitials || (currentUser?.name ? currentUser.name.slice(0, 2).toUpperCase() : 'AS')
 
   const discoveryItems: Array<{ key: DiscoveryKey; to: string; label: string; icon: SsIconId }> = [
-    { key: 'brand-kit', to: '/brand-kit', label: 'Brand Kit', icon: 'brain' },
-    ...(canAccessBrandBrain ? [{ key: 'brand-brain' as const, to: '/brand-brain', label: 'Brand Brain', icon: 'brain' as const }] : []),
+    ...(canAccessBrandBrain
+      ? [{ key: 'brand-brain' as const, to: '/brand-brain', label: 'Brand Brain', icon: 'brain' as const }]
+      : [{ key: 'brand-kit' as const, to: '/brand-kit', label: 'Brand Kit', icon: 'brain' as const }]),
     { key: 'loops', to: '/loops', label: 'Loops', icon: 'loop' },
     { key: 'performance', to: '/performance', label: 'Performance', icon: 'performance' },
     { key: 'inspiration', to: '/inspiration', label: 'Inspiração', icon: 'inspiration' },
