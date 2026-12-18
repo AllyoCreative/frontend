@@ -986,10 +986,16 @@ export const api = {
 
   async generateBrandBrainKit(data: {
     brandId?: string
-    name: string
+    name?: string
     websiteUrl?: string
     description?: string
     primaryColor?: string
+    guidelineFiles?: Array<{
+      name: string
+      fileKey: string
+      contentType?: string
+      sizeBytes?: number
+    }>
   }) {
     return request<BrandBrainKit>('/brand-brain/kits/generate', {
       method: 'POST',

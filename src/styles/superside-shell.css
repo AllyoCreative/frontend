@@ -9631,3 +9631,121 @@ div.balance-disclosure {
 .ss-bb-section-card {
   scroll-margin-top: 84px;
 }
+
+/* ─── New Brand Kit Modal (1:1 Superside) ─── */
+.ss-bb-new-modal {
+  max-width: 520px;
+  padding: 26px 28px 24px;
+  gap: 20px;
+}
+
+.ss-bb-new-modal header strong {
+  font-size: 20px;
+  font-weight: 500;
+  color: #16211c;
+}
+
+.ss-bb-new-modal label span,
+.ss-bb-guidelines-field > span {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #16211c;
+  margin-bottom: 8px;
+}
+
+.ss-bb-new-modal input {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1.5px solid #2b6b57;
+  font-size: 14px;
+}
+
+.ss-bb-add-files-pill {
+  width: 100%;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid #e5e8e6;
+  background: #ffffff;
+  color: #16211c;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.ss-bb-add-files-pill:hover {
+  background: #f5f7f6;
+  border-color: #d2d8d5;
+}
+
+.ss-bb-guideline-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ss-bb-guideline-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #f1f4f2;
+  color: #1f2924;
+  font-size: 12px;
+}
+.ss-bb-guideline-chip button {
+  border: 0;
+  background: transparent;
+  color: #6b7570;
+  display: inline-flex;
+  cursor: pointer;
+  padding: 0;
+}
+.ss-bb-guideline-chip button:hover {
+  color: #16211c;
+}
+
+.ss-bb-new-modal__foot {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+}
+
+.ss-bb-cancel-text {
+  border: 0;
+  background: transparent;
+  color: #16211c;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 8px 10px;
+}
+.ss-bb-cancel-text:hover {
+  opacity: 0.75;
+}
+
+.ss-bb-build-btn {
+  height: 40px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: #1d4b3c;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.ss-bb-build-btn:hover:not(:disabled) {
+  background: #163d30;
+}
+.ss-bb-build-btn:disabled {
+  background: #eceeed;
+  color: #b1b8b4;
+  cursor: not-allowed;
+}

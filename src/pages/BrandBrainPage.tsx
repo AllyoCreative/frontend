@@ -196,13 +196,12 @@ export function BrandBrainPage() {
 
   // Modal state for New / Update Brand Kit
   const [kitModalMode, setKitModalMode] = useState<'new' | 'update' | null>(null)
-  const [formName, setFormName] = useState('')
   const [formWebsite, setFormWebsite] = useState('')
-  const [formDescription, setFormDescription] = useState('')
-  const [formColor, setFormColor] = useState('#1A1FD3')
+  const [guidelineFiles, setGuidelineFiles] = useState<File[]>([])
   const [submittingKit, setSubmittingKit] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const guidelineInputRef = useRef<HTMLInputElement | null>(null)
   const uploadTargetFolderRef = useRef<string | null>(null)
   const mainScrollRef = useRef<HTMLElement | null>(null)
 
@@ -298,33 +297,38 @@ export function BrandBrainPage() {
   }
 
   const openNewKitModal = () => {
-    setFormName('')
     setFormWebsite('')
-    setFormDescription('')
-    setFormColor('#1A1FD3')
+    setGuidelineFiles([])
     setKitModalMode('new')
   }
 
   const openUpdateKitModal = (kit: BrandBrainKit) => {
-    setFormName(kit.name)
     setFormWebsite(kit.profile.websiteUrl || '')
-    setFormDescription(kit.profile.tagline || kit.description || '')
-    setFormColor(kit.profile.primaryColor || kit.color || '#1A1FD3')
+    setGuidelineFiles([])
     setKitModalMode('update')
   }
 
   const handleSubmitKit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const resolvedName = formName.trim() || (formWebsite.trim() ? formWebsite.trim().replace(/^https?:\/\/(www\.)?/, '').split('/')[0].split('.')[0] : '')
-    if (!resolvedName) return
+    if (!formWebsite.trim() && guidelineFiles.length === 0) return
     setSubmittingKit(true)
     try {
+      const uploadedGuidelines: Array<{ name: string; fileKey: string; contentType?: string; sizeBytes?: number }> = []
+      for (const file of guidelineFiles) {
+        const up = await api.uploadFile(file, 'brand-kit')
+        uploadedGuidelines.push({
+          name: file.name,
+          fileKey: up.fileKey,
+          contentType: up.contentType || file.type || undefined,
+          sizeBytes: up.sizeBytes || file.size,
+        })
+      }
+
       const created = await api.generateBrandBrainKit({
         brandId: kitModalMode === 'update' && selectedKit ? selectedKit.id : undefined,
-        name: resolvedName,
+        name: kitModalMode === 'update' && selectedKit ? selectedKit.name : undefined,
         websiteUrl: formWebsite.trim() || undefined,
-        description: formDescription.trim() || undefined,
-        primaryColor: formColor || undefined,
+        guidelineFiles: uploadedGuidelines.length > 0 ? uploadedGuidelines : undefined,
       })
       notify(
         kitModalMode === 'update'
@@ -332,6 +336,7 @@ export function BrandBrainPage() {
           : `Brand Kit "${created.name}" construído no Brand Brain!`,
       )
       setKitModalMode(null)
+      setGuidelineFiles([])
       setRefreshTick((t) => t + 1)
       openKit(created.id)
     } catch (err) {
@@ -1447,16 +1452,36 @@ export function BrandBrainPage() {
         )}
       </main>
 
-      {/* New / Update Brand Kit Modal */}
+      {/* New / Update Brand Kit Modal (1:1 Superside) */}
       {kitModalMode && (
         <div className="ss-lib-modal-backdrop" onClick={() => setKitModalMode(null)}>
-          <form className="ss-lib-modal" onClick={(e) => e.stopPropagation()} onSubmit={(e) => void handleSubmitKit(e)}>
+          <form
+            className="ss-lib-modal ss-bb-new-modal"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => void handleSubmitKit(e)}
+          >
+            <input
+              ref={guidelineInputRef}
+              type="file"
+              multiple
+              accept=".pdf,.png,.jpg,.jpeg,.svg,.webp,.pptx,.docx,.txt,.md,.zip"
+              hidden
+              onChange={(e) => {
+                const picked = Array.from(e.target.files || [])
+                if (picked.length > 0) {
+                  setGuidelineFiles((prev) => [...prev, ...picked])
+                }
+                e.currentTarget.value = ''
+              }}
+            />
+
             <header>
-              <strong>{kitModalMode === 'update' ? 'Atualizar Brand Kit' : 'Novo brand kit'}</strong>
+              <strong>{kitModalMode === 'update' ? 'Atualizar brand kit' : 'Novo brand kit'}</strong>
               <button type="button" aria-label="Fechar" onClick={() => setKitModalMode(null)}>
                 <X size={16} />
               </button>
             </header>
+
             <label>
               <span>Website</span>
               <input
@@ -1466,44 +1491,45 @@ export function BrandBrainPage() {
                 placeholder="suamarca.com.br"
               />
             </label>
-            <label>
-              <span>Nome da marca</span>
-              <input
-                value={formName}
-                onChange={(e) => setFormName(e.target.value)}
-                placeholder="Ex.: Asterysko"
-              />
-            </label>
-            <label>
-              <span>Resumo da marca (opcional)</span>
-              <input
-                value={formDescription}
-                onChange={(e) => setFormDescription(e.target.value)}
-                placeholder="Extraímos automaticamente do site se deixar em branco"
-              />
-            </label>
-            <label>
-              <span>Cor principal</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <input
-                  type="color"
-                  value={formColor}
-                  onChange={(e) => setFormColor(e.target.value)}
-                  style={{ width: 44, height: 36, padding: 2, cursor: 'pointer' }}
-                />
-                <input value={formColor} onChange={(e) => setFormColor(e.target.value)} style={{ flex: 1 }} />
-              </div>
-            </label>
-            <footer>
-              <button type="button" className="ss-lib-upload-btn" onClick={() => setKitModalMode(null)}>
+
+            <div className="ss-bb-guidelines-field">
+              <span>Diretrizes da marca</span>
+              <button
+                type="button"
+                className="ss-bb-add-files-pill"
+                onClick={() => guidelineInputRef.current?.click()}
+              >
+                Adicionar arquivos
+              </button>
+              {guidelineFiles.length > 0 && (
+                <div className="ss-bb-guideline-chips">
+                  {guidelineFiles.map((file, idx) => (
+                    <span key={`${file.name}-${idx}`} className="ss-bb-guideline-chip">
+                      <FileText size={12} />
+                      <span>{file.name}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remover ${file.name}`}
+                        onClick={() => setGuidelineFiles((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <footer className="ss-bb-new-modal__foot">
+              <button type="button" className="ss-bb-cancel-text" onClick={() => setKitModalMode(null)}>
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="ss-bb-primary-btn"
-                disabled={submittingKit || (!formName.trim() && !formWebsite.trim())}
+                className="ss-bb-build-btn"
+                disabled={submittingKit || (!formWebsite.trim() && guidelineFiles.length === 0)}
               >
-                {submittingKit ? 'Construindo...' : kitModalMode === 'update' ? 'Salvar kit' : 'Construir kit'}
+                {submittingKit ? 'Construindo...' : 'Construir kit'}
               </button>
             </footer>
           </form>
