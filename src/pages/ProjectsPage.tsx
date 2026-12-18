@@ -214,6 +214,14 @@ function ProjectTableRow({ project }: {
   const teamNames = project.team?.length ? project.team.slice(0, 4) : ['AL']
   const needsHighlight = project.unread > 0 || status === 'Em revisão'
   const designsCount = project.tasksList?.length || 0
+  const isOverdue = (() => {
+    if (status === 'Concluído' || !project.deadline) return false
+    const parsed = new Date(project.deadline)
+    if (Number.isNaN(parsed.getTime())) return false
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    return parsed.getTime() < today.getTime()
+  })()
 
   return (
     <div
@@ -263,7 +271,7 @@ function ProjectTableRow({ project }: {
         ))}
       </span>
 
-      <span className="ss-proj-list-date">
+      <span className={`ss-proj-list-date${isOverdue ? ' is-overdue' : ''}`}>
         <Calendar size={14} strokeWidth={1.7} />
         <span>{formatDeadline(project.deadline)}</span>
       </span>

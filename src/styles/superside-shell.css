@@ -11454,3 +11454,55 @@ div.balance-disclosure {
   color: #aeb5b1;
   cursor: not-allowed;
 }
+
+/* ─── Home, Inbox & Projects Final Superside Live Polish ─── */
+.ss-reports-heading {
+  grid-column: 1 / -1;
+  margin: 0 0 2px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1b1d1f;
+  letter-spacing: -0.015em;
+}
+
+.ss-proj-list-date.is-overdue {
+  color: #dc2626;
+}
+.ss-proj-list-date.is-overdue svg {
+  color: #dc2626;
+}
+
+/* Inbox shell parity: gray #F0F2F0 sidebar, white rounded chat card, #133A27 circular +, title fade-out */
+.inbox-page {
+  background: #f0f2f0;
+}
+.inbox-page .inbox-sidebar,
+.inbox-page > aside {
+  background: #f0f2f0;
+  border-right: 0;
+}
+.inbox-page .inbox-sidebar .ui-icon.primary,
+.inbox-page > aside .ui-icon.primary {
+  background: #133a27;
+  color: #ffffff;
+  border-color: #133a27;
+  border-radius: 9999px;
+}
+.inbox-page .inbox-sidebar .ui-icon.primary:hover,
+.inbox-page > aside .ui-icon.primary:hover {
+  background: #0e2c1d;
+}
+.inbox-page > main,
+.inbox-page .inbox-pane {
+  margin: 8px 8px 8px 0;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid rgba(29, 30, 29, 0.08);
+  overflow: hidden;
+}
+.inbox-page .inbox-item strong,
+.inbox-page .thread-item strong {
+  text-overflow: clip;
+  -webkit-mask-image: linear-gradient(to right, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 84%, transparent 100%);
+}

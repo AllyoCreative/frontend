@@ -884,7 +884,7 @@ export function HomePage() {
       </section>
 
       <section className="ss-reports" aria-labelledby="reports-title">
-        <h2 id="reports-title" className="visually-hidden">Últimos relatórios</h2>
+        <h2 id="reports-title" className="ss-reports-heading">Últimos relatórios</h2>
         <article>
           <button type="button" className="ss-report-card market" onClick={() => navigate('/loops')}>
             <span className="ss-report-header">
