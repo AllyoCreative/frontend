@@ -11506,3 +11506,218 @@ div.balance-disclosure {
   -webkit-mask-image: linear-gradient(to right, #000 84%, transparent 100%);
   mask-image: linear-gradient(to right, #000 84%, transparent 100%);
 }
+
+/* ─── Superside Project Plan: Version Pill & Calendar-Track Timeline 1:1 ─── */
+.ss-plan-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.ss-plan-title-row h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  color: #111827;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.ss-plan-version-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  border: 1px solid #e2e4e7;
+  background: #ffffff;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.ss-timeline {
+  padding-bottom: 32px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid #ededed;
+}
+
+.ss-timeline__heading {
+  margin: 0 0 20px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.ss-timeline__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px 116px;
+  align-items: start;
+  gap: 0;
+}
+
+.ss-timeline__day-headers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ss-timeline__day-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ss-timeline__month {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: #737373;
+  line-height: 1.2;
+}
+
+.ss-timeline__day-label {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.ss-timeline__day-label strong {
+  font-weight: 600;
+  color: #111827;
+}
+
+.ss-timeline__day-label span {
+  font-weight: 400;
+  color: #6b7280;
+}
+
+.ss-timeline__track {
+  position: relative;
+  height: 24px;
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+}
+
+.ss-timeline__track--deadline {
+  justify-content: flex-start;
+}
+
+.ss-timeline__node {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #2d6a54;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  z-index: 2;
+}
+
+.ss-timeline__bar-rail {
+  flex: 1;
+  height: 1.5px;
+  background: #9bc3b5;
+  position: relative;
+}
+
+.ss-timeline__bar-rail.is-short {
+  flex: 0 0 12px;
+}
+
+.ss-timeline__bar-fill {
+  position: absolute;
+  left: -4px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 4px;
+  border-radius: 9999px;
+  background: #2d6a54;
+}
+
+.ss-timeline__chevron-col {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 43px;
+}
+
+.ss-timeline__chevron-btn {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: #2d6a54;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ss-timeline__chevron-btn:hover {
+  background: #eef4f1;
+}
+
+.ss-timeline__events-row {
+  margin-top: 12px;
+}
+
+.ss-timeline__event-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ss-timeline__event-card {
+  width: 92px;
+  min-height: 62px;
+  padding: 10px;
+  border-radius: 5px;
+  background: #efefef;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  box-sizing: border-box;
+}
+
+.ss-timeline__event-card strong {
+  font-size: 11px;
+  font-weight: 600;
+  color: #1f2937;
+  line-height: 1.25;
+}
+
+.ss-timeline__event-card span {
+  font-size: 11px;
+  font-weight: 400;
+  color: #4b5563;
+  line-height: 1.35;
+}
+
+.ss-plan-estimate {
+  padding-bottom: 28px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid #ededed;
+}
+
+.ss-plan-estimate h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.ss-plan-estimate p {
+  margin: 0;
+  font-size: 14px;
+  color: #4b5563;
+  line-height: 1.5;
+}

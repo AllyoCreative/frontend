@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowUp,
-  ArrowLeft,
-  ArrowRight,
   Ellipsis,
   FolderPlus,
   Share2,
@@ -12,6 +10,7 @@ import {
   Bookmark,
   Calendar,
   CheckCircle2,
+  ChevronRight,
   Circle,
   CircleDot,
   Download,
@@ -59,15 +58,6 @@ void 0; const _unusedMessageTools = [
   { asset: 'messages.imgGroup3' as const, label: 'Mencionar pessoa' },
 ]
 
-interface ProjectTimelineEvent {
-  id: string
-  date: Date
-  title: string
-  detail: string
-  completed?: boolean
-}
-
-
 const getBaseMaterialName = (rawName?: string | null): string => {
   if (!rawName) return ''
   let name = cleanDecodedText(rawName).toLowerCase().trim()
@@ -110,85 +100,154 @@ const validDate = (value?: string) => {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
-function projectTimeline(project: Project, tasks: ProjectTask[], designs: DesignSummary[]): ProjectTimelineEvent[] {
-  const events: ProjectTimelineEvent[] = []
-  const createdAt = validDate(project.createdAt)
-  const updatedAt = validDate(project.updatedAt)
+function OverviewTimeline({ project, tasks, designs }: { project: Project; tasks: ProjectTask[]; designs: DesignSummary[] }) {
+  const [dayOffset, setDayOffset] = useState(0)
+  const createdAt = validDate(project.createdAt) || new Date()
+  const parsedDeadline = validDate(project.deadline) || new Date(createdAt.getTime() + 14 * 24 * 60 * 60 * 1000)
 
-  if (createdAt) events.push({ id: 'project-created', date: createdAt, title: 'Briefing enviado', detail: 'Projeto criado pelo cliente' })
+  const formatTimeShort = (d: Date) =>
+    d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
-  tasks.forEach((task) => {
-    const taskCreatedAt = validDate(task.createdAt)
-    const taskUpdatedAt = validDate(task.updatedAt)
-    if (taskCreatedAt) events.push({ id: `task-created-${task.id}`, date: taskCreatedAt, title: task.title, detail: 'Tarefa adicionada ao projeto' })
-    if (taskUpdatedAt && taskCreatedAt && taskUpdatedAt.getTime() - taskCreatedAt.getTime() > 1_000 && task.status !== 'A iniciar') {
-      events.push({
-        id: `task-updated-${task.id}`,
-        date: taskUpdatedAt,
-        title: task.title,
-        detail: task.status === 'Concluído' ? 'Tarefa concluída' : `Último status: ${task.status.toLowerCase()}`,
-        completed: task.status === 'Concluído',
-      })
-    }
-  })
+  const formatMonthUpper = (d: Date) =>
+    d.toLocaleDateString('pt-BR', { month: 'long' }).toUpperCase()
 
-  designs.forEach((design) => {
-    const designCreatedAt = validDate(design.createdAt)
-    if (designCreatedAt) events.push({ id: `design-${design.id}`, date: designCreatedAt, title: cleanDecodedText(design.name), detail: `${design.version} enviada para revisão`, completed: design.approved })
-  })
-
-  if (updatedAt && createdAt && updatedAt.getTime() - createdAt.getTime() > 1_000 && project.status !== 'Concluído') {
-    events.push({ id: 'project-updated', date: updatedAt, title: `Projeto ${project.status.toLowerCase()}`, detail: `${project.progress}% do projeto concluído` })
+  const formatWeekday = (d: Date) => {
+    const raw = d.toLocaleDateString('pt-BR', { weekday: 'long' }).split('-')[0]
+    return raw.charAt(0).toUpperCase() + raw.slice(1)
   }
 
-  return events.sort((left, right) => left.date.getTime() - right.date.getTime()).slice(-12)
-}
+  const windowDays = useMemo(() => {
+    return Array.from({ length: 4 }, (_, i) => {
+      const d = new Date(createdAt)
+      d.setHours(0, 0, 0, 0)
+      d.setDate(d.getDate() + dayOffset + i)
+      return d
+    })
+  }, [createdAt, dayOffset])
 
-function OverviewTimeline({ project, tasks, designs }: { project: Project; tasks: ProjectTask[]; designs: DesignSummary[] }) {
-  const projectCompleted = project.status === 'Concluído' || (tasks.length > 0 && tasks.every((task) => task.status === 'Concluído'))
-  const viewport = useRef<HTMLDivElement>(null)
-  const createdAt = validDate(project.createdAt)
-  const activity = projectTimeline(project, tasks, designs).filter((event) => event.id !== 'project-created')
-  const completedMilestone = projectCompleted ? {
-    id: 'project-finished',
-    date: validDate(project.updatedAt) || activity.at(-1)?.date || createdAt,
-    title: 'Projeto concluído',
-    detail: 'Todas as tarefas foram finalizadas',
-  } : null
-  const events = activity.filter((event) => event.id !== completedMilestone?.id && !(projectCompleted && event.completed)).slice(-8)
-  const formatDateTime = (date: Date) => `${date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')} · ${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+  const startMilestones = useMemo(() => {
+    const list: Array<{ time: string; label: string }> = [
+      { time: formatTimeShort(createdAt), label: 'Projeto criado' },
+      { time: formatTimeShort(new Date(createdAt.getTime() + 2 * 60 * 1000)), label: 'Briefing enviado' },
+    ]
+    if (project.status !== 'Rascunho') {
+      list.push({
+        time: formatTimeShort(new Date(createdAt.getTime() + 30 * 60 * 1000)),
+        label: 'Projeto iniciado',
+      })
+    }
+    return list
+  }, [createdAt, project.status])
+
+  const totalTasks = tasks.length
+  const doneTasks = tasks.filter((t) => t.status === 'Concluído').length
+  const progressPct = project.status === 'Concluído'
+    ? 100
+    : Math.max(18, Math.min(88, totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : (project.progress || 22)))
+
+  const deliveryCount = designs.length
+
   return (
-    <article className="overview-timeline-card">
-      <header>
-        <h2>Cronograma</h2>
-        <div className="project-timeline-controls" role="group" aria-label="Navegação do cronograma">
-          <button type="button" className="ui-icon" aria-label="Marcos anteriores" onClick={() => viewport.current?.scrollBy({ left: -200 })}><ArrowLeft size={16} /></button>
-          <button type="button" className="ui-icon" aria-label="Próximos marcos" onClick={() => viewport.current?.scrollBy({ left: 200 })}><ArrowRight size={16} /></button>
+    <section className="ss-timeline" aria-label="Cronograma do projeto">
+      <h2 className="ss-timeline__heading">Cronograma</h2>
+
+      <div className="ss-timeline__grid">
+        {/* Left 4-day scrollable window */}
+        <div className="ss-timeline__days">
+          <div className="ss-timeline__day-headers">
+            {windowDays.map((day, idx) => {
+              const showMonth = idx === 0 || day.getDate() === 1
+              return (
+                <div key={day.toISOString()} className="ss-timeline__day-col">
+                  <span className="ss-timeline__month">{showMonth ? formatMonthUpper(day) : '\u00A0'}</span>
+                  <div className="ss-timeline__day-label">
+                    <strong>{day.getDate()}</strong>
+                    <span>{formatWeekday(day)}</span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Track line with Flag node + active dark-green progress bar + thin sage line */}
+          <div className="ss-timeline__track">
+            {dayOffset === 0 && (
+              <span className="ss-timeline__node" title="Início do projeto">
+                <Flag size={12} strokeWidth={2.2} />
+              </span>
+            )}
+            <div className="ss-timeline__bar-rail">
+              <div
+                className="ss-timeline__bar-fill"
+                style={{ width: `${dayOffset === 0 ? Math.min(progressPct, 36) : 0}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Milestone Event Cards stacked under Day 1 */}
+          <div className="ss-timeline__events-row">
+            {dayOffset === 0 ? (
+              <div className="ss-timeline__event-stack">
+                {startMilestones.map((ev) => (
+                  <div key={ev.label} className="ss-timeline__event-card">
+                    <strong>{ev.time}</strong>
+                    <span>{ev.label}</span>
+                  </div>
+                ))}
+                {deliveryCount > 0 && (
+                  <div className="ss-timeline__event-card">
+                    <strong>{deliveryCount} arq.</strong>
+                    <span>Designs entregues</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="ss-timeline__event-stack" />
+            )}
+          </div>
         </div>
-      </header>
-      <div ref={viewport} className="overview-timeline-viewport" role="region" tabIndex={0} aria-label="Histórico do projeto">
-        <ol className="overview-timeline-list">
-          <li className="overview-timeline-step is-start">
-            <span className="overview-timeline-node"><Flag size={15} /></span>
-            <article>{createdAt && <time>{formatDateTime(createdAt)}</time>}<strong>Briefing enviado</strong><p>Projeto criado</p></article>
-          </li>
-          {events.map((event) => (
-            <li className={`overview-timeline-step${event.completed ? ' is-complete' : ''}`} key={event.id}>
-              <span className="overview-timeline-node"><Circle size={9} fill="currentColor" /></span>
-              <article><time>{formatDateTime(event.date)}</time><strong>{event.title}</strong><p>{event.detail}</p></article>
-            </li>
-          ))}
-          <li className={`overview-timeline-step is-finish${completedMilestone ? ' is-complete' : ''}`}>
-            <span className="overview-timeline-node"><Rocket size={15} /></span>
-            <article>
-              <time>{completedMilestone?.date ? formatDateTime(completedMilestone.date) : completedMilestone ? 'Finalizado' : formatProjectDeadline(project.deadline)}</time>
-              <strong>{completedMilestone?.title || 'Conclusão do projeto'}</strong>
-              <p>{completedMilestone?.detail || 'Aguardando as tarefas'}</p>
-            </article>
-          </li>
-        </ol>
+
+        {/* Middle Scroll-Right Chevron */}
+        <div className="ss-timeline__chevron-col">
+          <button
+            type="button"
+            className="ss-timeline__chevron-btn"
+            title={dayOffset > 0 ? 'Voltar ao início do cronograma' : 'Avançar dias no cronograma'}
+            aria-label="Navegar no cronograma"
+            onClick={() => setDayOffset((d) => (d >= 4 ? 0 : d + 2))}
+          >
+            <ChevronRight size={16} strokeWidth={1.8} />
+          </button>
+        </div>
+
+        {/* Right Pinned Deadline Column */}
+        <div className="ss-timeline__deadline">
+          <div className="ss-timeline__day-col">
+            <span className="ss-timeline__month">{formatMonthUpper(parsedDeadline)}</span>
+            <div className="ss-timeline__day-label">
+              <strong>{parsedDeadline.getDate()}</strong>
+              <span>{formatWeekday(parsedDeadline)}</span>
+            </div>
+          </div>
+
+          <div className="ss-timeline__track ss-timeline__track--deadline">
+            <div className="ss-timeline__bar-rail is-short" />
+            <span className="ss-timeline__node" title="Prazo do projeto">
+              <Rocket size={12} strokeWidth={2.2} />
+            </span>
+          </div>
+
+          <div className="ss-timeline__events-row">
+            <div className="ss-timeline__event-stack">
+              <div className="ss-timeline__event-card">
+                <strong>{formatTimeShort(parsedDeadline)}</strong>
+                <span>Prazo do projeto</span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-    </article>
+    </section>
   )
 }
 
@@ -1113,6 +1172,7 @@ export function ProjectDetailPage() {
         <section className="project-overview ss-plan-view">
           <div className="ss-plan-title-row">
             <h1>{project.name}</h1>
+            <span className="ss-plan-version-pill">Versão {designList.length > 0 ? 1 : 0}</span>
           </div>
 
           <OverviewTimeline project={displayedProject} tasks={projectTasks} designs={designList} />
