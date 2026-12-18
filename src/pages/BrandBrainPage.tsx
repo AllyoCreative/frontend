@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Award,
+  Check,
   ChevronDown,
   ChevronRight,
   Code2,
@@ -15,6 +16,7 @@ import {
   Folder,
   Globe,
   Image as ImageIcon,
+  Info,
   Layers,
   LayoutGrid,
   Link2,
@@ -58,10 +60,11 @@ type StrategySectionId =
 
 type ActiveSectionId = DesignSectionId | StrategySectionId | 'files'
 type DetailTab = 'design' | 'strategy' | 'files'
+type OverviewSort = 'updated' | 'name'
 
-const DESIGN_SECTIONS: Array<{ id: DesignSectionId; label: string; icon: typeof ImageIcon }> = [
+const DESIGN_SECTIONS: Array<{ id: DesignSectionId; label: string; icon: typeof ImageIcon; partial?: boolean }> = [
   { id: 'logo', label: 'Logo', icon: ImageIcon },
-  { id: 'logoUsage', label: 'Uso do logo', icon: PenTool },
+  { id: 'logoUsage', label: 'Uso do logo', icon: PenTool, partial: true },
   { id: 'colours', label: 'Cores', icon: Palette },
   { id: 'colourPairing', label: 'Combinações de cor', icon: SwatchBook },
   { id: 'typography', label: 'Tipografia', icon: Type },
@@ -88,15 +91,43 @@ function relativeUpdated(iso?: string | null) {
   return `Atualizado em ${new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}`
 }
 
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim()
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '0').slice(0, 6)
+  const num = parseInt(full, 16)
+  if (Number.isNaN(num)) return [23, 37, 214]
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255]
+}
+
+function relativeLuminance(hex: string) {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const s = v / 255
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+function contrastRatio(hex1: string, hex2: string) {
+  const l1 = relativeLuminance(hex1)
+  const l2 = relativeLuminance(hex2)
+  const lighter = Math.max(l1, l2)
+  const darker = Math.min(l1, l2)
+  return (lighter + 0.05) / (darker + 0.05)
+}
+
+function autoTextColor(bgHex: string) {
+  return relativeLuminance(bgHex) > 0.45 ? '#16211c' : '#ffffff'
+}
+
 function buildSectionMarkdown(kit: BrandBrainKit, sectionId: ActiveSectionId): string {
   const p = kit.profile
   switch (sectionId) {
     case 'logo':
-      return `# Logo — ${kit.name}\n\n- **Cor primária:** \`${p.primaryColor}\`\n- **Assinatura:** ${kit.name}\n- **Logo URL:** ${p.logoUrl || 'Enviado no Brand Kit'}\n`
+      return `# Logo — ${kit.name}\n\nprimary_color: "${p.primaryColor}"\nwordmark: "${kit.name}"\nlogo_url: "${p.logoUrl || 'Brand Kit / Logos'}"\n`
     case 'logoUsage':
       return `# Uso do logo — ${kit.name}\n\n## Boas práticas\n${p.logoUsage.dos.map((d) => `- ${d}`).join('\n')}\n\n## Evitar\n${p.logoUsage.donts.map((d) => `- ${d}`).join('\n')}\n\n## Área de respiro\n${p.logoUsage.clearSpace}\n`
     case 'colours':
-      return `# Cores — ${kit.name}\n\n${p.palette.map((c) => `- **${c.name}**: \`${c.hex}\` — ${c.role}`).join('\n')}\n`
+      return `# Cores — ${kit.name}\n\n${p.palette.map((c) => `- **${c.name}**: \`${c.hex}\` (RGB ${hexToRgb(c.hex).join(', ')}) — ${c.role}`).join('\n')}\n`
     case 'colourPairing':
       return `# Combinações de cor — ${kit.name}\n\n${p.colourPairing.map((c) => `### ${c.name}\n- Fundo: \`${c.background}\` | Texto: \`${c.foreground}\` | Acento: \`${c.accent}\`\n- Uso: ${c.usage}`).join('\n\n')}\n`
     case 'typography':
@@ -108,15 +139,15 @@ function buildSectionMarkdown(kit: BrandBrainKit, sectionId: ActiveSectionId): s
     case 'buttons':
       return `# Botões — ${kit.name}\n\n${p.buttons.map((b) => `- **${b.label}** (${b.variant}): bg \`${b.bg}\`, texto \`${b.color}\`, radius \`${b.radius}\``).join('\n')}\n`
     case 'brandStrategy':
-      return `# Estratégia de marca — ${kit.name}\n\n## Missão\n${p.strategy.brandStrategy.mission}\n\n## Posicionamento\n${p.strategy.brandStrategy.positioning}\n\n## Pilares\n${p.strategy.brandStrategy.pillars.map((x) => `- ${x}`).join('\n')}\n`
+      return `# Estratégia de marca — ${kit.name}\n\n## Posicionamento\n${p.strategy.brandStrategy.positioning}\n\n## Missão\n${p.strategy.brandStrategy.mission}\n\n## Pilares\n${p.strategy.brandStrategy.pillars.map((x) => `- ${x}`).join('\n')}\n`
     case 'products':
-      return `# Produtos e arquitetura — ${kit.name}\n\n${p.strategy.products.map((pr) => `### ${pr.name}\n${pr.description}`).join('\n\n')}\n`
+      return `# Produtos e arquitetura — ${kit.name}\n\n${p.strategy.products.map((pr) => `- **${pr.name}:** ${pr.description}`).join('\n')}\n`
     case 'toneOfVoice':
       return `# Tom de voz — ${kit.name}\n\n${p.strategy.toneOfVoice.summary}\n\n${p.strategy.toneOfVoice.principles.map((pr) => `- **${pr.title}:** ${pr.detail}`).join('\n')}\n`
     case 'audiences':
-      return `# Públicos — ${kit.name}\n\n${p.strategy.audiences.map((a) => `### ${a.segment}\n- Dor: ${a.pain}\n- Mensagem: ${a.message}`).join('\n\n')}\n`
+      return `# Públicos — ${kit.name}\n\n${p.strategy.audiences.map((a) => `- **${a.segment}**: Dor: ${a.pain} | Mensagem: ${a.message}`).join('\n')}\n`
     case 'proofPoints':
-      return `# Provas e diferenciais — ${kit.name}\n\n${p.strategy.proofPoints.map((pp) => `- **${pp.label} (${pp.value}):** ${pp.context}`).join('\n')}\n`
+      return `# Provas e diferenciais — ${kit.name}\n\n${p.strategy.proofPoints.map((pp) => `- **${pp.value}** (${pp.label}): ${pp.context}`).join('\n')}\n`
     default:
       return `# ${kit.name}\n\n${kit.description}\n`
   }
@@ -151,9 +182,13 @@ export function BrandBrainPage() {
   const [refreshTick, setRefreshTick] = useState(0)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [overviewSort, setOverviewSort] = useState<OverviewSort>('updated')
+  const [sortMenuOpen, setSortMenuOpen] = useState(false)
+
   const [selectedKitId, setSelectedKitId] = useState<string | null>(() => searchParams.get('kit'))
+  const [activeTab, setActiveTab] = useState<DetailTab>('design')
   const [activeSection, setActiveSection] = useState<ActiveSectionId>('logo')
-  const [sectionViewMode, setSectionViewMode] = useState<'visual' | 'markdown'>('visual')
+  const [codeModeMap, setCodeModeMap] = useState<Record<string, boolean>>({})
   const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null)
   const [copiedHex, setCopiedHex] = useState<string | null>(null)
   const [uploadingFolderId, setUploadingFolderId] = useState<string | null>(null)
@@ -163,7 +198,7 @@ export function BrandBrainPage() {
   const [formName, setFormName] = useState('')
   const [formWebsite, setFormWebsite] = useState('')
   const [formDescription, setFormDescription] = useState('')
-  const [formColor, setFormColor] = useState('#1725d6')
+  const [formColor, setFormColor] = useState('#1A1FD3')
   const [submittingKit, setSubmittingKit] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -188,36 +223,55 @@ export function BrandBrainPage() {
   useEffect(() => {
     const closeMenus = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null
-      if (!target?.closest('.ss-bb-menu-anchor')) setOpenCardMenuId(null)
+      if (!target?.closest('.ss-bb-menu-anchor')) {
+        setOpenCardMenuId(null)
+        setSortMenuOpen(false)
+      }
     }
     document.addEventListener('mousedown', closeMenus)
     return () => document.removeEventListener('mousedown', closeMenus)
   }, [])
+
+  const sortedKits = useMemo(() => {
+    const copy = [...kits]
+    if (overviewSort === 'name') {
+      return copy.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    }
+    return copy.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime())
+  }, [kits, overviewSort])
 
   const selectedKit = useMemo(
     () => kits.find((k) => k.id === selectedKitId) || null,
     [kits, selectedKitId],
   )
 
-  const activeDetailTab: DetailTab = useMemo(() => {
-    if (activeSection === 'files') return 'files'
-    if (STRATEGY_SECTIONS.some((s) => s.id === activeSection)) return 'strategy'
-    return 'design'
-  }, [activeSection])
-
   const openKit = (kitId: string | null) => {
     setSelectedKitId(kitId)
+    setActiveTab('design')
     setActiveSection('logo')
-    setSectionViewMode('visual')
+    setCodeModeMap({})
     if (kitId) setSearchParams({ kit: kitId }, { replace: true })
     else setSearchParams({}, { replace: true })
+  }
+
+  const jumpToSection = (sectionId: ActiveSectionId) => {
+    setActiveSection(sectionId)
+    if (sectionId === 'files') {
+      setActiveTab('files')
+      return
+    }
+    const isStrategy = STRATEGY_SECTIONS.some((s) => s.id === sectionId)
+    setActiveTab(isStrategy ? 'strategy' : 'design')
+    requestAnimationFrame(() => {
+      document.getElementById(`bb-sec-${sectionId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
   }
 
   const openNewKitModal = () => {
     setFormName('')
     setFormWebsite('')
     setFormDescription('')
-    setFormColor('#1725d6')
+    setFormColor('#1A1FD3')
     setKitModalMode('new')
   }
 
@@ -225,18 +279,19 @@ export function BrandBrainPage() {
     setFormName(kit.name)
     setFormWebsite(kit.profile.websiteUrl || '')
     setFormDescription(kit.profile.tagline || kit.description || '')
-    setFormColor(kit.profile.primaryColor || kit.color || '#1725d6')
+    setFormColor(kit.profile.primaryColor || kit.color || '#1A1FD3')
     setKitModalMode('update')
   }
 
   const handleSubmitKit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!formName.trim()) return
+    const resolvedName = formName.trim() || (formWebsite.trim() ? formWebsite.trim().replace(/^https?:\/\/(www\.)?/, '').split('/')[0].split('.')[0] : '')
+    if (!resolvedName) return
     setSubmittingKit(true)
     try {
       const created = await api.generateBrandBrainKit({
         brandId: kitModalMode === 'update' && selectedKit ? selectedKit.id : undefined,
-        name: formName.trim(),
+        name: resolvedName,
         websiteUrl: formWebsite.trim() || undefined,
         description: formDescription.trim() || undefined,
         primaryColor: formColor || undefined,
@@ -244,7 +299,7 @@ export function BrandBrainPage() {
       notify(
         kitModalMode === 'update'
           ? `Brand Kit "${created.name}" atualizado com sucesso.`
-          : `Brand Kit "${created.name}" criado e analisado no Brand Brain!`,
+          : `Brand Kit "${created.name}" construído no Brand Brain!`,
       )
       setKitModalMode(null)
       setRefreshTick((t) => t + 1)
@@ -257,7 +312,7 @@ export function BrandBrainPage() {
   }
 
   const handleUploadFileToFolder = async (files: FileList | null) => {
-    const folderId = uploadTargetFolderRef.current
+    const folderId = uploadTargetFolderRef.current || selectedKit?.folders?.[0]?.id
     if (!files || files.length === 0 || !folderId) return
     setUploadingFolderId(folderId)
     try {
@@ -279,6 +334,7 @@ export function BrandBrainPage() {
       notify('Não foi possível enviar o arquivo.')
     } finally {
       setUploadingFolderId(null)
+      uploadTargetFolderRef.current = null
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
@@ -293,19 +349,14 @@ export function BrandBrainPage() {
   const copyHex = (hex: string) => {
     void navigator.clipboard?.writeText(hex)
     setCopiedHex(hex)
-    notify(`Cor ${hex} copiada!`)
+    notify(`Cor ${hex.toUpperCase()} copiada!`)
     setTimeout(() => setCopiedHex((curr) => (curr === hex ? null : curr)), 1600)
   }
 
-  const activeSectionMeta =
-    DESIGN_SECTIONS.find((s) => s.id === activeSection) ||
-    STRATEGY_SECTIONS.find((s) => s.id === activeSection) ||
-    { id: 'files' as const, label: 'Arquivos' }
-
-  const renderBrandCover = (kit: BrandBrainKit, compact = false) => (
+  const renderBrandCover = (kit: BrandBrainKit, size: 'card' | 'hero' | 'thumb' = 'card') => (
     <div
-      className={`ss-bb-cover${compact ? ' is-compact' : ''}`}
-      style={{ background: kit.profile.primaryColor || kit.color || '#1725d6' }}
+      className={`ss-bb-cover is-${size}`}
+      style={{ background: kit.profile.primaryColor || kit.color || '#1A1FD3' }}
     >
       {kit.profile.logoUrl ? (
         <img src={kit.profile.logoUrl} alt={kit.name} className="ss-bb-cover__img" />
@@ -315,20 +366,84 @@ export function BrandBrainPage() {
     </div>
   )
 
-  const renderSectionBody = (kit: BrandBrainKit) => {
-    const p = kit.profile
-    if (sectionViewMode === 'markdown') {
-      return (
-        <pre className="ss-bb-md-view">
-          <code>{buildSectionMarkdown(kit, activeSection)}</code>
-        </pre>
-      )
-    }
+  const renderSectionChrome = (
+    kit: BrandBrainKit,
+    sectionId: DesignSectionId | StrategySectionId,
+    title: string,
+    partial: boolean | undefined,
+    body: React.ReactNode,
+  ) => {
+    const isCode = Boolean(codeModeMap[sectionId])
+    return (
+      <section key={sectionId} id={`bb-sec-${sectionId}`} className="ss-bb-section-card">
+        <header className="ss-bb-section-card__head">
+          <div className="ss-bb-section-card__title">
+            <h3>{title}</h3>
+            <span className={`ss-bb-status-pill${partial ? ' is-partial' : ''}`}>
+              {partial ? 'Parcial' : 'Completo'}
+            </span>
+          </div>
+          <div className="ss-bb-section-card__tools">
+            <button
+              type="button"
+              className="ss-bb-icon-plain"
+              title="Copiar Markdown desta seção"
+              onClick={() => {
+                void navigator.clipboard?.writeText(buildSectionMarkdown(kit, sectionId))
+                notify(`Markdown de "${title}" copiado!`)
+              }}
+            >
+              <Copy size={14} />
+            </button>
+            <div className="ss-lib-view-switch" role="group" aria-label={`Modo visual ou código de ${title}`}>
+              <button
+                type="button"
+                className={!isCode ? 'is-active' : ''}
+                title="Visual"
+                onClick={() => setCodeModeMap((m) => ({ ...m, [sectionId]: false }))}
+              >
+                <Eye size={13} />
+              </button>
+              <button
+                type="button"
+                className={isCode ? 'is-active' : ''}
+                title="Código / Markdown"
+                onClick={() => setCodeModeMap((m) => ({ ...m, [sectionId]: true }))}
+              >
+                <Code2 size={13} />
+              </button>
+            </div>
+          </div>
+        </header>
 
-    switch (activeSection) {
-      case 'logo': {
-        const logoFolder = kit.folders?.find((f) => /logo/i.test(f.name))
-        return (
+        {isCode ? (
+          <pre className="ss-bb-md-view">
+            <code>{buildSectionMarkdown(kit, sectionId)}</code>
+          </pre>
+        ) : (
+          body
+        )}
+      </section>
+    )
+  }
+
+  const renderDesignSections = (kit: BrandBrainKit) => {
+    const p = kit.profile
+    const logoFolder = kit.folders?.find((f) => /logo/i.test(f.name))
+    const iconFolder = kit.folders?.find((f) => /[ií]con/i.test(f.name))
+    const illusFolder = kit.folders?.find((f) => /ilustra/i.test(f.name))
+
+    // Palette for WCAG 2.1 contrast matrix (up to 4 core colors)
+    const matrixColors = p.palette.slice(0, 4)
+
+    return (
+      <div className="ss-bb-stacked-sections">
+        {/* 1. Logo */}
+        {renderSectionChrome(
+          kit,
+          'logo',
+          'Logo',
+          false,
           <div className="ss-bb-section-stack">
             <div className="ss-bb-subblock">
               <h4>Símbolo {kit.name} <span>2</span></h4>
@@ -359,7 +474,7 @@ export function BrandBrainPage() {
             </div>
 
             <div className="ss-bb-subblock">
-              <h4>Assinaturas (Lockups) <span>2</span></h4>
+              <h4>Lockups <span>2</span></h4>
               <div className="ss-bb-logo-grid">
                 <div className="ss-bb-logo-tile">
                   <div className="ss-bb-logo-tile__stage is-light" style={{ color: p.primaryColor }}>
@@ -378,268 +493,460 @@ export function BrandBrainPage() {
 
             {logoFolder && logoFolder.resources.length > 0 && (
               <div className="ss-bb-subblock">
-                <h4>Arquivos de logo enviados <span>{logoFolder.resources.length}</span></h4>
+                <h4>Arquivos de logo <span>{logoFolder.resources.length}</span></h4>
                 <div className="ss-bb-logo-grid">
                   {logoFolder.resources.map((res) => (
                     <div key={res.id} className="ss-bb-logo-tile">
                       <div className="ss-bb-logo-tile__stage is-light">
-                        {res.fileUrl ? <img src={res.fileUrl} alt={res.name} /> : <FileText size={24} />}
+                        {res.fileUrl ? <img src={res.fileUrl} alt={res.name} /> : <FileText size={22} />}
                       </div>
                       <footer>
                         <span>{res.name}</span>
-                        {res.fileUrl && (
-                          <a href={res.fileUrl} download={res.name} title="Baixar">
-                            <Download size={13} />
-                          </a>
-                        )}
+                        {res.fileUrl && <a href={res.fileUrl} download={res.name}><Download size={13} /></a>}
                       </footer>
                     </div>
                   ))}
                 </div>
               </div>
             )}
-          </div>
-        )
-      }
+          </div>,
+        )}
 
-      case 'logoUsage':
-        return (
+        {/* 2. Logo usage */}
+        {renderSectionChrome(
+          kit,
+          'logoUsage',
+          'Uso do logo',
+          true,
           <div className="ss-bb-section-stack">
+            <div className="ss-bb-subblock">
+              <h4>Aplicação de cor</h4>
+              <div className="ss-bb-logo-grid">
+                <div className="ss-bb-usage-card">
+                  <div className="ss-bb-usage-card__top" style={{ background: '#ECF1F3', color: p.primaryColor }}>
+                    <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
+                  </div>
+                  <div className="ss-bb-usage-card__bot">
+                    <strong>Principal sobre fundo claro</strong>
+                    <small>Cor primária sobre superfície neutra</small>
+                  </div>
+                </div>
+                <div className="ss-bb-usage-card">
+                  <div className="ss-bb-usage-card__top" style={{ background: '#06074C', color: '#ffffff' }}>
+                    <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
+                  </div>
+                  <div className="ss-bb-usage-card__bot">
+                    <strong>Branco sobre fundo escuro</strong>
+                    <small>Alto contraste em fundos institucionais</small>
+                  </div>
+                </div>
+              </div>
+            </div>
             <div className="ss-bb-two-col">
               <div className="ss-bb-rule-card is-do">
                 <strong>Faça</strong>
-                <ul>
-                  {p.logoUsage.dos.map((item) => <li key={item}>{item}</li>)}
-                </ul>
+                <ul>{p.logoUsage.dos.map((d) => <li key={d}>{d}</li>)}</ul>
               </div>
               <div className="ss-bb-rule-card is-dont">
                 <strong>Evite</strong>
-                <ul>
-                  {p.logoUsage.donts.map((item) => <li key={item}>{item}</li>)}
-                </ul>
+                <ul>{p.logoUsage.donts.map((d) => <li key={d}>{d}</li>)}</ul>
               </div>
             </div>
-            <div className="ss-bb-note-box">
-              <strong>Área de respiro</strong>
-              <p>{p.logoUsage.clearSpace}</p>
+          </div>,
+        )}
+
+        {/* 3. Colours (Full-bleed Superside cards) */}
+        {renderSectionChrome(
+          kit,
+          'colours',
+          'Cores',
+          false,
+          <div className="ss-bb-section-stack">
+            <div className="ss-bb-subblock">
+              <span className="ss-bb-upper-label">CORES DA MARCA</span>
+              <small className="ss-bb-muted-sub">Clique em qualquer cor para copiar o código HEX</small>
+              <div className="ss-bb-fullbleed-swatches">
+                {p.palette.map((c) => {
+                  const fg = autoTextColor(c.hex)
+                  const rgb = hexToRgb(c.hex).join(', ')
+                  return (
+                    <button
+                      key={c.hex + c.name}
+                      type="button"
+                      className="ss-bb-fullbleed-swatch"
+                      style={{ background: c.hex, color: fg }}
+                      onClick={() => copyHex(c.hex)}
+                    >
+                      <div className="ss-bb-fullbleed-swatch__top">
+                        <span>{c.role}</span>
+                      </div>
+                      <div className="ss-bb-fullbleed-swatch__bot">
+                        <strong>{c.name}</strong>
+                        <div className="ss-bb-fullbleed-swatch__codes">
+                          <code>{copiedHex === c.hex ? 'Copiado!' : c.hex.toUpperCase()}</code>
+                          <small>RGB {rgb}</small>
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-          </div>
-        )
+          </div>,
+        )}
 
-      case 'colours':
-        return (
-          <div className="ss-bb-swatch-grid">
-            {p.palette.map((c) => (
-              <button
-                key={c.hex + c.name}
-                type="button"
-                className="ss-bb-swatch-card"
-                onClick={() => copyHex(c.hex)}
-              >
-                <div className="ss-bb-swatch-card__color" style={{ background: c.hex }} />
-                <div className="ss-bb-swatch-card__meta">
-                  <strong>{c.name}</strong>
-                  <code>{copiedHex === c.hex ? 'Copiado!' : c.hex.toUpperCase()}</code>
-                  <small>{c.role}</small>
-                </div>
-              </button>
-            ))}
-          </div>
-        )
-
-      case 'colourPairing':
-        return (
-          <div className="ss-bb-pairing-grid">
-            {p.colourPairing.map((pair) => (
-              <div key={pair.name} className="ss-bb-pairing-card">
+        {/* 4. Colour pairing + WCAG 2.1 Contrast Matrix */}
+        {renderSectionChrome(
+          kit,
+          'colourPairing',
+          'Combinações de cor',
+          false,
+          <div className="ss-bb-section-stack">
+            <div className="ss-bb-pairing-grid">
+              {p.colourPairing.map((pair) => (
                 <div
-                  className="ss-bb-pairing-card__preview"
+                  key={pair.name}
+                  className="ss-bb-surface-block"
                   style={{ background: pair.background, color: pair.foreground }}
                 >
-                  <span style={{ color: pair.accent }}>Aa</span>
                   <strong>{pair.name}</strong>
-                  <p>{kit.name} — contraste aprovado para produção.</p>
-                </div>
-                <div className="ss-bb-pairing-card__foot">
+                  <span style={{ color: pair.accent }}>Acento sobre {pair.name.toLowerCase()}</span>
                   <small>{pair.usage}</small>
-                  <div>
-                    <code>{pair.background}</code>
-                    <code>{pair.foreground}</code>
+                </div>
+              ))}
+            </div>
+
+            <div className="ss-bb-subblock">
+              <h4>Matriz de contraste <span style={{ fontWeight: 400 }}>fundo ↓ · texto →</span></h4>
+              <div className="ss-bb-matrix-wrap">
+                <table className="ss-bb-matrix">
+                  <thead>
+                    <tr>
+                      <th />
+                      {matrixColors.map((col) => (
+                        <th key={col.hex + col.name}>{col.name}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {matrixColors.map((row) => (
+                      <tr key={row.hex + row.name}>
+                        <th>{row.name}</th>
+                        {matrixColors.map((col) => {
+                          const same = row.hex.toLowerCase() === col.hex.toLowerCase()
+                          const ratio = contrastRatio(row.hex, col.hex)
+                          const approved = !same && ratio >= 4.5
+                          return (
+                            <td key={col.hex + col.name}>
+                              {same ? (
+                                <div className="ss-bb-matrix-cell is-same" />
+                              ) : (
+                                <div
+                                  className={`ss-bb-matrix-cell${approved ? ' is-approved' : ' is-dim'}`}
+                                  style={{ background: row.hex, color: col.hex }}
+                                >
+                                  {approved && <span className="ss-bb-matrix-check"><Check size={9} /></span>}
+                                  <strong>Aa</strong>
+                                  <small>{ratio.toFixed(1)}</small>
+                                </div>
+                              )}
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="ss-bb-matrix-legend">
+                <span><i /> Par aprovado</span>
+                <span>Razão de contraste WCAG 2.1 (≥ 4.5)</span>
+              </div>
+            </div>
+          </div>,
+        )}
+
+        {/* 5. Typography */}
+        {renderSectionChrome(
+          kit,
+          'typography',
+          'Tipografia',
+          false,
+          <div className="ss-bb-section-stack">
+            {p.fonts.map((f) => (
+              <div key={f.name + f.role} className="ss-bb-font-showcase">
+                <div className="ss-bb-font-aa" style={{ fontFamily: `'${f.name}', sans-serif` }}>
+                  Aa
+                </div>
+                <div className="ss-bb-font-details">
+                  <strong>{f.name}</strong>
+                  <small>{f.role}</small>
+                  <div className="ss-bb-font-weights">
+                    {([
+                      ['Regular · 400', 400],
+                      ['Medium · 500', 500],
+                      ['SemiBold · 600', 600],
+                      ['Bold · 700', 700],
+                    ] as const).map(([label, weight]) => (
+                      <div key={label} className="ss-bb-font-weight-row">
+                        <span>{label}</span>
+                        <span style={{ fontFamily: `'${f.name}', sans-serif`, fontWeight: weight }}>Aa Bb Cc 123</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
             ))}
-          </div>
-        )
 
-      case 'typography':
-        return (
-          <div className="ss-bb-section-stack">
-            {p.fonts.map((f) => (
-              <div key={f.name + f.role} className="ss-bb-type-card">
-                <div className="ss-bb-type-card__head">
-                  <strong>{f.name}</strong>
-                  <span>{f.role}</span>
-                </div>
-                <p className="ss-bb-type-card__sample" style={{ fontFamily: `'${f.name}', sans-serif` }}>
-                  {f.sample}
-                </p>
-                <div className="ss-bb-type-card__glyphs">
-                  Aa Bb Cc Dd Ee Ff Gg Hh Ii Jj Kk Ll Mm Nn Oo Pp Qq Rr Ss Tt Uu Vv Ww Xx Yy Zz · 0123456789
-                </div>
-              </div>
-            ))}
-          </div>
-        )
-
-      case 'iconography':
-        return (
-          <div className="ss-bb-section-stack">
-            <div className="ss-bb-note-box">
-              <strong>{p.iconography.style}</strong>
-              <p>{p.iconography.stroke}</p>
-            </div>
-            <ul className="ss-bb-bullet-list">
-              {p.iconography.guidelines.map((g) => <li key={g}>{g}</li>)}
-            </ul>
-          </div>
-        )
-
-      case 'illustrations':
-        return (
-          <div className="ss-bb-section-stack">
-            <div className="ss-bb-note-box">
-              <strong>Direção ilustrativa</strong>
-              <p>{p.illustrations.style}</p>
-            </div>
-            <ul className="ss-bb-bullet-list">
-              {p.illustrations.guidelines.map((g) => <li key={g}>{g}</li>)}
-            </ul>
-          </div>
-        )
-
-      case 'buttons':
-        return (
-          <div className="ss-bb-buttons-showcase">
-            {p.buttons.map((b) => (
-              <div key={b.label} className="ss-bb-button-spec">
-                <button
-                  type="button"
-                  style={{
-                    background: b.bg,
-                    color: b.color,
-                    borderRadius: b.radius,
-                    border: b.variant === 'outline' ? `1.5px solid ${b.color}` : 'none',
-                  }}
-                >
-                  {b.label}
-                </button>
-                <small>{b.variant} · {b.bg} · radius {b.radius}</small>
-              </div>
-            ))}
-          </div>
-        )
-
-      case 'brandStrategy':
-        return (
-          <div className="ss-bb-section-stack">
-            <div className="ss-bb-note-box">
-              <strong>Missão</strong>
-              <p>{p.strategy.brandStrategy.mission}</p>
-            </div>
-            <div className="ss-bb-note-box">
-              <strong>Posicionamento</strong>
-              <p>{p.strategy.brandStrategy.positioning}</p>
-            </div>
-            <div className="ss-bb-pillars">
-              {p.strategy.brandStrategy.pillars.map((pillar) => (
-                <span key={pillar} className="ss-bb-pillar-pill">{pillar}</span>
-              ))}
-            </div>
-          </div>
-        )
-
-      case 'products':
-        return (
-          <div className="ss-bb-section-stack">
-            {p.strategy.products.map((prod) => (
-              <div key={prod.name} className="ss-bb-note-box">
-                <strong>{prod.name}</strong>
-                <p>{prod.description}</p>
-              </div>
-            ))}
-          </div>
-        )
-
-      case 'toneOfVoice':
-        return (
-          <div className="ss-bb-section-stack">
-            <div className="ss-bb-note-box">
-              <strong>Resumo do tom de voz</strong>
-              <p>{p.strategy.toneOfVoice.summary}</p>
-            </div>
-            <div className="ss-bb-two-col">
-              {p.strategy.toneOfVoice.principles.map((pr) => (
-                <div key={pr.title} className="ss-bb-note-box">
-                  <strong>{pr.title}</strong>
-                  <p>{pr.detail}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )
-
-      case 'audiences':
-        return (
-          <div className="ss-bb-section-stack">
-            {p.strategy.audiences.map((aud) => (
-              <div key={aud.segment} className="ss-bb-note-box">
-                <strong>{aud.segment}</strong>
-                <p><strong>Dor:</strong> {aud.pain}</p>
-                <p><strong>Mensagem-chave:</strong> {aud.message}</p>
-              </div>
-            ))}
-          </div>
-        )
-
-      case 'proofPoints':
-        return (
-          <div className="ss-bb-two-col">
-            {p.strategy.proofPoints.map((pp) => (
-              <div key={pp.label} className="ss-bb-note-box">
-                <small style={{ color: '#6b7570' }}>{pp.label}</small>
-                <strong style={{ fontSize: 18, display: 'block', margin: '4px 0' }}>{pp.value}</strong>
-                <p>{pp.context}</p>
-              </div>
-            ))}
-          </div>
-        )
-
-      case 'files':
-        return (
-          <div className="ss-bb-files-grid">
-            {(kit.folders || []).map((folder) => (
-              <div key={folder.id} className="ss-bb-folder-row">
+            <div className="ss-bb-subblock">
+              <h4>Escala tipográfica</h4>
+              <div className="ss-bb-type-scale">
                 <div>
-                  <strong><Folder size={14} /> {folder.name}</strong>
-                  <small>{folder.resources.length === 0 ? 'Pasta vazia' : `${folder.resources.length} arquivo(s)`}</small>
+                  <p style={{ fontSize: 36, fontWeight: 600, letterSpacing: '-0.03em' }}>{kit.name}. Presença que permanece.</p>
+                  <small>Display · 600 · 108% · -3%</small>
                 </div>
-                <button
-                  type="button"
-                  className="ss-bb-outline-btn"
-                  disabled={uploadingFolderId === folder.id}
-                  onClick={() => {
-                    uploadTargetFolderRef.current = folder.id
-                    fileInputRef.current?.click()
-                  }}
-                >
-                  <Upload size={13} /> {uploadingFolderId === folder.id ? 'Enviando...' : 'Enviar'}
-                </button>
+                <div>
+                  <p style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em' }}>{p.tagline}</p>
+                  <small>Heading · 600 · 125% · -2%</small>
+                </div>
+                <div>
+                  <p style={{ fontSize: 14, fontWeight: 400 }}>Comunicação clara, direta e consistente em todos os pontos de contato digitais e offline.</p>
+                  <small>Body · 400 · 150%</small>
+                </div>
               </div>
-            ))}
-          </div>
-        )
-    }
+            </div>
+          </div>,
+        )}
+
+        {/* 6. Iconography */}
+        {renderSectionChrome(
+          kit,
+          'iconography',
+          'Iconografia',
+          false,
+          <div className="ss-bb-section-stack">
+            <div className="ss-bb-info-banner">
+              <Info size={14} />
+              <span>{p.iconography.style} · {p.iconography.stroke}</span>
+            </div>
+            {iconFolder && iconFolder.resources.length > 0 ? (
+              <div className="ss-bb-logo-grid">
+                {iconFolder.resources.map((res) => (
+                  <div key={res.id} className="ss-bb-logo-tile">
+                    <div className="ss-bb-logo-tile__stage is-light">
+                      {res.fileUrl ? <img src={res.fileUrl} alt={res.name} /> : <Sparkles size={22} />}
+                    </div>
+                    <footer><span>{res.name}</span></footer>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <ul className="ss-bb-bullet-list">
+                {p.iconography.guidelines.map((g) => <li key={g}>{g}</li>)}
+              </ul>
+            )}
+          </div>,
+        )}
+
+        {/* 7. Illustrations */}
+        {renderSectionChrome(
+          kit,
+          'illustrations',
+          'Ilustrações',
+          false,
+          <div className="ss-bb-section-stack">
+            <div className="ss-bb-info-banner">
+              <Info size={14} />
+              <span>{p.illustrations.style}</span>
+            </div>
+            {illusFolder && illusFolder.resources.length > 0 ? (
+              <div className="ss-bb-illus-grid">
+                {illusFolder.resources.map((res) => (
+                  <div key={res.id} className="ss-bb-illus-tile">
+                    {res.fileUrl ? <img src={res.fileUrl} alt={res.name} /> : <FileCode2 size={24} />}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <ul className="ss-bb-bullet-list">
+                {p.illustrations.guidelines.map((g) => <li key={g}>{g}</li>)}
+              </ul>
+            )}
+          </div>,
+        )}
+
+        {/* 8. Buttons */}
+        {renderSectionChrome(
+          kit,
+          'buttons',
+          'Botões',
+          false,
+          <div className="ss-bb-section-stack">
+            <div className="ss-bb-info-banner">
+              <Info size={14} />
+              <span>Botões em formato pílula (999px) com alto contraste para CTAs principais e secundários.</span>
+            </div>
+            <div className="ss-bb-buttons-surface">
+              <small className="ss-bb-muted-sub" style={{ marginBottom: 12, display: 'block' }}>Botões do site</small>
+              <div className="ss-bb-buttons-showcase">
+                {p.buttons.map((b) => (
+                  <div key={b.label} className="ss-bb-button-spec">
+                    <button
+                      type="button"
+                      style={{
+                        background: b.bg,
+                        color: b.color,
+                        borderRadius: b.radius,
+                        border: b.variant === 'outline' ? `1.5px solid ${b.color}` : 'none',
+                      }}
+                    >
+                      {b.label}
+                    </button>
+                    <small>{b.variant === 'primary' ? 'Primário' : b.variant === 'secondary' ? 'Secundário' : 'Contorno'}</small>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>,
+        )}
+      </div>
+    )
+  }
+
+  const renderStrategySections = (kit: BrandBrainKit) => {
+    const s = kit.profile.strategy
+    return (
+      <div className="ss-bb-stacked-sections">
+        {/* 1. Brand strategy */}
+        {renderSectionChrome(
+          kit,
+          'brandStrategy',
+          'Estratégia de marca',
+          false,
+          <div className="ss-bb-section-stack">
+            <div>
+              <span className="ss-bb-upper-label">POSICIONAMENTO</span>
+              <p className="ss-bb-positioning-lead">{s.brandStrategy.positioning}</p>
+            </div>
+            <div className="ss-bb-kv-row">
+              <strong>Missão</strong>
+              <span>{s.brandStrategy.mission}</span>
+            </div>
+            <div>
+              <span className="ss-bb-upper-label">PILARES E DIRECIONADORES DE VALOR</span>
+              <div className="ss-bb-pillars" style={{ marginTop: 8 }}>
+                {s.brandStrategy.pillars.map((pillar) => (
+                  <span key={pillar} className="ss-bb-pillar-pill">{pillar}</span>
+                ))}
+              </div>
+            </div>
+          </div>,
+        )}
+
+        {/* 2. Products and architecture */}
+        {renderSectionChrome(
+          kit,
+          'products',
+          'Produtos e arquitetura',
+          false,
+          <div className="ss-bb-section-stack">
+            <div className="ss-bb-check-list">
+              {s.products.map((prod) => (
+                <div key={prod.name} className="ss-bb-check-row">
+                  <span className="ss-bb-check-icon"><Check size={13} /></span>
+                  <div>
+                    <strong>{prod.name}</strong>
+                    <p>{prod.description}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>,
+        )}
+
+        {/* 3. Tone of voice */}
+        {renderSectionChrome(
+          kit,
+          'toneOfVoice',
+          'Tom de voz',
+          false,
+          <div className="ss-bb-section-stack">
+            <div>
+              <span className="ss-bb-upper-label">TRAÇOS DE VOZ</span>
+              <div className="ss-bb-trait-pills">
+                {s.toneOfVoice.principles.map((pr) => (
+                  <span key={pr.title}>{pr.title}</span>
+                ))}
+              </div>
+            </div>
+            <div className="ss-bb-mechanics">
+              {s.toneOfVoice.principles.map((pr) => (
+                <div key={pr.title} className="ss-bb-kv-row">
+                  <strong>{pr.title}</strong>
+                  <span>{pr.detail}</span>
+                </div>
+              ))}
+            </div>
+            <div className="ss-bb-note-box">
+              <strong>Resumo</strong>
+              <p>{s.toneOfVoice.summary}</p>
+            </div>
+          </div>,
+        )}
+
+        {/* 4. Audiences */}
+        {renderSectionChrome(
+          kit,
+          'audiences',
+          'Públicos',
+          false,
+          <div className="ss-bb-audience-table-wrap">
+            <table className="ss-bb-audience-table">
+              <thead>
+                <tr>
+                  <th>Persona</th>
+                  <th>Dor principal</th>
+                  <th>O que precisam ouvir</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.audiences.map((aud) => (
+                  <tr key={aud.segment}>
+                    <td><strong>{aud.segment}</strong></td>
+                    <td>{aud.pain}</td>
+                    <td>{aud.message}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>,
+        )}
+
+        {/* 5. Proof points */}
+        {renderSectionChrome(
+          kit,
+          'proofPoints',
+          'Provas e diferenciais',
+          false,
+          <div className="ss-bb-section-stack">
+            <div className="ss-bb-info-banner">
+              <Info size={14} />
+              <span>Fonte de verdade: {kit.profile.websiteUrl ? kit.profile.websiteUrl.replace(/^https?:\/\//, '') : kit.name} · {relativeUpdated(kit.updatedAt)}</span>
+            </div>
+            <div className="ss-bb-stats-grid">
+              {s.proofPoints.map((pp) => (
+                <div key={pp.label} className="ss-bb-stat-card">
+                  <strong>{pp.value}</strong>
+                  <span>{pp.label}</span>
+                  <small>{pp.context}</small>
+                  <em className="ss-bb-status-pill">Verificado</em>
+                </div>
+              ))}
+            </div>
+          </div>,
+        )}
+      </div>
+    )
   }
 
   return (
@@ -679,7 +986,7 @@ export function BrandBrainPage() {
           <div className="ss-bb-sidebar__group-label">Brand kits</div>
 
           <div className="ss-bb-kit-tree">
-            {kits.map((kit) => {
+            {sortedKits.map((kit) => {
               const isOpen = selectedKit?.id === kit.id
               return (
                 <div key={kit.id} className="ss-bb-kit-branch">
@@ -700,8 +1007,8 @@ export function BrandBrainPage() {
                         <button
                           key={id}
                           type="button"
-                          className={activeSection === id ? 'is-active' : ''}
-                          onClick={() => setActiveSection(id)}
+                          className={activeSection === id && activeTab === 'design' ? 'is-active' : ''}
+                          onClick={() => jumpToSection(id)}
                         >
                           <Icon size={13} />
                           <span>{label}</span>
@@ -713,8 +1020,8 @@ export function BrandBrainPage() {
                         <button
                           key={id}
                           type="button"
-                          className={activeSection === id ? 'is-active' : ''}
-                          onClick={() => setActiveSection(id)}
+                          className={activeSection === id && activeTab === 'strategy' ? 'is-active' : ''}
+                          onClick={() => jumpToSection(id)}
                         >
                           <Icon size={13} />
                           <span>{label}</span>
@@ -723,8 +1030,8 @@ export function BrandBrainPage() {
 
                       <button
                         type="button"
-                        className={`ss-bb-subnav-files${activeSection === 'files' ? ' is-active' : ''}`}
-                        onClick={() => setActiveSection('files')}
+                        className={`ss-bb-subnav-files${activeTab === 'files' ? ' is-active' : ''}`}
+                        onClick={() => jumpToSection('files')}
                       >
                         <Folder size={13} />
                         <span>Arquivos</span>
@@ -741,7 +1048,7 @@ export function BrandBrainPage() {
       {/* Main Content */}
       <main className="ss-bb-main">
         {!selectedKit ? (
-          /* OVERVIEW (Prints 1, 2, 3) */
+          /* OVERVIEW */
           <>
             <header className="ss-bb-topbar">
               <div className="ss-bb-topbar__left">
@@ -760,12 +1067,43 @@ export function BrandBrainPage() {
             <div className="ss-bb-overview-wrap">
               <div className="ss-bb-overview-bar">
                 <span className="ss-bb-overview-count">
-                  Brand kits <strong>{kits.length}</strong>
+                  Brand kits <strong>{sortedKits.length}</strong>
                 </span>
                 <div className="ss-bb-overview-controls">
-                  <button type="button" className="ss-lib-icon-btn" aria-label="Filtrar" title="Filtrar">
-                    <ListFilter size={14} />
-                  </button>
+                  <div className="ss-bb-menu-anchor">
+                    <button
+                      type="button"
+                      className={`ss-lib-icon-btn${sortMenuOpen ? ' is-active' : ''}`}
+                      aria-label="Ordenar brand kits"
+                      title="Ordenar"
+                      onClick={() => setSortMenuOpen((o) => !o)}
+                    >
+                      <ListFilter size={14} />
+                    </button>
+                    {sortMenuOpen && (
+                      <div className="ss-bb-dropdown" role="menu">
+                        <span className="ss-lib-popover__title">Ordenar por</span>
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={overviewSort === 'updated'}
+                          onClick={() => { setOverviewSort('updated'); setSortMenuOpen(false) }}
+                        >
+                          <span style={{ flex: 1 }}>Atualizado recentemente</span>
+                          {overviewSort === 'updated' && <Check size={13} />}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={overviewSort === 'name'}
+                          onClick={() => { setOverviewSort('name'); setSortMenuOpen(false) }}
+                        >
+                          <span style={{ flex: 1 }}>Nome</span>
+                          {overviewSort === 'name' && <Check size={13} />}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                   <div className="ss-lib-view-switch" role="group" aria-label="Visualização">
                     <button type="button" className={viewMode === 'grid' ? 'is-active' : ''} onClick={() => setViewMode('grid')}>
                       <LayoutGrid size={14} />
@@ -779,9 +1117,9 @@ export function BrandBrainPage() {
 
               {loading ? (
                 <p style={{ color: '#6b7570', fontSize: 13 }}>Carregando Brand Kits...</p>
-              ) : (
-                <div className={viewMode === 'grid' ? 'ss-bb-cards-grid' : 'ss-bb-cards-list'}>
-                  {kits.map((kit) => {
+              ) : viewMode === 'grid' ? (
+                <div className="ss-bb-cards-grid">
+                  {sortedKits.map((kit) => {
                     const menuOpen = openCardMenuId === kit.id
                     return (
                       <article
@@ -792,7 +1130,7 @@ export function BrandBrainPage() {
                         tabIndex={0}
                       >
                         <div className="ss-bb-kit-card__cover-wrap">
-                          {renderBrandCover(kit)}
+                          {renderBrandCover(kit, 'card')}
                           <div className="ss-bb-menu-anchor" onClick={(e) => e.stopPropagation()}>
                             <button
                               type="button"
@@ -845,11 +1183,37 @@ export function BrandBrainPage() {
                     <span><Plus size={18} /></span>
                   </button>
                 </div>
+              ) : (
+                <div className="ss-bb-list-table">
+                  <div className="ss-bb-list-table__head">
+                    <span>Nome</span>
+                    <span>Paleta</span>
+                    <span>Seções</span>
+                    <span>Assets</span>
+                    <span>Status</span>
+                  </div>
+                  {sortedKits.map((kit) => (
+                    <button key={kit.id} type="button" className="ss-bb-list-table__row" onClick={() => openKit(kit.id)}>
+                      <span className="ss-bb-list-name">
+                        {renderBrandCover(kit, 'thumb')}
+                        <strong>{kit.name}</strong>
+                      </span>
+                      <span className="ss-bb-dots">
+                        {kit.profile.palette.slice(0, 4).map((c) => (
+                          <i key={c.hex + c.name} style={{ background: c.hex }} />
+                        ))}
+                      </span>
+                      <span>{kit.sectionsCount} seções</span>
+                      <span>{kit.assetsCount}</span>
+                      <span className="ss-bb-list-status">{relativeUpdated(kit.updatedAt)}</span>
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
           </>
         ) : (
-          /* BRAND KIT DETAIL VIEW (Print 4) */
+          /* DETAIL VIEW */
           <>
             <header className="ss-bb-detail-topbar">
               <div className="ss-bb-topbar__left">
@@ -897,6 +1261,9 @@ export function BrandBrainPage() {
                       >
                         <Download size={14} /> Baixar arquivos .md
                       </button>
+                      <button type="button" role="menuitem" onClick={() => { setOpenCardMenuId(null); openUpdateKitModal(selectedKit) }}>
+                        <Pencil size={14} /> Reconstruir kit
+                      </button>
                     </div>
                   )}
                 </div>
@@ -906,7 +1273,7 @@ export function BrandBrainPage() {
             <div className="ss-bb-detail-wrap">
               {/* Brand Hero */}
               <section className="ss-bb-hero">
-                {renderBrandCover(selectedKit, true)}
+                {renderBrandCover(selectedKit, 'hero')}
                 <div className="ss-bb-hero__info">
                   <h2>{selectedKit.name}</h2>
                   {selectedKit.profile.websiteUrl && (
@@ -932,100 +1299,119 @@ export function BrandBrainPage() {
               <div className="ss-bb-detail-tabs">
                 <button
                   type="button"
-                  className={activeDetailTab === 'design' ? 'is-active' : ''}
-                  onClick={() => setActiveSection('logo')}
+                  className={activeTab === 'design' ? 'is-active' : ''}
+                  onClick={() => { setActiveTab('design'); setActiveSection('logo') }}
                 >
                   Design <small>8</small>
                 </button>
                 <button
                   type="button"
-                  className={activeDetailTab === 'strategy' ? 'is-active' : ''}
-                  onClick={() => setActiveSection('brandStrategy')}
+                  className={activeTab === 'strategy' ? 'is-active' : ''}
+                  onClick={() => { setActiveTab('strategy'); setActiveSection('brandStrategy') }}
                 >
                   Estratégia <small>5</small>
                 </button>
                 <button
                   type="button"
-                  className={activeDetailTab === 'files' ? 'is-active' : ''}
-                  onClick={() => setActiveSection('files')}
+                  className={activeTab === 'files' ? 'is-active' : ''}
+                  onClick={() => { setActiveTab('files'); setActiveSection('files') }}
                 >
                   Arquivos
                 </button>
               </div>
 
-              {/* Two-column Body: Active Section + Sources Rail */}
-              <div className="ss-bb-detail-grid">
-                <section className="ss-bb-section-card">
-                  <header className="ss-bb-section-card__head">
-                    <div className="ss-bb-section-card__title">
-                      <h3>{activeSectionMeta.label}</h3>
-                      <span className="ss-bb-complete-pill">Completo</span>
-                    </div>
-                    {activeSection !== 'files' && (
-                      <div className="ss-bb-section-card__tools">
-                        <button
-                          type="button"
-                          className="ss-bb-icon-plain"
-                          title="Copiar Markdown desta seção"
-                          onClick={() => {
-                            void navigator.clipboard?.writeText(buildSectionMarkdown(selectedKit, activeSection))
-                            notify('Markdown da seção copiado!')
-                          }}
-                        >
-                          <Copy size={14} />
-                        </button>
-                        <div className="ss-lib-view-switch" role="group" aria-label="Modo Visual ou Markdown">
+              {activeTab === 'files' ? (
+                /* Full-width Files Tab (no Sources rail) */
+                <div className="ss-bb-files-full">
+                  <header className="ss-bb-files-full__head">
+                    <strong>Arquivos <span>{selectedKit.assetsCount}</span></strong>
+                    <button
+                      type="button"
+                      className="ss-bb-outline-btn"
+                      onClick={() => {
+                        uploadTargetFolderRef.current = selectedKit.folders?.[0]?.id || null
+                        fileInputRef.current?.click()
+                      }}
+                    >
+                      <Upload size={13} /> Enviar arquivos
+                    </button>
+                  </header>
+                  <div className="ss-bb-files-groups">
+                    {(selectedKit.folders || []).map((folder) => (
+                      <section key={folder.id} className="ss-bb-file-group-card">
+                        <header>
+                          <strong>{folder.name} <span>{folder.resources.length}</span></strong>
                           <button
                             type="button"
-                            className={sectionViewMode === 'visual' ? 'is-active' : ''}
-                            title="Visual"
-                            onClick={() => setSectionViewMode('visual')}
+                            className="ss-bb-outline-btn"
+                            disabled={uploadingFolderId === folder.id}
+                            onClick={() => {
+                              uploadTargetFolderRef.current = folder.id
+                              fileInputRef.current?.click()
+                            }}
                           >
-                            <Eye size={13} />
+                            <Upload size={12} /> {uploadingFolderId === folder.id ? 'Enviando...' : 'Adicionar'}
                           </button>
-                          <button
-                            type="button"
-                            className={sectionViewMode === 'markdown' ? 'is-active' : ''}
-                            title="Markdown"
-                            onClick={() => setSectionViewMode('markdown')}
-                          >
-                            <Code2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </header>
-
-                  {renderSectionBody(selectedKit)}
-                </section>
-
-                <aside className="ss-bb-sources-card">
-                  <header>
-                    <strong>Fontes</strong>
-                    <span>{selectedKit.profile.sources.length}</span>
-                  </header>
-                  <div className="ss-bb-sources-list">
-                    {selectedKit.profile.sources.map((src, idx) => (
-                      <a
-                        key={`${src.title}-${idx}`}
-                        href={src.url || '#'}
-                        target={src.url ? '_blank' : undefined}
-                        rel={src.url ? 'noreferrer' : undefined}
-                        className="ss-bb-source-item"
-                        onClick={(e) => { if (!src.url) e.preventDefault() }}
-                      >
-                        <span className="ss-bb-source-icon">
-                          {src.kind === 'file' ? <FileText size={13} /> : <Globe size={13} />}
-                        </span>
-                        <div>
-                          <strong>{src.title}</strong>
-                          <small>{src.subtitle}</small>
-                        </div>
-                      </a>
+                        </header>
+                        {folder.resources.length === 0 ? (
+                          <p className="ss-bb-file-group-empty">Nenhum arquivo nesta pasta ainda.</p>
+                        ) : (
+                          <div className="ss-bb-file-rows">
+                            {folder.resources.map((res) => (
+                              <div key={res.id} className="ss-bb-file-row">
+                                <span className="ss-bb-file-row__icon">
+                                  {folder.preview === 'type' ? <Type size={13} /> : <FileText size={13} />}
+                                </span>
+                                <strong>{res.name}</strong>
+                                <small>{res.meta}</small>
+                                {res.fileUrl && (
+                                  <a href={res.fileUrl} download={res.name} title="Baixar">
+                                    <Download size={13} />
+                                  </a>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </section>
                     ))}
                   </div>
-                </aside>
-              </div>
+                </div>
+              ) : (
+                /* Two-column Body: Stacked Sections + Sticky Sources Rail */
+                <div className="ss-bb-detail-grid">
+                  <div>
+                    {activeTab === 'design' ? renderDesignSections(selectedKit) : renderStrategySections(selectedKit)}
+                  </div>
+
+                  <aside className="ss-bb-sources-card is-sticky">
+                    <header>
+                      <strong>Fontes</strong>
+                      <span>{selectedKit.profile.sources.length}</span>
+                    </header>
+                    <div className="ss-bb-sources-list">
+                      {selectedKit.profile.sources.map((src, idx) => (
+                        <a
+                          key={`${src.title}-${idx}`}
+                          href={src.url || '#'}
+                          target={src.url ? '_blank' : undefined}
+                          rel={src.url ? 'noreferrer' : undefined}
+                          className="ss-bb-source-item"
+                          onClick={(e) => { if (!src.url) e.preventDefault() }}
+                        >
+                          <span className="ss-bb-source-icon">
+                            {src.kind === 'file' ? <FileText size={13} /> : <Globe size={13} />}
+                          </span>
+                          <div>
+                            <strong>{src.title}</strong>
+                            <small>{src.subtitle}</small>
+                          </div>
+                        </a>
+                      ))}
+                    </div>
+                  </aside>
+                </div>
+              )}
             </div>
           </>
         )}
@@ -1036,35 +1422,34 @@ export function BrandBrainPage() {
         <div className="ss-lib-modal-backdrop" onClick={() => setKitModalMode(null)}>
           <form className="ss-lib-modal" onClick={(e) => e.stopPropagation()} onSubmit={(e) => void handleSubmitKit(e)}>
             <header>
-              <strong>{kitModalMode === 'update' ? 'Atualizar Brand Kit' : 'Novo Brand Kit'}</strong>
+              <strong>{kitModalMode === 'update' ? 'Atualizar Brand Kit' : 'Novo brand kit'}</strong>
               <button type="button" aria-label="Fechar" onClick={() => setKitModalMode(null)}>
                 <X size={16} />
               </button>
             </header>
             <label>
-              <span>Nome da marca</span>
+              <span>Website</span>
               <input
                 autoFocus
-                required
-                value={formName}
-                onChange={(e) => setFormName(e.target.value)}
-                placeholder="Ex.: Asterysko, Fauves, Allyo..."
-              />
-            </label>
-            <label>
-              <span>Site oficial (opcional — extraímos cores, fontes e páginas)</span>
-              <input
                 value={formWebsite}
                 onChange={(e) => setFormWebsite(e.target.value)}
-                placeholder="https://suamarca.com.br"
+                placeholder="suamarca.com.br"
               />
             </label>
             <label>
-              <span>Resumo / proposta de valor</span>
+              <span>Nome da marca</span>
+              <input
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                placeholder="Ex.: Asterysko"
+              />
+            </label>
+            <label>
+              <span>Resumo da marca (opcional)</span>
               <input
                 value={formDescription}
                 onChange={(e) => setFormDescription(e.target.value)}
-                placeholder="Uma frase que resume o que a marca faz"
+                placeholder="Extraímos automaticamente do site se deixar em branco"
               />
             </label>
             <label>
@@ -1076,19 +1461,19 @@ export function BrandBrainPage() {
                   onChange={(e) => setFormColor(e.target.value)}
                   style={{ width: 44, height: 36, padding: 2, cursor: 'pointer' }}
                 />
-                <input
-                  value={formColor}
-                  onChange={(e) => setFormColor(e.target.value)}
-                  style={{ flex: 1 }}
-                />
+                <input value={formColor} onChange={(e) => setFormColor(e.target.value)} style={{ flex: 1 }} />
               </div>
             </label>
             <footer>
               <button type="button" className="ss-lib-upload-btn" onClick={() => setKitModalMode(null)}>
                 Cancelar
               </button>
-              <button type="submit" className="ss-bb-primary-btn" disabled={submittingKit || !formName.trim()}>
-                {submittingKit ? 'Analisando...' : kitModalMode === 'update' ? 'Salvar alterações' : 'Criar Brand Kit'}
+              <button
+                type="submit"
+                className="ss-bb-primary-btn"
+                disabled={submittingKit || (!formName.trim() && !formWebsite.trim())}
+              >
+                {submittingKit ? 'Construindo...' : kitModalMode === 'update' ? 'Salvar kit' : 'Construir kit'}
               </button>
             </footer>
           </form>
