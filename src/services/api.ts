@@ -136,6 +136,79 @@ export interface ReviewCommentItem {
   annotationId?: number
 }
 
+export interface BrandBrainSource {
+  title: string
+  subtitle: string
+  url?: string
+  kind: 'web' | 'style' | 'font' | 'file'
+}
+
+export interface BrandBrainProfileData {
+  websiteUrl: string
+  tagline: string
+  primaryColor: string
+  palette: Array<{ name: string; hex: string; role: string }>
+  logoUrl: string | null
+  fonts: Array<{ name: string; role: string; sample: string }>
+  logoUsage: {
+    dos: string[]
+    donts: string[]
+    clearSpace: string
+  }
+  colourPairing: Array<{
+    name: string
+    background: string
+    foreground: string
+    accent: string
+    usage: string
+  }>
+  iconography: {
+    style: string
+    stroke: string
+    guidelines: string[]
+  }
+  illustrations: {
+    style: string
+    guidelines: string[]
+  }
+  buttons: Array<{
+    label: string
+    variant: 'primary' | 'secondary' | 'outline'
+    bg: string
+    color: string
+    radius: string
+  }>
+  strategy: {
+    brandStrategy: {
+      mission: string
+      positioning: string
+      pillars: string[]
+    }
+    products: Array<{ name: string; description: string }>
+    toneOfVoice: {
+      summary: string
+      principles: Array<{ title: string; detail: string }>
+    }
+    audiences: Array<{ segment: string; pain: string; message: string }>
+    proofPoints: Array<{ label: string; value: string; context: string }>
+  }
+  sources: BrandBrainSource[]
+  updatedAt: string
+}
+
+export interface BrandBrainKit {
+  id: string
+  name: string
+  initials: string
+  color: string
+  description: string
+  assetsCount: number
+  sectionsCount: number
+  updatedAt: string
+  profile: BrandBrainProfileData
+  folders?: BrandKitFolder[]
+}
+
 export interface BrandKitFolder {
   id: string
   name: string
@@ -905,6 +978,23 @@ export const api = {
       minimumHistoryMonths: number
       requiresAllyoRelease: boolean
     }>('/brand-brain/status')
+  },
+
+  async getBrandBrainKits() {
+    return request<{ kits: BrandBrainKit[] }>('/brand-brain/kits')
+  },
+
+  async generateBrandBrainKit(data: {
+    brandId?: string
+    name: string
+    websiteUrl?: string
+    description?: string
+    primaryColor?: string
+  }) {
+    return request<BrandBrainKit>('/brand-brain/kits/generate', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
   },
 
   async queryBrandBrain(question: string) {

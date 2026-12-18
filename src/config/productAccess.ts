@@ -13,9 +13,9 @@ interface ProductAccess {
 // come from the workspace entitlements returned by the backend.
 export const productAccess: ProductAccess = {
   brandBrain: {
-    customerAccess: 'unavailable',
-    minimumHistoryMonths: 2,
-    requiresAllyoRelease: true,
+    customerAccess: 'available',
+    minimumHistoryMonths: 0,
+    requiresAllyoRelease: false,
   },
 }
 
