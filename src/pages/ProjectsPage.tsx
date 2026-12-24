@@ -1,9 +1,10 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowUpDown,
   Calendar,
   CalendarDays,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -14,10 +15,29 @@ import {
   Folder,
   List,
   ListFilter,
+  Search,
+  X,
 } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { SsIcon } from '../components/SupersideIcons'
 import type { Project, ProjectStatus } from '../types'
+import {
+  PROJECT_DEADLINE_OPTIONS,
+  PROJECT_STATUS_OPTIONS,
+  countActiveProjectFilters,
+  dateKey,
+  effectiveProjectStatus,
+  extractProjectTeams,
+  filterAndSortProjects,
+  formatProjectDeadline,
+  isProjectOverdue,
+  matchesFilterSearch,
+  parseProjectDate,
+  projectRequiresAction,
+  startOfDay,
+  type ProjectDeadlineFilter,
+  type ProjectSortBy,
+} from '../utils/projectFilters'
 
 function ProjectStatusGlyph({ status }: { status: ProjectStatus | string }) {
   if (status === 'Concluído') return <CheckCircle2 size={14} strokeWidth={1.8} style={{ color: '#166534' }} />
@@ -41,49 +61,7 @@ function readProjectCollapseOverrides(storageKey: string | null): ProjectCollaps
   }
 }
 
-const monthNumbers: Record<string, number> = {
-  jan: 0, fev: 1, mar: 2, abr: 3, mai: 4, jun: 5,
-  jul: 6, ago: 7, set: 8, out: 9, nov: 10, dez: 11,
-}
 const weekDayNames = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
-
-function startOfDay(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
-}
-
-function dateKey(date: Date) {
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
-}
-
-function parseDate(value: string | null | undefined, today = new Date()): Date | null {
-  if (!value || value === 'A definir') return null
-  if (value.toLocaleLowerCase('pt-BR') === 'hoje') return startOfDay(today)
-  const dateOnly = value.match(/^(\d{4})-(\d{2})-(\d{2})$/)
-  if (dateOnly) return new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
-  const parsed = new Date(value)
-  if (!Number.isNaN(parsed.getTime())) return parsed
-  const match = value.trim().toLocaleLowerCase('pt-BR').match(/^(\d{1,2})\s+([a-zç]{3})$/)
-  if (!match) return null
-  const month = monthNumbers[match[2]]
-  if (month === undefined) return null
-  return new Date(today.getFullYear(), month, Number(match[1]))
-}
-
-function formatDeadline(value: string | null | undefined, today = new Date()) {
-  const date = parseDate(value, today)
-  if (!date) return 'Sem prazo definido'
-  const sameDay = dateKey(date) === dateKey(today)
-  const dateLabel = sameDay ? 'Hoje' : new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(date).replace('.', '')
-  const hasTime = Boolean(value?.includes('T'))
-  return hasTime ? `${dateLabel}, ${new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(date)}` : dateLabel
-}
-
-function effectiveStatus(project: Project): ProjectStatus {
-  const tasks = project.tasksList || []
-  if (tasks.length > 0 && tasks.every((task) => task.status === 'Concluído')) return 'Concluído'
-  if (project.status === 'Concluído' && tasks.length > 0) return tasks.some((task) => task.status === 'Em revisão') ? 'Em revisão' : 'Em andamento'
-  return project.status
-}
 
 function monthCalendarDays(cursor: Date) {
   const firstDay = new Date(cursor.getFullYear(), cursor.getMonth(), 1)
@@ -114,8 +92,8 @@ function ProjectsCalendar({ projects, cursor, showWeekends, onCursorChange, onSh
     .map((task) => ({
       project,
       task,
-      start: parseDate(task.createdAt || project.createdAt, today),
-      end: parseDate(task.deadlineAt || project.deadline, today),
+      start: parseProjectDate(task.createdAt || project.createdAt, today),
+      end: parseProjectDate(task.deadlineAt || project.deadline, today),
     }))), [projects, today])
   const scheduledTasks = taskEntries.filter((entry): entry is typeof entry & { start: Date; end: Date } => Boolean(entry.start && entry.end))
   const unscheduledTasks = taskEntries.filter((entry) => !entry.start || !entry.end)
@@ -210,18 +188,11 @@ function ProjectTableRow({ project }: {
   onToggleCollapsed?: () => void
 }) {
   const navigate = useNavigate()
-  const status = effectiveStatus(project)
+  const status = effectiveProjectStatus(project)
   const teamNames = project.team?.length ? project.team.slice(0, 4) : ['AL']
-  const needsHighlight = project.unread > 0 || status === 'Em revisão'
+  const needsHighlight = project.unread > 0 || projectRequiresAction(project)
   const designsCount = project.tasksList?.length || 0
-  const isOverdue = (() => {
-    if (status === 'Concluído' || !project.deadline) return false
-    const parsed = new Date(project.deadline)
-    if (Number.isNaN(parsed.getTime())) return false
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    return parsed.getTime() < today.getTime()
-  })()
+  const isOverdue = isProjectOverdue(project)
 
   return (
     <div
@@ -273,7 +244,7 @@ function ProjectTableRow({ project }: {
 
       <span className={`ss-proj-list-date${isOverdue ? ' is-overdue' : ''}`}>
         <Calendar size={14} strokeWidth={1.7} />
-        <span>{formatDeadline(project.deadline)}</span>
+        <span>{formatProjectDeadline(project.deadline)}</span>
       </span>
 
       <span className="ss-proj-list-designs">
@@ -302,43 +273,82 @@ export function ProjectsPage() {
   })
   const [showWeekends, setShowWeekends] = useState(false)
   const [query, setQuery] = useState('')
-  const [attentionOnly, setAttentionOnly] = useState(false)
-  const [statusFilter, setStatusFilter] = useState('')
-  const [teamFilter, setTeamFilter] = useState('')
-  const [sortBy, setSortBy] = useState<'status' | 'name' | 'deadline'>('status')
+  const [statusFilters, setStatusFilters] = useState<ProjectStatus[]>([])
+  const [deadlineFilter, setDeadlineFilter] = useState<ProjectDeadlineFilter>('any')
+  const [actionRequiredOnly, setActionRequiredOnly] = useState(false)
+  const [unreadOnly, setUnreadOnly] = useState(false)
+  const [favoritesOnly, setFavoritesOnly] = useState(false)
+  const [teamFilters, setTeamFilters] = useState<string[]>([])
+  const [sortBy, setSortBy] = useState<ProjectSortBy>('status')
   const [groupByStatus, setGroupByStatus] = useState(true)
+  const [isFilterOpen, setIsFilterOpen] = useState(false)
+  const [filterSearch, setFilterSearch] = useState('')
+  const filterWrapRef = useRef<HTMLDivElement | null>(null)
+  const filterButtonRef = useRef<HTMLButtonElement | null>(null)
+  const filterSearchInputRef = useRef<HTMLInputElement | null>(null)
   const collapseStorageKey = workspace?.id && currentUser?.id ? `allyo-space:collapsed-projects:${workspace.id}:${currentUser.id}` : null
   const [projectCollapseOverrides, setProjectCollapseOverrides] = useState<ProjectCollapseOverrides>(
     () => readProjectCollapseOverrides(collapseStorageKey)
   )
 
-  const displayProjects = useMemo(() => projects.map((project) => ({ ...project, status: effectiveStatus(project) })), [projects])
+  useEffect(() => {
+    if (!isFilterOpen) return
+    filterSearchInputRef.current?.focus()
 
-  const teamOptions = useMemo(() => {
-    const names = new Set(displayProjects.flatMap((project) => project.tasksList?.map((task) => task.team).filter(Boolean) || []))
-    return Array.from(names).sort() as string[]
-  }, [displayProjects])
-
-  const visible = useMemo(() => {
-    const filtered = displayProjects.filter((project) => {
-      const matchesQuery = `${project.name} ${project.service}`.toLowerCase().includes(query.toLowerCase())
-      const matchesAttention = !attentionOnly || project.status === 'Em revisão'
-      const matchesStatus = !statusFilter || project.status === statusFilter
-      const taskTeams = project.tasksList?.map((task) => task.team) || []
-      const matchesTeam = !teamFilter || taskTeams.includes(teamFilter)
-      return matchesQuery && matchesAttention && matchesStatus && matchesTeam
-    })
-    return [...filtered].sort((left, right) => {
-      if (sortBy === 'name') return left.name.localeCompare(right.name, 'pt-BR')
-      if (sortBy === 'deadline') {
-        const today = startOfDay(new Date())
-        const leftDate = parseDate(left.deadline, today)?.getTime() ?? Number.MAX_SAFE_INTEGER
-        const rightDate = parseDate(right.deadline, today)?.getTime() ?? Number.MAX_SAFE_INTEGER
-        return leftDate - rightDate
+    const handlePointerDown = (event: MouseEvent) => {
+      if (filterWrapRef.current && !filterWrapRef.current.contains(event.target as Node)) {
+        setIsFilterOpen(false)
       }
-      return left.status.localeCompare(right.status, 'pt-BR') || left.name.localeCompare(right.name, 'pt-BR')
-    })
-  }, [attentionOnly, displayProjects, query, sortBy, statusFilter, teamFilter])
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setIsFilterOpen(false)
+        filterButtonRef.current?.focus()
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isFilterOpen])
+
+  const displayProjects = useMemo(
+    () => projects.map((project) => ({ ...project, status: effectiveProjectStatus(project) })),
+    [projects],
+  )
+
+  const teamOptions = useMemo(() => extractProjectTeams(displayProjects), [displayProjects])
+
+  const activeFilterCount = useMemo(
+    () => countActiveProjectFilters({
+      statuses: statusFilters,
+      deadline: deadlineFilter,
+      actionRequiredOnly,
+      unreadOnly,
+      favoritesOnly,
+      teams: teamFilters,
+    }),
+    [actionRequiredOnly, deadlineFilter, favoritesOnly, statusFilters, teamFilters, unreadOnly],
+  )
+
+  const visible = useMemo(
+    () => filterAndSortProjects(displayProjects, {
+      query,
+      statuses: statusFilters,
+      deadline: deadlineFilter,
+      actionRequiredOnly,
+      unreadOnly,
+      favoritesOnly,
+      teams: teamFilters,
+      sortBy,
+    }),
+    [actionRequiredOnly, deadlineFilter, displayProjects, favoritesOnly, query, sortBy, statusFilters, teamFilters, unreadOnly],
+  )
 
   const statusGroups = useMemo(() => {
     const preferredOrder: ProjectStatus[] = ['Em revisão', 'Em andamento', 'Rascunho', 'Concluído']
@@ -351,14 +361,96 @@ export function ProjectsPage() {
     })
   }, [visible])
 
+  const clearAllFilters = () => {
+    setStatusFilters([])
+    setDeadlineFilter('any')
+    setActionRequiredOnly(false)
+    setUnreadOnly(false)
+    setFavoritesOnly(false)
+    setTeamFilters([])
+    setFilterSearch('')
+  }
+
+  const toggleStatusFilter = (status: ProjectStatus) => {
+    setStatusFilters((current) =>
+      current.includes(status) ? current.filter((item) => item !== status) : [...current, status],
+    )
+  }
+
+  const toggleTeamFilter = (team: string) => {
+    setTeamFilters((current) =>
+      current.includes(team) ? current.filter((item) => item !== team) : [...current, team],
+    )
+  }
+
+  const filteredStatusOptions = useMemo(
+    () => PROJECT_STATUS_OPTIONS.filter((opt) => matchesFilterSearch(filterSearch, opt.label, ['status', ...opt.keywords])),
+    [filterSearch],
+  )
+
+  const filteredDeadlineOptions = useMemo(
+    () => PROJECT_DEADLINE_OPTIONS.filter((opt) => matchesFilterSearch(filterSearch, opt.label, ['deadline', 'prazo', ...opt.keywords])),
+    [filterSearch],
+  )
+
+  const showOnlyOptions = useMemo(() => [
+    {
+      id: 'action-required',
+      label: 'Ação necessária',
+      keywords: ['acao necessaria', 'action required', 'mostrar apenas', 'show only', 'aprovacao', 'revisao'],
+      checked: actionRequiredOnly,
+      toggle: () => setActionRequiredOnly((curr) => !curr),
+    },
+    {
+      id: 'unread-messages',
+      label: 'Mensagens não lidas',
+      keywords: ['mensagens nao lidas', 'unread messages', 'nao lidas', 'mostrar apenas', 'show only'],
+      checked: unreadOnly,
+      toggle: () => setUnreadOnly((curr) => !curr),
+    },
+    {
+      id: 'favorites',
+      label: 'Favoritos',
+      keywords: ['favoritos', 'favorites', 'mostrar apenas', 'show only'],
+      checked: favoritesOnly,
+      toggle: () => setFavoritesOnly((curr) => !curr),
+    },
+  ], [actionRequiredOnly, favoritesOnly, unreadOnly])
+
+  const filteredShowOnlyOptions = useMemo(
+    () => showOnlyOptions.filter((opt) => matchesFilterSearch(filterSearch, opt.label, opt.keywords)),
+    [filterSearch, showOnlyOptions],
+  )
+
+  const filteredTeamOptions = useMemo(
+    () => teamOptions.filter((team) => matchesFilterSearch(filterSearch, team, ['time', 'equipe', 'team'])),
+    [filterSearch, teamOptions],
+  )
+
+  const showGroupingOption = useMemo(
+    () => matchesFilterSearch(filterSearch, 'Agrupar por status', ['agrupar', 'visualizacao', 'exibicao', 'status']),
+    [filterSearch],
+  )
+
+  const hasVisibleFilterOption =
+    filteredStatusOptions.length > 0 ||
+    filteredDeadlineOptions.length > 0 ||
+    filteredShowOnlyOptions.length > 0 ||
+    filteredTeamOptions.length > 0 ||
+    showGroupingOption
+
+  const isBriefingTabActive = statusFilters.length === 1 && statusFilters[0] === 'Rascunho' && !actionRequiredOnly
+  const isCompletedTabActive = statusFilters.length === 1 && statusFilters[0] === 'Concluído' && !actionRequiredOnly
+  const isAttentionTabActive = actionRequiredOnly && statusFilters.length === 0
+
   const isProjectCollapsed = (project: Project) => Object.prototype.hasOwnProperty.call(projectCollapseOverrides, project.id)
     ? projectCollapseOverrides[project.id]
-    : effectiveStatus(project) === 'Concluído'
+    : effectiveProjectStatus(project) === 'Concluído'
 
   const toggleProject = (project: Project) => setProjectCollapseOverrides((current) => {
     const currentlyCollapsed = Object.prototype.hasOwnProperty.call(current, project.id)
       ? current[project.id]
-      : effectiveStatus(project) === 'Concluído'
+      : effectiveProjectStatus(project) === 'Concluído'
     const next = { ...current, [project.id]: !currentlyCollapsed }
     if (collapseStorageKey) {
       try {
@@ -390,21 +482,18 @@ export function ProjectsPage() {
           <button
             type="button"
             className="ui-tab"
-            aria-pressed={!attentionOnly && !statusFilter}
-            onClick={() => {
-              setAttentionOnly(false)
-              setStatusFilter('')
-            }}
+            aria-pressed={activeFilterCount === 0}
+            onClick={clearAllFilters}
           >
             Todos os projetos
           </button>
           <button
             type="button"
             className="ui-tab"
-            aria-pressed={attentionOnly}
+            aria-pressed={isAttentionTabActive}
             onClick={() => {
-              setAttentionOnly((curr) => !curr)
-              setStatusFilter('')
+              setActionRequiredOnly((curr) => !curr)
+              setStatusFilters([])
             }}
           >
             Precisa da sua atenção
@@ -412,10 +501,10 @@ export function ProjectsPage() {
           <button
             type="button"
             className="ui-tab"
-            aria-pressed={statusFilter === 'Rascunho'}
+            aria-pressed={isBriefingTabActive}
             onClick={() => {
-              setAttentionOnly(false)
-              setStatusFilter(statusFilter === 'Rascunho' ? '' : 'Rascunho')
+              setActionRequiredOnly(false)
+              setStatusFilters(isBriefingTabActive ? [] : ['Rascunho'])
             }}
           >
             Briefing
@@ -423,10 +512,10 @@ export function ProjectsPage() {
           <button
             type="button"
             className="ui-tab"
-            aria-pressed={statusFilter === 'Concluído'}
+            aria-pressed={isCompletedTabActive}
             onClick={() => {
-              setAttentionOnly(false)
-              setStatusFilter(statusFilter === 'Concluído' ? '' : 'Concluído')
+              setActionRequiredOnly(false)
+              setStatusFilters(isCompletedTabActive ? [] : ['Concluído'])
             }}
           >
             Concluídos
@@ -434,53 +523,185 @@ export function ProjectsPage() {
         </div>
 
         <div className="ui-tools">
-          <details className="ui-dropdown">
-            <summary className="ui-button">
-              <ListFilter size={14} strokeWidth={1.8} /> Filtros
-            </summary>
-            <div className="ui-menu">
-              <button
-                type="button"
-                aria-pressed={groupByStatus}
-                onClick={(e) => {
-                  setGroupByStatus((g) => !g)
-                  e.currentTarget.closest('details')?.removeAttribute('open')
-                }}
+          <div className="ss-proj-filter-wrap" ref={filterWrapRef}>
+            <button
+              ref={filterButtonRef}
+              type="button"
+              className={`ui-button ss-proj-filter-trigger${activeFilterCount > 0 ? ' has-active' : ''}`}
+              aria-haspopup="dialog"
+              aria-expanded={isFilterOpen}
+              aria-controls="projects-filter-popover"
+              onClick={() => setIsFilterOpen((open) => !open)}
+            >
+              <ListFilter size={14} strokeWidth={1.8} />
+              <span>Filtros</span>
+              {activeFilterCount > 0 && (
+                <span className="ss-proj-filter-count" aria-label={`${activeFilterCount} filtro${activeFilterCount > 1 ? 's' : ''} ativo${activeFilterCount > 1 ? 's' : ''}`}>
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
+            {isFilterOpen && (
+              <div
+                id="projects-filter-popover"
+                className="ss-proj-filter-popover"
+                role="dialog"
+                aria-label="Filtrar projetos"
               >
-                <span>Agrupar por status</span>
-                <span aria-hidden="true">{groupByStatus ? '✓' : ''}</span>
-              </button>
-              {teamOptions.length > 0 && (
-                <>
-                  <button
-                    type="button"
-                    aria-pressed={!teamFilter}
-                    onClick={(e) => {
-                      setTeamFilter('')
-                      e.currentTarget.closest('details')?.removeAttribute('open')
-                    }}
-                  >
-                    <span>Todos os times</span>
-                    <span aria-hidden="true">{!teamFilter ? '✓' : ''}</span>
-                  </button>
-                  {teamOptions.map((t) => (
+                <div className="ss-proj-filter-search">
+                  <Search size={14} strokeWidth={1.8} aria-hidden="true" />
+                  <input
+                    ref={filterSearchInputRef}
+                    type="search"
+                    value={filterSearch}
+                    onChange={(event) => setFilterSearch(event.target.value)}
+                    placeholder="Buscar filtros..."
+                    aria-label="Buscar filtros"
+                  />
+                  {filterSearch && (
                     <button
-                      key={t}
                       type="button"
-                      aria-pressed={teamFilter === t}
-                      onClick={(e) => {
-                        setTeamFilter(t)
-                        e.currentTarget.closest('details')?.removeAttribute('open')
+                      className="ss-proj-filter-search-clear"
+                      aria-label="Limpar busca de filtros"
+                      onClick={() => {
+                        setFilterSearch('')
+                        filterSearchInputRef.current?.focus()
                       }}
                     >
-                      <span>{t}</span>
-                      <span aria-hidden="true">{teamFilter === t ? '✓' : ''}</span>
+                      <X size={12} strokeWidth={2} />
                     </button>
-                  ))}
-                </>
-              )}
-            </div>
-          </details>
+                  )}
+                </div>
+
+                <div className="ss-proj-filter-body">
+                  {!hasVisibleFilterOption ? (
+                    <p className="ss-proj-filter-empty">Nenhum filtro encontrado</p>
+                  ) : (
+                    <>
+                      {filteredStatusOptions.length > 0 && (
+                        <div className="ss-proj-filter-section" role="group" aria-label="Status">
+                          <span className="ss-proj-filter-heading">Status</span>
+                          {filteredStatusOptions.map((option) => {
+                            const selected = statusFilters.includes(option.value)
+                            return (
+                              <button
+                                key={option.value}
+                                type="button"
+                                className="ss-proj-filter-option"
+                                aria-pressed={selected}
+                                onClick={() => toggleStatusFilter(option.value)}
+                              >
+                                <span className={`ss-proj-filter-check${selected ? ' is-checked' : ''}`} aria-hidden="true">
+                                  {selected && <Check size={11} strokeWidth={2.5} />}
+                                </span>
+                                <ProjectStatusGlyph status={option.value} />
+                                <span className="ss-proj-filter-label">{option.label}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+
+                      {filteredDeadlineOptions.length > 0 && (
+                        <div className="ss-proj-filter-section" role="radiogroup" aria-label="Prazo">
+                          <span className="ss-proj-filter-heading">Prazo</span>
+                          {filteredDeadlineOptions.map((option) => {
+                            const selected = deadlineFilter === option.value
+                            return (
+                              <button
+                                key={option.value}
+                                type="button"
+                                role="radio"
+                                className="ss-proj-filter-option"
+                                aria-checked={selected}
+                                onClick={() => setDeadlineFilter(option.value)}
+                              >
+                                <span className={`ss-proj-filter-radio${selected ? ' is-checked' : ''}`} aria-hidden="true" />
+                                <span className="ss-proj-filter-label">{option.label}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+
+                      {filteredShowOnlyOptions.length > 0 && (
+                        <div className="ss-proj-filter-section" role="group" aria-label="Mostrar apenas">
+                          <span className="ss-proj-filter-heading">Mostrar apenas</span>
+                          {filteredShowOnlyOptions.map((option) => (
+                            <button
+                              key={option.id}
+                              type="button"
+                              className="ss-proj-filter-option"
+                              aria-pressed={option.checked}
+                              onClick={option.toggle}
+                            >
+                              <span className={`ss-proj-filter-check${option.checked ? ' is-checked' : ''}`} aria-hidden="true">
+                                {option.checked && <Check size={11} strokeWidth={2.5} />}
+                              </span>
+                              <span className="ss-proj-filter-label">{option.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {filteredTeamOptions.length > 0 && (
+                        <div className="ss-proj-filter-section" role="group" aria-label="Time">
+                          <span className="ss-proj-filter-heading">Time</span>
+                          {filteredTeamOptions.map((team) => {
+                            const selected = teamFilters.includes(team)
+                            return (
+                              <button
+                                key={team}
+                                type="button"
+                                className="ss-proj-filter-option"
+                                aria-pressed={selected}
+                                onClick={() => toggleTeamFilter(team)}
+                              >
+                                <span className={`ss-proj-filter-check${selected ? ' is-checked' : ''}`} aria-hidden="true">
+                                  {selected && <Check size={11} strokeWidth={2.5} />}
+                                </span>
+                                <span className="ss-proj-filter-label">{team}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+
+                      {showGroupingOption && (
+                        <div className="ss-proj-filter-section" role="group" aria-label="Visualização">
+                          <span className="ss-proj-filter-heading">Visualização</span>
+                          <button
+                            type="button"
+                            className="ss-proj-filter-option"
+                            aria-pressed={groupByStatus}
+                            onClick={() => setGroupByStatus((g) => !g)}
+                          >
+                            <span className={`ss-proj-filter-check${groupByStatus ? ' is-checked' : ''}`} aria-hidden="true">
+                              {groupByStatus && <Check size={11} strokeWidth={2.5} />}
+                            </span>
+                            <span className="ss-proj-filter-label">Agrupar por status</span>
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {activeFilterCount > 0 && (
+                  <div className="ss-proj-filter-footer">
+                    <button
+                      type="button"
+                      className="ss-proj-filter-clear"
+                      onClick={clearAllFilters}
+                    >
+                      Limpar filtros
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           <details className="ui-dropdown">
             <summary className="ui-icon" aria-label="Ordenar projetos" title="Ordenar">
@@ -533,9 +754,22 @@ export function ProjectsPage() {
           <div className="empty-icon"><SsIcon id="projects" /></div>
           <h2>Nenhum projeto encontrado</h2>
           <p>{projects.length === 0 ? 'Você ainda não possui projetos nesta conta.' : 'Tente alterar a busca ou remover os filtros.'}</p>
-          <button type="button" className="ui-button primary" onClick={() => navigate('/briefing-ia')}>
-            <SsIcon id="add" /> Criar primeiro projeto
-          </button>
+          {projects.length > 0 && (activeFilterCount > 0 || query.trim()) ? (
+            <button
+              type="button"
+              className="ui-button"
+              onClick={() => {
+                clearAllFilters()
+                setQuery('')
+              }}
+            >
+              Limpar filtros
+            </button>
+          ) : (
+            <button type="button" className="ui-button primary" onClick={() => navigate('/briefing-ia')}>
+              <SsIcon id="add" /> Criar primeiro projeto
+            </button>
+          )}
         </div>
       ) : (
         <div className="data-table">
