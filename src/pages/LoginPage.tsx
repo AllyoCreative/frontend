@@ -15,7 +15,6 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
   const [step, setStep] = useState<LoginStep>('identity')
   const [identity, setIdentity] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
-  const [loginWithOtp, setLoginWithOtp] = useState(false)
   const [googleClientId, setGoogleClientId] = useState<string | null>(
     (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || null,
   )
@@ -50,40 +49,8 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
     }, STEP_EXIT_MS)
   }, [])
 
-  const sendCode = async (event: React.FormEvent) => {
-    event.preventDefault()
-    const cleanEmail = identity.trim().toLowerCase()
-    if (!cleanEmail || loading) return
-
-    // Validação básica de formato de e-mail
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setErrorMessage('Por favor, digite um e-mail válido (ex: nome@empresa.com)')
-      return
-    }
-
-    setErrorMessage(null)
-    setIsSignupFlow(false)
-    setLoading(true)
-    try {
-      const res = await api.sendOtp(cleanEmail)
-      if (res.debugCode) {
-        setSentCodeHint(res.debugCode)
-      }
-      changeStep('code')
-    } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : 'Erro ao enviar código de acesso'
-      setErrorMessage(errorMsg)
-    } finally {
-      setLoading(false)
-    }
-  }
-
   const handleLoginSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (loginWithOtp) {
-      await sendCode(event)
-      return
-    }
     const cleanEmail = identity.trim().toLowerCase()
     if (!cleanEmail || !loginPassword || loading) return
     setErrorMessage(null)
@@ -304,11 +271,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
             onSubmit={handleLoginSubmit}
           >
             <h2>Entrar</h2>
-            <p className="ss-signup-sub">
-              {loginWithOtp
-                ? 'Digite seu e-mail para receber um código de acesso único.'
-                : 'Acesse sua conta com Google ou e-mail e senha.'}
-            </p>
+            <p className="ss-signup-sub">Acesse sua conta com Google ou e-mail e senha.</p>
 
             <GoogleAuthButton
               clientId={googleClientId}
@@ -331,21 +294,19 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
               />
             </label>
 
-            {!loginWithOtp && (
-              <label className="ss-onb-field" htmlFor="login-password">
-                <span>Senha</span>
-                <input
-                  id="login-password"
-                  type="password"
-                  value={loginPassword}
-                  onChange={(event) => setLoginPassword(event.target.value)}
-                  placeholder="Digite sua senha"
-                  autoComplete="current-password"
-                  required
-                  disabled={loading}
-                />
-              </label>
-            )}
+            <label className="ss-onb-field" htmlFor="login-password">
+              <span>Senha</span>
+              <input
+                id="login-password"
+                type="password"
+                value={loginPassword}
+                onChange={(event) => setLoginPassword(event.target.value)}
+                placeholder="Digite sua senha"
+                autoComplete="current-password"
+                required
+                disabled={loading}
+              />
+            </label>
 
             {errorMessage && (
               <p className="ss-auth-error">{errorMessage}</p>
@@ -354,22 +315,10 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
             <button
               type="submit"
               className="ss-onb-btn-primary ss-onb-btn-full"
-              disabled={!identity.trim() || (!loginWithOtp && !loginPassword) || isLeaving || loading}
+              disabled={!identity.trim() || !loginPassword || isLeaving || loading}
             >
-              {loading ? (loginWithOtp ? 'Enviando código...' : 'Entrando...') : (loginWithOtp ? 'Enviar código OTP' : 'Entrar')}
+              {loading ? 'Entrando...' : 'Entrar'}
             </button>
-
-            <p className="ss-signup-foot">
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorMessage(null)
-                  setLoginWithOtp((v) => !v)
-                }}
-              >
-                {loginWithOtp ? 'Entrar com e-mail e senha' : 'Entrar com código por e-mail (OTP)'}
-              </button>
-            </p>
 
             <p className="ss-signup-foot">
               Não tem conta?{' '}
