@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Logo } from '../components/Logo'
+import { ONBOARDING_PENDING_KEY } from '../components/OnboardingModal'
 import { api } from '../services/api'
 
-type LoginStep = 'identity' | 'code' | 'welcome'
+type LoginStep = 'identity' | 'signup' | 'code' | 'welcome'
 
 const EMPTY_CODE = ['', '', '', '', '', '']
 const STEP_EXIT_MS = 320
@@ -12,6 +13,10 @@ const PLATFORM_LAUNCH_MS = 850
 export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) {
   const [step, setStep] = useState<LoginStep>('identity')
   const [identity, setIdentity] = useState('')
+  const [signupName, setSignupName] = useState('')
+  const [signupPassword, setSignupPassword] = useState('')
+  const [signupTerms, setSignupTerms] = useState(false)
+  const [isSignupFlow, setIsSignupFlow] = useState(false)
   const [code, setCode] = useState(EMPTY_CODE)
   const [isLeaving, setIsLeaving] = useState(false)
   const [isLaunching, setIsLaunching] = useState(false)
@@ -45,6 +50,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
     }
 
     setErrorMessage(null)
+    setIsSignupFlow(false)
     setLoading(true)
     try {
       const res = await api.sendOtp(cleanEmail)
@@ -60,6 +66,38 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
     }
   }
 
+  const handleSignup = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const cleanEmail = identity.trim().toLowerCase()
+    if (!cleanEmail || !signupName.trim() || !signupTerms || loading) return
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMessage('Por favor, digite um e-mail corporativo válido.')
+      return
+    }
+    if (signupPassword && signupPassword.length < 12) {
+      setErrorMessage('A senha deve ter pelo menos 12 caracteres.')
+      return
+    }
+    setErrorMessage(null)
+    setIsSignupFlow(true)
+    setLoading(true)
+    try {
+      const res = await api.signup({
+        email: cleanEmail,
+        name: signupName.trim(),
+        password: signupPassword || undefined,
+      })
+      if (res.debugCode) {
+        setSentCodeHint(res.debugCode)
+      }
+      changeStep('code')
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'Não foi possível criar a conta.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const confirmCode = useCallback(async (codeToVerify?: string[]) => {
     const codeString = (codeToVerify || code).join('')
     if (codeString.length !== 6 || loading) return
@@ -67,6 +105,13 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
     setLoading(true)
     try {
       await api.verifyOtp(identity.trim(), codeString)
+      if (isSignupFlow) {
+        try {
+          window.localStorage.setItem(ONBOARDING_PENDING_KEY, '1')
+        } catch {
+          // ignore
+        }
+      }
       changeStep('welcome')
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : 'Código incorreto ou expirado. Tente novamente.'
@@ -76,7 +121,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
     } finally {
       setLoading(false)
     }
-  }, [changeStep, code, identity, loading])
+  }, [changeStep, code, identity, isSignupFlow, loading])
 
   const setDigit = (index: number, value: string) => {
     const digits = value.replace(/\D/g, '')
@@ -196,6 +241,106 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
                 {errorMessage}
               </p>
             )}
+            <p className="ss-auth-switch">
+              Ainda não tem conta?{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMessage(null)
+                  changeStep('signup')
+                }}
+              >
+                Criar conta grátis
+              </button>
+            </p>
+          </form>
+        )}
+
+        {step === 'signup' && (
+          <form
+            className={`ss-signup-card auth-step-enter ${isLeaving ? 'auth-step-leave' : ''}`}
+            onSubmit={handleSignup}
+          >
+            <h2>Crie sua conta</h2>
+            <p className="ss-signup-sub">Cadastre-se com seu e-mail corporativo. Não exige cartão de crédito.</p>
+
+            <label className="ss-onb-field">
+              <span>E-mail corporativo</span>
+              <input
+                type="email"
+                value={identity}
+                onChange={(e) => setIdentity(e.target.value)}
+                placeholder="Digite seu e-mail corporativo"
+                autoComplete="email"
+                required
+                disabled={loading}
+              />
+            </label>
+
+            <label className="ss-onb-field">
+              <span>Nome</span>
+              <input
+                value={signupName}
+                onChange={(e) => setSignupName(e.target.value)}
+                placeholder="Digite seu nome"
+                autoComplete="name"
+                required
+                disabled={loading}
+              />
+            </label>
+
+            <label className="ss-onb-field">
+              <span>Senha</span>
+              <input
+                type="password"
+                value={signupPassword}
+                onChange={(e) => setSignupPassword(e.target.value)}
+                placeholder="Digite uma senha"
+                autoComplete="new-password"
+                minLength={12}
+                disabled={loading}
+              />
+              <small className="ss-signup-hint">Deve ter pelo menos 12 caracteres</small>
+            </label>
+
+            <label className="ss-onb-check">
+              <input
+                type="checkbox"
+                checked={signupTerms}
+                onChange={(e) => setSignupTerms(e.target.checked)}
+                disabled={loading}
+              />
+              <span>
+                Concordo com os <u>Termos de Uso</u> para criar minha conta de usuário.
+              </span>
+            </label>
+
+            {errorMessage && (
+              <p style={{ color: '#c6362b', fontSize: '12.5px', margin: '0 0 10px', textAlign: 'center' }}>
+                {errorMessage}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="ss-onb-btn-primary ss-onb-btn-full"
+              disabled={!identity.trim() || !signupName.trim() || !signupTerms || loading}
+            >
+              {loading ? 'Criando conta...' : 'Criar conta'}
+            </button>
+
+            <p className="ss-signup-foot">
+              Já possui uma conta?{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMessage(null)
+                  changeStep('identity')
+                }}
+              >
+                Entrar
+              </button>
+            </p>
           </form>
         )}
 

@@ -692,6 +692,20 @@ export const api = {
   resolveStorageUrl,
 
   // Auth
+  async signup(payload: { email: string; name: string; password?: string }) {
+    return request<{ success: boolean; message: string; debugCode?: string }>('/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async completeOnboarding(payload: { companyName?: string; monthlyAdSpend?: string; startTrial?: boolean }) {
+    return request<{ success: boolean; workspace: WorkspaceSummary }>('/account/onboarding/complete', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
   async sendOtp(identity: string) {
     return request<{ success: boolean; message: string; debugCode?: string }>('/auth/otp/send', {
       method: 'POST',

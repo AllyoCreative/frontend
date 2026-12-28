@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { canAccessBrandBrain } from '../config/productAccess'
 import { api, type WorkspaceNotificationItem } from '../services/api'
+import { ONBOARDING_PENDING_KEY, OnboardingModal } from './OnboardingModal'
 import { SsIcon, SupersideSprite, type SsIconId } from './SupersideIcons'
 import { useApp } from '../AppContext'
 
@@ -38,6 +39,14 @@ function readPinnedDiscovery(): Record<DiscoveryKey, boolean> {
 export function AppShell({ children }: { children: ReactNode }) {
   const [openPanel, setOpenPanel] = useState<RailPanelId>(null)
   const [pinned, setPinned] = useState<Record<DiscoveryKey, boolean>>(readPinnedDiscovery)
+  const [setupPanelBottom, setSetupPanelBottom] = useState<number | null>(null)
+  const [showOnboarding, setShowOnboarding] = useState(() => {
+    try {
+      return window.localStorage.getItem(ONBOARDING_PENDING_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
   const [notifications, setNotifications] = useState<WorkspaceNotificationItem[]>([])
   const [unreadNotifications, setUnreadNotifications] = useState(0)
   const [dataSourcesCount, setDataSourcesCount] = useState(0)
@@ -100,6 +109,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       setOpenPanel(null)
       return
     }
+    if (panel === 'setup' && trigger) {
+      const rect = trigger.getBoundingClientRect()
+      setSetupPanelBottom(Math.max(16, Math.round(window.innerHeight - rect.bottom)))
+    }
     lastTriggerRef.current = trigger
     setOpenPanel(panel)
   }
@@ -133,8 +146,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     const hasProfile = Boolean(currentUser?.name)
     return [
       { id: 'source', label: 'Conectar fontes de dados', done: hasSource, route: '/conta?tab=fontes' },
-      { id: 'brand', label: 'Criar Brand Kit', done: hasBrand, route: '/brand-kit' },
-      { id: 'report', label: 'Gerar primeiro relatório', done: true, route: '/library?tab=reports' },
+      { id: 'brand', label: 'Criar Brand Kit', done: hasBrand, route: canAccessBrandBrain ? '/brand-brain' : '/brand-kit' },
+      { id: 'report', label: 'Gerar primeiro relatório', done: hasBrand && hasProject, route: '/loops' },
       { id: 'brief', label: 'Enviar primeiro briefing', done: hasProject, route: '/briefing-ia' },
       ...(hasProfile ? [] : [{ id: 'profile', label: 'Completar perfil', done: false, route: '/perfil' }]),
     ].slice(0, 4)
@@ -387,6 +400,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <section
           id="setup-panel"
           className="floating-panel rail-panel setup-panel rail-panel--bottom"
+          style={setupPanelBottom !== null ? { bottom: `${setupPanelBottom}px`, left: 'calc(var(--rail-width) + 8px)' } : undefined}
           aria-labelledby="setup-title"
           role="dialog"
         >
@@ -491,6 +505,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <SsIcon id="help" />
         </button>
       )}
+      {showOnboarding && <OnboardingModal onClose={() => setShowOnboarding(false)} />}
     </div>
   )
 }
