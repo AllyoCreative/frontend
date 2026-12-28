@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { GoogleAuthButton } from '../components/GoogleAuthButton'
 import { Logo } from '../components/Logo'
 import { ONBOARDING_PENDING_KEY } from '../components/OnboardingModal'
 import { api } from '../services/api'
@@ -13,11 +14,22 @@ const PLATFORM_LAUNCH_MS = 850
 export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) {
   const [step, setStep] = useState<LoginStep>('identity')
   const [identity, setIdentity] = useState('')
+  const [loginPassword, setLoginPassword] = useState('')
+  const [loginWithOtp, setLoginWithOtp] = useState(false)
+  const [googleClientId, setGoogleClientId] = useState<string | null>(
+    (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || null,
+  )
   const [signupName, setSignupName] = useState('')
   const [signupPassword, setSignupPassword] = useState('')
   const [signupTerms, setSignupTerms] = useState(false)
   const [isSignupFlow, setIsSignupFlow] = useState(false)
   const [code, setCode] = useState(EMPTY_CODE)
+
+  useEffect(() => {
+    api.getAuthProviders().then((res) => {
+      if (res.googleClientId) setGoogleClientId(res.googleClientId)
+    }).catch(() => {})
+  }, [])
   const [isLeaving, setIsLeaving] = useState(false)
   const [isLaunching, setIsLaunching] = useState(false)
   const [resendSeconds, setResendSeconds] = useState(10)
@@ -61,6 +73,48 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : 'Erro ao enviar código de acesso'
       setErrorMessage(errorMsg)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleLoginSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (loginWithOtp) {
+      await sendCode(event)
+      return
+    }
+    const cleanEmail = identity.trim().toLowerCase()
+    if (!cleanEmail || !loginPassword || loading) return
+    setErrorMessage(null)
+    setIsSignupFlow(false)
+    setLoading(true)
+    try {
+      await api.loginWithPassword(cleanEmail, loginPassword)
+      changeStep('welcome')
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'E-mail ou senha incorretos.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleGoogleCredential = async (credential: string, allowSignup: boolean) => {
+    if (loading) return
+    setErrorMessage(null)
+    setLoading(true)
+    try {
+      const res = await api.loginWithGoogle(credential, allowSignup)
+      if (res.isNewAccount) {
+        try {
+          window.localStorage.setItem(ONBOARDING_PENDING_KEY, '1')
+        } catch {
+          // ignore
+        }
+      }
+      changeStep('welcome')
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'Não foi possível entrar com o Google.')
     } finally {
       setLoading(false)
     }
@@ -247,10 +301,21 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
         {step === 'identity' && (
           <form
             className={`ss-auth-modal auth-step-enter ${isLeaving ? 'auth-step-leave' : ''}`}
-            onSubmit={sendCode}
+            onSubmit={handleLoginSubmit}
           >
             <h2>Entrar</h2>
-            <p className="ss-signup-sub">Digite seu e-mail para receber um código de acesso único.</p>
+            <p className="ss-signup-sub">
+              {loginWithOtp
+                ? 'Digite seu e-mail para receber um código de acesso único.'
+                : 'Acesse sua conta com Google ou e-mail e senha.'}
+            </p>
+
+            <GoogleAuthButton
+              clientId={googleClientId}
+              text="continue_with"
+              disabled={loading}
+              onCredential={(cred) => void handleGoogleCredential(cred, false)}
+            />
 
             <label className="ss-onb-field" htmlFor="identity">
               <span>E-mail</span>
@@ -266,6 +331,22 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
               />
             </label>
 
+            {!loginWithOtp && (
+              <label className="ss-onb-field" htmlFor="login-password">
+                <span>Senha</span>
+                <input
+                  id="login-password"
+                  type="password"
+                  value={loginPassword}
+                  onChange={(event) => setLoginPassword(event.target.value)}
+                  placeholder="Digite sua senha"
+                  autoComplete="current-password"
+                  required
+                  disabled={loading}
+                />
+              </label>
+            )}
+
             {errorMessage && (
               <p className="ss-auth-error">{errorMessage}</p>
             )}
@@ -273,10 +354,22 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
             <button
               type="submit"
               className="ss-onb-btn-primary ss-onb-btn-full"
-              disabled={!identity.trim() || isLeaving || loading}
+              disabled={!identity.trim() || (!loginWithOtp && !loginPassword) || isLeaving || loading}
             >
-              {loading ? 'Enviando código...' : 'Entrar'}
+              {loading ? (loginWithOtp ? 'Enviando código...' : 'Entrando...') : (loginWithOtp ? 'Enviar código OTP' : 'Entrar')}
             </button>
+
+            <p className="ss-signup-foot">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMessage(null)
+                  setLoginWithOtp((v) => !v)
+                }}
+              >
+                {loginWithOtp ? 'Entrar com e-mail e senha' : 'Entrar com código por e-mail (OTP)'}
+              </button>
+            </p>
 
             <p className="ss-signup-foot">
               Não tem conta?{' '}
@@ -300,6 +393,13 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
           >
             <h2>Crie sua conta</h2>
             <p className="ss-signup-sub">Cadastre-se com seu e-mail corporativo. Não exige cartão de crédito.</p>
+
+            <GoogleAuthButton
+              clientId={googleClientId}
+              text="signup_with"
+              disabled={loading}
+              onCredential={(cred) => void handleGoogleCredential(cred, true)}
+            />
 
             <label className="ss-onb-field">
               <span>E-mail corporativo</span>

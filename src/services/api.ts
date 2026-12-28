@@ -692,6 +692,44 @@ export const api = {
   resolveStorageUrl,
 
   // Auth
+  async getAuthProviders() {
+    return request<{
+      passwordEnabled: boolean
+      otpEnabled: boolean
+      googleEnabled: boolean
+      googleClientId: string | null
+    }>('/auth/providers')
+  },
+
+  async loginWithPassword(email: string, password: string) {
+    const res = await request<{
+      success: boolean
+      token: string
+      user: UserSummary
+      workspace: WorkspaceSummary
+    }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    })
+    if (res.token) setAuthToken(res.token)
+    return res
+  },
+
+  async loginWithGoogle(credential: string, allowSignup = false) {
+    const res = await request<{
+      success: boolean
+      isNewAccount?: boolean
+      token: string
+      user: UserSummary
+      workspace: WorkspaceSummary
+    }>('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ credential, allowSignup }),
+    })
+    if (res.token) setAuthToken(res.token)
+    return res
+  },
+
   async signup(payload: { email: string; name: string; password?: string }) {
     return request<{ success: boolean; message: string; debugCode?: string }>('/auth/signup', {
       method: 'POST',
