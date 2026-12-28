@@ -893,131 +893,151 @@ export function AccountPage({ onLogout: _onLogout }: { onLogout: () => void }) {
         )}
 
         {/* 2. ANALYTICS */}
-        {tab === 'analytics' && (
-          <>
-            <div className="analytic-grid">
-              <section className="page-card chart-card chart-large acc-chart-card">
-                <div className="acc-chart-card__head">
-                  <div>
-                    <h2>Uso da conta</h2>
-                    <span className="acc-chart-card__sub">
-                      Saldo usado sobre saldo contratado ({monthsLabel}) <Info size={13} />
-                    </span>
+        {tab === 'analytics' && (() => {
+          const totalProjectsCount = analytics?.projectsCount ?? projects.length
+          const totalCreditsConsumed = analytics?.creditsUsed ?? creditsUsed
+          const avgProjectCredits = totalProjectsCount > 0
+            ? Math.round((totalCreditsConsumed / totalProjectsCount) * 10) / 10
+            : 0
+          const durationsInDays = projects
+            .map((p) => {
+              if (!p.createdAt) return null
+              const start = new Date(p.createdAt).getTime()
+              const end = new Date(p.updatedAt || p.deadline || '').getTime()
+              if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null
+              return Math.max(1, Math.round((end - start) / 86_400_000))
+            })
+            .filter((d): d is number => d !== null)
+          const avgDurationDays = durationsInDays.length > 0
+            ? Math.round(durationsInDays.reduce((acc, d) => acc + d, 0) / durationsInDays.length)
+            : null
+
+          return (
+            <>
+              <div className="analytic-grid">
+                <section className="page-card chart-card chart-large acc-chart-card">
+                  <div className="acc-chart-card__head">
+                    <div>
+                      <h2>Uso da conta</h2>
+                      <span className="acc-chart-card__sub">
+                        Saldo usado sobre saldo contratado ({monthsLabel}) <Info size={13} />
+                      </span>
+                    </div>
                   </div>
-                </div>
-                {(analytics?.creditsUsed ?? creditsUsed) > 0 ? (
-                  <div className="example-bars" aria-label="Evolução do consumo">
-                    <i style={{ height: `${Math.max(18, Math.min(92, planUsage))}%` }} />
-                    <i style={{ height: '42%' }} />
-                    <i style={{ height: '65%' }} />
-                    <i style={{ height: '50%' }} />
+                  {totalCreditsConsumed > 0 ? (
+                    <div className="example-bars" aria-label="Evolução do consumo">
+                      <i style={{ height: `${Math.max(18, Math.min(92, planUsage))}%` }} />
+                      <i style={{ height: '42%' }} />
+                      <i style={{ height: '65%' }} />
+                      <i style={{ height: '50%' }} />
+                    </div>
+                  ) : (
+                    <div className="acc-chart-empty">
+                      <Folder size={15} strokeWidth={1.6} />
+                      <span>Aparece aqui assim que projetos utilizarem o saldo.</span>
+                    </div>
+                  )}
+                </section>
+
+                <section className="page-card chart-card chart-medium acc-chart-card">
+                  <div className="acc-chart-card__head">
+                    <div>
+                      <h2>Atividade de projetos</h2>
+                      <span className="acc-chart-card__sub">{monthsLabel.charAt(0).toUpperCase() + monthsLabel.slice(1)}</span>
+                    </div>
                   </div>
-                ) : (
+                  <div className="acc-activity-stats">
+                    <div className="acc-activity-stat">
+                      <strong>{totalProjectsCount}</strong>
+                      <span>Projetos</span>
+                    </div>
+                    <div className="acc-activity-stat">
+                      <strong>{formatCredits(avgProjectCredits)}</strong>
+                      <span>Tamanho médio</span>
+                    </div>
+                    <div className="acc-activity-stat">
+                      <strong>{avgDurationDays !== null ? `${avgDurationDays} ${avgDurationDays === 1 ? 'dia' : 'dias'}` : '—'}</strong>
+                      <span>Duração média</span>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="page-card chart-card acc-chart-card">
+                  <div className="acc-chart-card__head">
+                    <div>
+                      <h2>Uso por usuário</h2>
+                      <span className="acc-chart-card__sub">Usuários mais ativos</span>
+                    </div>
+                  </div>
                   <div className="acc-chart-empty">
-                    <Folder size={22} strokeWidth={1.5} />
+                    <Folder size={15} strokeWidth={1.6} />
                     <span>Aparece aqui assim que projetos utilizarem o saldo.</span>
                   </div>
-                )}
-              </section>
+                </section>
 
-              <section className="page-card chart-card chart-medium acc-chart-card">
-                <div className="acc-chart-card__head">
-                  <div>
-                    <button type="button" className="breadcrumb-link" onClick={() => navigate('/projetos')} style={{ textAlign: 'left' }}>
-                      <h2>Atividade de projetos <ChevronRight size={15} /></h2>
-                    </button>
-                    <span className="acc-chart-card__sub">{monthsLabel.charAt(0).toUpperCase() + monthsLabel.slice(1)}</span>
+                <section className="page-card chart-card acc-chart-card">
+                  <div className="acc-chart-card__head">
+                    <div>
+                      <h2>Uso por equipe</h2>
+                      <span className="acc-chart-card__sub">Equipes mais ativas</span>
+                    </div>
                   </div>
-                </div>
-                {(analytics?.projectsCount ?? projects.length) > 0 ? (
-                  <div style={{ marginTop: 22, display: 'grid', gap: 10 }}>
-                    <div className="acc-bal-subrow"><span>Projetos registrados</span><strong>{analytics?.projectsCount ?? projects.length}</strong></div>
-                    <div className="acc-bal-subrow"><span>Tarefas operacionais</span><strong>{analytics?.tasksCount ?? 0}</strong></div>
-                    <div className="acc-bal-subrow"><span>Débitos lançados</span><strong>{analytics?.totalDebitRecorded ?? 0}</strong></div>
+                  {(analytics?.teamUsage || []).some((t) => t.creditsUsed > 0) ? (
+                    <div style={{ marginTop: 16, display: 'grid', gap: 10 }}>
+                      {analytics!.teamUsage.map((team) => (
+                        <div key={team.id} className="acc-bal-subrow">
+                          <span>{team.name}</span>
+                          <strong>{team.creditsUsed} cr</strong>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="acc-chart-empty">
+                      <Folder size={15} strokeWidth={1.6} />
+                      <span>Aparece aqui assim que projetos utilizarem o saldo.</span>
+                    </div>
+                  )}
+                </section>
+
+                <section className="page-card chart-card acc-chart-card">
+                  <div className="acc-chart-card__head">
+                    <div>
+                      <h2>Uso por serviço</h2>
+                      <span className="acc-chart-card__sub">Serviços mais utilizados</span>
+                    </div>
                   </div>
-                ) : (
                   <div className="acc-chart-empty">
-                    <Folder size={22} strokeWidth={1.5} />
-                    <span>Aparece aqui assim que projetos forem criados.</span>
+                    <Folder size={15} strokeWidth={1.6} />
+                    <span>Aparece aqui assim que projetos utilizarem o saldo.</span>
                   </div>
-                )}
-              </section>
-
-              <section className="page-card chart-card acc-chart-card">
-                <div className="acc-chart-card__head">
-                  <div>
-                    <h2>Uso por usuário</h2>
-                    <span className="acc-chart-card__sub">Usuários mais ativos</span>
-                  </div>
-                </div>
-                <div className="acc-chart-empty">
-                  <Folder size={20} strokeWidth={1.5} />
-                  <span>Sem dados ainda.</span>
-                </div>
-              </section>
-
-              <section className="page-card chart-card acc-chart-card">
-                <div className="acc-chart-card__head">
-                  <div>
-                    <h2>Uso por equipe</h2>
-                    <span className="acc-chart-card__sub">Equipes mais ativas</span>
-                  </div>
-                </div>
-                {(analytics?.teamUsage || []).some((t) => t.creditsUsed > 0) ? (
-                  <div style={{ marginTop: 16, display: 'grid', gap: 10 }}>
-                    {analytics!.teamUsage.map((team) => (
-                      <div key={team.id} className="acc-bal-subrow">
-                        <span>{team.name}</span>
-                        <strong>{team.creditsUsed} cr</strong>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="acc-chart-empty">
-                    <Folder size={20} strokeWidth={1.5} />
-                    <span>Sem dados ainda.</span>
-                  </div>
-                )}
-              </section>
-
-              <section className="page-card chart-card acc-chart-card">
-                <div className="acc-chart-card__head">
-                  <div>
-                    <h2>Uso por serviço</h2>
-                    <span className="acc-chart-card__sub">Serviços mais utilizados</span>
-                  </div>
-                </div>
-                <div className="acc-chart-empty">
-                  <Folder size={20} strokeWidth={1.5} />
-                  <span>Sem dados ainda.</span>
-                </div>
-              </section>
-            </div>
-
-            <footer className="acc-analytics-footer">
-              <span>Última atualização recente</span>
-              <div className="acc-feedback-row">
-                <span>Esta página foi útil?</span>
-                <button
-                  type="button"
-                  className={`acc-feedback-btn${analyticsHelpful === 'up' ? ' is-active' : ''}`}
-                  aria-label="Sim, foi útil"
-                  onClick={() => { setAnalyticsHelpful('up'); notify('Obrigado pelo feedback!') }}
-                >
-                  <ThumbsUp size={13} />
-                </button>
-                <button
-                  type="button"
-                  className={`acc-feedback-btn${analyticsHelpful === 'down' ? ' is-active' : ''}`}
-                  aria-label="Não foi útil"
-                  onClick={() => { setAnalyticsHelpful('down'); notify('Feedback registrado. Obrigado!') }}
-                >
-                  <ThumbsDown size={13} />
-                </button>
+                </section>
               </div>
-            </footer>
-          </>
-        )}
+
+              <footer className="acc-analytics-footer">
+                <span>Última atualização recente</span>
+                <div className="acc-feedback-row">
+                  <span>Esta página foi útil?</span>
+                  <button
+                    type="button"
+                    className={`acc-feedback-btn${analyticsHelpful === 'up' ? ' is-active' : ''}`}
+                    aria-label="Sim, foi útil"
+                    onClick={() => { setAnalyticsHelpful('up'); notify('Obrigado pelo feedback!') }}
+                  >
+                    <ThumbsUp size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`acc-feedback-btn${analyticsHelpful === 'down' ? ' is-active' : ''}`}
+                    aria-label="Não foi útil"
+                    onClick={() => { setAnalyticsHelpful('down'); notify('Feedback registrado. Obrigado!') }}
+                  >
+                    <ThumbsDown size={13} />
+                  </button>
+                </div>
+              </footer>
+            </>
+          )
+        })()}
 
         {/* 3. BALANCE */}
         {tab === 'creditos' && (
@@ -1642,25 +1662,25 @@ export function AccountPage({ onLogout: _onLogout }: { onLogout: () => void }) {
                       <div>
                         <strong>
                           {member.name}
-                          {member.id === currentUser?.id && <span className="ui-badge">Você</span>}
+                          {member.id === currentUser?.id && <span className="acc-you-tag">Você</span>}
                         </strong>
                         <small>{member.email}</small>
                       </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       {memberTeams.length > 0 ? memberTeams.map((t) => (
-                        <span key={t.id} className="acc-team-chip-badge">
-                          <span className="acc-team-sq" style={{ width: 20, height: 20, fontSize: 10, borderRadius: 5, background: t.color || '#e7ece6' }}>{t.name[0]}</span>
+                        <span key={t.id} className="acc-member-team">
+                          <span className="acc-usage-team-badge">{t.name[0]?.toUpperCase()}</span>
                           {t.name}
                         </span>
                       )) : (
-                        <span className="acc-team-chip-badge">
-                          <span className="acc-team-sq" style={{ width: 20, height: 20, fontSize: 10, borderRadius: 5, background: '#e7ece6' }}>{workspaceInitial}</span>
+                        <span className="acc-member-team">
+                          <span className="acc-usage-team-badge">{workspaceInitial}</span>
                           {workspace?.name || 'Geral'}
                         </span>
                       )}
                     </div>
-                    <span style={{ fontSize: 13, color: '#454a47' }}>Admin</span>
+                    <span style={{ fontSize: 13, color: '#2c312e' }}>Admin</span>
                   </div>
                 )
               })}
@@ -1684,15 +1704,15 @@ export function AccountPage({ onLogout: _onLogout }: { onLogout: () => void }) {
                           <small>{member.email}</small>
                         </div>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         {memberTeams.length > 0 ? memberTeams.map((t) => (
-                          <span key={t.id} className="acc-team-chip-badge">
-                            <span className="acc-team-sq" style={{ width: 20, height: 20, fontSize: 10, borderRadius: 5, background: t.color || '#e7ece6' }}>{t.name[0]}</span>
+                          <span key={t.id} className="acc-member-team">
+                            <span className="acc-usage-team-badge">{t.name[0]?.toUpperCase()}</span>
                             {t.name}
                           </span>
                         )) : <span style={{ color: 'var(--muted)', fontSize: 12.5 }}>—</span>}
                       </div>
-                      <span style={{ fontSize: 13, color: '#454a47' }}>{member.jobTitle || 'Membro'}</span>
+                      <span style={{ fontSize: 13, color: '#2c312e' }}>{member.jobTitle || 'Membro'}</span>
                     </div>
                   )
                 })}
@@ -1843,62 +1863,50 @@ export function AccountPage({ onLogout: _onLogout }: { onLogout: () => void }) {
         {tab === 'contratos' && (
           <div className="acc-plan-layout">
             <div>
-              <section className="page-card">
-                <div className="settings-row" style={{ paddingTop: 0 }}>
-                  <div>
-                    <span className="acc-plan-eyebrow">ALLYO {plan.toUpperCase()}</span>
-                    <strong style={{ fontSize: 18 }}>Seu plano</strong>
-                  </div>
-                  <div className="ui-tools">
-                    <span className="ui-badge">{accountWorkspace?.contractEnd ? `Até ${formatDate(accountWorkspace.contractEnd)}` : 'Ciclo ativo'}</span>
-                    <button type="button" className="acc-plan-blue-btn" onClick={() => navigate('/inbox')}>
-                      Gerenciar plano
-                    </button>
-                  </div>
-                </div>
+              <h2 className="acc-plan-sec-title">Seu plano</h2>
+              <section className="page-card acc-plan-card">
+                <span className="acc-plan-eyebrow">ALLYO {plan.toUpperCase()}</span>
 
-                <div className="settings-row">
+                <div className="acc-plan-hero-row">
                   <div>
-                    <strong>Plataforma</strong>
+                    <strong className="acc-plan-hero-label">Plataforma</strong>
                     <small>Mensalidade fixa · {accountWorkspace?.simultaneousTaskLimit ?? 1} tarefa(s) simultânea(s)</small>
                   </div>
-                  <strong style={{ fontSize: 18 }}>{allowance} cr / mês</strong>
-                </div>
-
-                <div className="settings-row">
-                  <div>
-                    <strong>Pesquisa e relatório de conceitos</strong>
-                    <small>Mensal · incluso no plano</small>
+                  <div className="acc-plan-hero-price">
+                    <strong>{formatCredits(allowance)}</strong>
+                    <span>/ mês</span>
                   </div>
-                  <span style={{ color: 'var(--muted)', fontSize: 13 }}>Incluso</span>
                 </div>
 
-                <div className="settings-row">
-                  <div>
-                    <strong>Produção criativa</strong>
-                    <small>Consumido do seu saldo mensal</small>
+                <div className="acc-plan-kv-list">
+                  <div className="acc-plan-kv">
+                    <span>Pesquisa e relatório de conceitos</span>
+                    <strong>Mensal</strong>
                   </div>
-                  <span style={{ color: 'var(--muted)', fontSize: 13 }}>Por demanda</span>
+                  <div className="acc-plan-kv">
+                    <span>Produção criativa</span>
+                    <strong>Consumido do seu saldo</strong>
+                  </div>
                 </div>
 
-                <div className="settings-row">
+                <div className="acc-plan-foot">
                   <div>
                     <strong>Precisa de mais volume?</strong>
-                    <small>Expanda créditos ou adicione novas frentes criativas com nossa equipe.</small>
+                    <small>O plano Enterprise adiciona direção criativa dedicada da nossa equipe sênior.</small>
                   </div>
-                  <button type="button" className="ui-button" onClick={() => navigate('/inbox')}>
-                    Falar com a equipe
+                  <button type="button" className="ui-button acc-pill-btn" onClick={() => navigate('/inbox')}>
+                    <MessageSquare size={14} /> Falar com a equipe
                   </button>
                 </div>
               </section>
 
-              <section className="page-card">
-                <h2 style={{ marginBottom: 4 }}>Tabela de serviços</h2>
-                <p style={{ marginTop: 0, fontSize: 13 }}>
+              <h2 className="acc-plan-sec-title" style={{ marginTop: 24 }}>Tabela de serviços</h2>
+              <section className="page-card acc-plan-card">
+                <p className="acc-rate-intro">
                   Todo serviço inclui direção criativa, arquivos editáveis e duas rodadas de ajustes.
                 </p>
 
-                <div className="acc-tabs-row" style={{ marginTop: 14 }}>
+                <div className="acc-tabs-row acc-rate-tabs">
                   {RATE_CARD_CATEGORIES.map((cat) => (
                     <button
                       key={cat.id}
@@ -1911,59 +1919,69 @@ export function AccountPage({ onLogout: _onLogout }: { onLogout: () => void }) {
                   ))}
                 </div>
 
-                <div>
+                <div className="acc-rate-list">
                   {activeRateGroup.items.map((item) => {
                     const ItemIcon = item.icon
                     return (
                       <div className="acc-rate-row" key={item.title}>
                         <div className="acc-rate-left">
-                          <span className="acc-rate-icon"><ItemIcon size={16} strokeWidth={1.7} /></span>
+                          <span className="acc-rate-icon"><ItemIcon size={15} strokeWidth={1.7} /></span>
                           <div>
-                            <strong style={{ display: 'block', fontSize: 13.5 }}>{item.title}</strong>
+                            <strong style={{ display: 'block', fontSize: 13.5, fontWeight: 500 }}>{item.title}</strong>
                             <small style={{ color: 'var(--muted)', fontSize: 12.5 }}>{item.subtitle}</small>
                           </div>
                         </div>
-                        <strong style={{ whiteSpace: 'nowrap', fontSize: 13.5 }}>{item.credits}</strong>
+                        <strong style={{ whiteSpace: 'nowrap', fontSize: 13.5, fontWeight: 600 }}>{item.credits}</strong>
                       </div>
                     )
                   })}
                 </div>
+
+                <p className="acc-rate-footnote">
+                  Valores de referência por formato padrão. Projetos maiores, filmagens ou conceitos sob medida são orçados sob consulta.
+                </p>
               </section>
             </div>
 
-            <aside className="page-card acc-budget-card">
-              <h2 style={{ marginBottom: 4 }}>Saldo mensal</h2>
-              <small style={{ color: 'var(--muted)', display: 'block', marginBottom: 6 }}>Disponível</small>
-              <strong style={{ fontSize: 34, fontWeight: 600, display: 'block', lineHeight: 1.1 }}>{credits} cr</strong>
+            <div>
+              <h2 className="acc-plan-sec-title">Saldo mensal</h2>
+              <aside className="page-card acc-plan-card acc-budget-card">
+                <small className="acc-budget-kicker">Disponível</small>
+                <strong className="acc-budget-value">{formatCredits(credits)}</strong>
 
-              <div className="acc-budget-bar" aria-label="Uso do saldo">
-                <span style={{ width: `${planUsage}%` }} />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--muted)', marginBottom: 16 }}>
-                <span>{creditsUsed} cr usados</span>
-                <span>{credits} cr restantes</span>
-              </div>
-
-              <button
-                type="button"
-                className="ui-button primary"
-                style={{ width: '100%' }}
-                onClick={() => setShowCredits(true)}
-                disabled={creditPackages.length === 0}
-              >
-                <Plus size={14} /> Adicionar créditos
-              </button>
-
-              <div style={{ borderTop: '1px solid var(--line)', marginTop: 18, paddingTop: 16 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <strong style={{ fontSize: 13.5 }}>Banco de créditos</strong>
-                  <strong style={{ fontSize: 14 }}>{creditBank} cr</strong>
+                <div className="acc-budget-bar" aria-label="Uso do saldo">
+                  <span style={{ width: `${planUsage}%` }} />
                 </div>
-                <small style={{ color: 'var(--muted)', fontSize: 12, lineHeight: 1.5, display: 'block' }}>
-                  Créditos extras e saldos acumulados ficam disponíveis para projetos futuros conforme as regras do contrato.
-                </small>
-              </div>
-            </aside>
+                <div className="acc-budget-legend">
+                  <span>{formatCredits(creditsUsed)} usados</span>
+                  <span>{formatCredits(credits)} restantes</span>
+                </div>
+
+                <button
+                  type="button"
+                  className="ui-button primary acc-pill-btn"
+                  onClick={() => setShowCredits(true)}
+                  disabled={creditPackages.length === 0}
+                >
+                  Adicionar créditos
+                </button>
+
+                <div className="acc-budget-bank">
+                  <div className="acc-budget-bank-row">
+                    <div>
+                      <strong>Banco de créditos</strong>
+                      {accountWorkspace?.contractEnd && (
+                        <small>Válido até {formatDate(accountWorkspace.contractEnd)}</small>
+                      )}
+                    </div>
+                    <strong>{formatCredits(creditBank)}</strong>
+                  </div>
+                  <p>
+                    Créditos extras e saldos acumulados ficam disponíveis para projetos futuros conforme as regras do contrato.
+                  </p>
+                </div>
+              </aside>
+            </div>
           </div>
         )}
 
