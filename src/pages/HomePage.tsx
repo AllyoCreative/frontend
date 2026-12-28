@@ -11,6 +11,97 @@ type HomePopoverId = 'credits' | 'add' | 'sources' | 'create' | 'brief' | 'analy
 type AddViewId = 'main' | 'brand' | 'people'
 type CatalogCategoryKey = 'ai' | 'social' | 'ads' | 'motion' | 'web'
 
+const ALLYO_CATEGORY_ORDER = [
+  'Redes Sociais',
+  'Digital',
+  'Criação',
+  'Vídeo & Áudio',
+  'Impresso',
+  'Copywriting',
+  'Feitos com IA',
+] as const
+
+const ALLYO_CATEGORY_VISUALS: Record<string, { palette: Array<{ color: string; darkInk: boolean }>; fallbackAsset: string }> = {
+  'Redes Sociais': {
+    palette: [
+      { color: '#2A4E45', darkInk: false },
+      { color: '#FF9595', darkInk: false },
+      { color: '#FFE27C', darkInk: true },
+      { color: '#589582', darkInk: false },
+    ],
+    fallbackAsset: '/superside-assets/carousel.webp',
+  },
+  Digital: {
+    palette: [
+      { color: '#C0E2FF', darkInk: true },
+      { color: '#589582', darkInk: false },
+      { color: '#19546D', darkInk: false },
+      { color: '#699BF7', darkInk: false },
+    ],
+    fallbackAsset: '/superside-assets/landing-page-design.webp',
+  },
+  Criação: {
+    palette: [
+      { color: '#F8BC3C', darkInk: true },
+      { color: '#5E48B6', darkInk: false },
+      { color: '#FFBFF1', darkInk: true },
+      { color: '#2A4E45', darkInk: false },
+    ],
+    fallbackAsset: '/superside-assets/product-imagery.webp',
+  },
+  'Vídeo & Áudio': {
+    palette: [
+      { color: '#7FD9A5', darkInk: true },
+      { color: '#F4944E', darkInk: false },
+      { color: '#5F96AE', darkInk: false },
+      { color: '#19546D', darkInk: false },
+    ],
+    fallbackAsset: '/superside-assets/short-form-video.webp',
+  },
+  Impresso: {
+    palette: [
+      { color: '#EEE2CA', darkInk: true },
+      { color: '#C8BCA3', darkInk: true },
+      { color: '#D8FF85', darkInk: true },
+      { color: '#2A4E45', darkInk: false },
+    ],
+    fallbackAsset: '/superside-assets/one-pager.webp',
+  },
+  Copywriting: {
+    palette: [
+      { color: '#D8FF85', darkInk: true },
+      { color: '#B2D566', darkInk: true },
+      { color: '#FFE27C', darkInk: true },
+      { color: '#589582', darkInk: false },
+    ],
+    fallbackAsset: '/superside-assets/report-or-ebook.webp',
+  },
+  'Feitos com IA': {
+    palette: [
+      { color: '#9288E3', darkInk: false },
+      { color: '#5A92AE', darkInk: false },
+      { color: '#FFD2CB', darkInk: true },
+      { color: '#5E48B6', darkInk: false },
+    ],
+    fallbackAsset: '/superside-assets/ugc-creator-ads.webp',
+  },
+}
+
+function visualForCatalogProduct(product: CatalogProduct, index: number) {
+  const cfg = ALLYO_CATEGORY_VISUALS[product.category] || ALLYO_CATEGORY_VISUALS.Digital
+  const swatch = cfg.palette[index % cfg.palette.length]
+  return {
+    color: swatch.color,
+    darkInk: swatch.darkInk,
+    imageUrl: product.imageUrl || null,
+    fallbackAsset: cfg.fallbackAsset,
+  }
+}
+
+function formatCatalogCredit(value: number) {
+  return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(value)
+}
+
 interface ReferenceServiceCard {
   slug: string
   allyoCode: string
@@ -83,7 +174,10 @@ export function HomePage() {
   const [openPopover, setOpenPopover] = useState<HomePopoverId>(null)
   const [addView, setAddView] = useState<AddViewId>('main')
   const [briefPage, setBriefPage] = useState(0)
-  const [activeCategory, setActiveCategory] = useState<CatalogCategoryKey>('social')
+  const [briefSearch, setBriefSearch] = useState('')
+  const [activeCatalogCategory, setActiveCatalogCategory] = useState<string>('Redes Sociais')
+  const [catalogSearch, setCatalogSearch] = useState('')
+  const [showAllInCategory, setShowAllInCategory] = useState(false)
   const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([])
   const [dataSources, setDataSources] = useState<DataSourceConnectionItem[]>([])
   const [activeStudioPrompt, setActiveStudioPrompt] = useState<string | null>(null)
@@ -188,13 +282,66 @@ export function HomePage() {
     return Math.max(0, Math.ceil((end - mountNow) / (1000 * 60 * 60 * 24)))
   }, [cycleEndRaw, mountNow])
 
-  const briefServicesPerPage = 4
-  const briefTotalPages = Math.max(1, Math.ceil(BRIEF_CAROUSEL_SERVICES.length / briefServicesPerPage))
-  const safeBriefPage = Math.min(briefPage, briefTotalPages - 1)
-  const visibleBriefServices = BRIEF_CAROUSEL_SERVICES.slice(
-    safeBriefPage * briefServicesPerPage,
-    safeBriefPage * briefServicesPerPage + briefServicesPerPage
+  const visibleCatalogProducts = catalogProducts
+
+  const catalogCategoryTabs = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const product of visibleCatalogProducts) {
+      counts.set(product.category, (counts.get(product.category) || 0) + 1)
+    }
+    const ordered = ALLYO_CATEGORY_ORDER.filter((cat) => (counts.get(cat) || 0) > 0)
+    const extras = Array.from(counts.keys()).filter((cat) => !ALLYO_CATEGORY_ORDER.includes(cat as any))
+    return [...ordered, ...extras].map((cat) => ({ key: cat, label: cat, count: counts.get(cat) || 0 }))
+  }, [visibleCatalogProducts])
+
+  useEffect(() => {
+    if (catalogCategoryTabs.length > 0 && !catalogCategoryTabs.some((t) => t.key === activeCatalogCategory)) {
+      setActiveCatalogCategory(catalogCategoryTabs[0].key)
+    }
+  }, [activeCatalogCategory, catalogCategoryTabs])
+
+  const filteredBriefProducts = useMemo(() => {
+    const q = briefSearch.trim().toLowerCase()
+    if (!q) return visibleCatalogProducts
+    return visibleCatalogProducts.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        (p.description || '').toLowerCase().includes(q),
+    )
+  }, [briefSearch, visibleCatalogProducts])
+
+  const briefServicesPerPage = 8
+  const briefTotalPages = Math.max(
+    1,
+    Math.ceil((visibleCatalogProducts.length > 0 ? filteredBriefProducts.length : BRIEF_CAROUSEL_SERVICES.length) / briefServicesPerPage),
   )
+  const safeBriefPage = Math.min(briefPage, briefTotalPages - 1)
+  const visibleBriefProducts = filteredBriefProducts.slice(
+    safeBriefPage * briefServicesPerPage,
+    safeBriefPage * briefServicesPerPage + briefServicesPerPage,
+  )
+  const visibleBriefServices = BRIEF_CAROUSEL_SERVICES.slice(
+    safeBriefPage * 4,
+    safeBriefPage * 4 + 4,
+  )
+
+  const filteredSectionProducts = useMemo(() => {
+    const q = catalogSearch.trim().toLowerCase()
+    if (q) {
+      return visibleCatalogProducts.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          (p.description || '').toLowerCase().includes(q),
+      )
+    }
+    return visibleCatalogProducts.filter((p) => p.category === activeCatalogCategory)
+  }, [activeCatalogCategory, catalogSearch, visibleCatalogProducts])
+
+  const displayedSectionProducts = showAllInCategory || catalogSearch.trim()
+    ? filteredSectionProducts
+    : filteredSectionProducts.slice(0, 6)
 
   const detectInlineMention = (value: string, cursor: number) => {
     const slice = value.slice(0, cursor)
@@ -295,6 +442,16 @@ export function HomePage() {
   const handleStartCatalogService = (card: ReferenceServiceCard) => {
     setOpenPopover(null)
     navigate(`/briefing-ia?prompt=${encodeURIComponent(`Crie um briefing para ${card.title}.`)}&servico=${encodeURIComponent(card.allyoCode)}`)
+  }
+
+  const handleStartLiveProductInAI = (product: CatalogProduct) => {
+    setOpenPopover(null)
+    navigate(`/briefing-ia?prompt=${encodeURIComponent(`Crie um briefing para ${product.name}.`)}&servico=${encodeURIComponent(product.code)}`)
+  }
+
+  const handleOpenLiveProductForm = (product: CatalogProduct) => {
+    setOpenPopover(null)
+    navigate(`/novo-projeto?servico=${encodeURIComponent(product.code)}`)
   }
 
   const resolveCredits = (card: ReferenceServiceCard) => {
@@ -830,29 +987,81 @@ export function HomePage() {
             )}
 
             {openPopover === 'brief' && (
-              <section id="brief-panel" className="floating-panel quick-panel" aria-label="Briefing" role="dialog">
+              <section id="brief-panel" className="floating-panel quick-panel brief-panel-catalog" aria-label="Briefing" role="dialog">
                 <header className="panel-header">
-                  <h2><SsIcon id="brief" /> Briefing</h2>
+                  <h2>
+                    <SsIcon id="brief" /> Briefing
+                    {visibleCatalogProducts.length > 0 && (
+                      <small style={{ marginLeft: 6, fontWeight: 400, opacity: 0.65 }}>
+                        ({filteredBriefProducts.length} serviços)
+                      </small>
+                    )}
+                  </h2>
                   <div className="brief-controls">
                     <span className="brief-pages" aria-live="polite">
-                      {Array.from({ length: briefTotalPages }, (_, idx) => (
-                        <span key={idx} className={idx === safeBriefPage ? 'page-current' : undefined} aria-hidden="true" />
-                      ))}
+                      {safeBriefPage + 1}/{briefTotalPages}
                     </span>
                     <button type="button" className="panel-icon" disabled={safeBriefPage === 0} aria-label="Serviços anteriores" onClick={() => setBriefPage((p) => Math.max(0, p - 1))}>‹</button>
                     <button type="button" className="panel-icon" disabled={safeBriefPage >= briefTotalPages - 1} aria-label="Próximos serviços" onClick={() => setBriefPage((p) => Math.min(briefTotalPages - 1, p + 1))}>›</button>
                     <button type="button" className="panel-icon" onClick={() => setOpenPopover(null)} aria-label="Fechar Briefing">×</button>
                   </div>
                 </header>
-                <div className="brief-services">
-                  {visibleBriefServices.map((srv) => (
-                    <button key={srv.slug} type="button" className="brief-service" onClick={() => handleStartCatalogService(srv)}>
-                      <span className="brief-thumb" style={{ backgroundColor: srv.color }}>
-                        <img src={`/superside-assets/${srv.slug}.webp`} alt="" />
-                      </span>
-                      <span className="brief-label">{srv.title}</span>
+                {visibleCatalogProducts.length > 0 && (
+                  <div className="brief-search-bar">
+                    <input
+                      type="search"
+                      value={briefSearch}
+                      onChange={(e) => {
+                        setBriefSearch(e.target.value)
+                        setBriefPage(0)
+                      }}
+                      placeholder={`Buscar entre ${visibleCatalogProducts.length} serviços do catálogo Allyo...`}
+                      aria-label="Buscar serviço do catálogo"
+                    />
+                    <button type="button" className="quiet-button" onClick={() => navigate('/novo-projeto')}>
+                      Catálogo completo ↗
                     </button>
-                  ))}
+                  </div>
+                )}
+                <div className="brief-services">
+                  {visibleCatalogProducts.length > 0 ? (
+                    visibleBriefProducts.length === 0 ? (
+                      <p className="brief-empty-note">Nenhum serviço encontrado para "{briefSearch}".</p>
+                    ) : (
+                      visibleBriefProducts.map((product, idx) => {
+                        const visual = visualForCatalogProduct(product, idx)
+                        return (
+                          <button
+                            key={product.code}
+                            type="button"
+                            className="brief-service"
+                            title={`${product.name} · ${formatCatalogCredit(product.credits.original)} cr`}
+                            onClick={() => handleStartLiveProductInAI(product)}
+                          >
+                            <span className="brief-thumb" style={{ backgroundColor: visual.color }}>
+                              {visual.imageUrl ? (
+                                <img src={visual.imageUrl} alt="" className="brief-thumb-cover" />
+                              ) : (
+                                <img src={visual.fallbackAsset} alt="" />
+                              )}
+                              <span className="brief-thumb-credit">{formatCatalogCredit(product.credits.original)} cr</span>
+                            </span>
+                            <span className="brief-label">{product.name}</span>
+                            <span className="brief-sublabel">{product.category}</span>
+                          </button>
+                        )
+                      })
+                    )
+                  ) : (
+                    visibleBriefServices.map((srv) => (
+                      <button key={srv.slug} type="button" className="brief-service" onClick={() => handleStartCatalogService(srv)}>
+                        <span className="brief-thumb" style={{ backgroundColor: srv.color }}>
+                          <img src={`/superside-assets/${srv.slug}.webp`} alt="" />
+                        </span>
+                        <span className="brief-label">{srv.title}</span>
+                      </button>
+                    ))
+                  )}
                 </div>
               </section>
             )}
@@ -950,51 +1159,140 @@ export function HomePage() {
       </section>
 
       <section className="ss-services" aria-labelledby="services-title">
-        <h2 id="services-title">Crie com a Allyo</h2>
+        <div className="ss-services-header-row">
+          <h2 id="services-title">Crie com a Allyo</h2>
+          <div className="ss-services-toolbar">
+            <input
+              type="search"
+              className="ss-services-search"
+              value={catalogSearch}
+              onChange={(e) => setCatalogSearch(e.target.value)}
+              placeholder={`Buscar nos ${visibleCatalogProducts.length || 97} serviços...`}
+              aria-label="Buscar serviço na seção Crie com a Allyo"
+            />
+            <button type="button" className="outline-pill" onClick={() => navigate('/novo-projeto')}>
+              Ver catálogo completo ({visibleCatalogProducts.length || 97}) ↗
+            </button>
+          </div>
+        </div>
         <div className="ss-services-layout">
           <div className="ss-offer">
             <h3>Seus créditos, nossa execução criativa</h3>
-            <p>Selecione um formato e cuidamos do briefing ao arquivo final com sua equipe Allyo.</p>
+            <p>Todo o catálogo Allyo disponível sob demanda: do briefing ao arquivo final com sua equipe dedicada.</p>
           </div>
           <div className="ss-catalog">
             <div className="ss-categories" role="tablist" aria-label="Categorias de serviços">
-              {SERVICE_CATEGORY_TABS.map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeCategory === tab.key}
-                  onClick={() => setActiveCategory(tab.key)}
-                >
-                  {tab.label}
-                </button>
-              ))}
+              {catalogCategoryTabs.length > 0 ? (
+                catalogCategoryTabs.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={!catalogSearch.trim() && activeCatalogCategory === tab.key}
+                    onClick={() => {
+                      setCatalogSearch('')
+                      setActiveCatalogCategory(tab.key)
+                      setShowAllInCategory(false)
+                    }}
+                  >
+                    {tab.label} <small style={{ opacity: 0.65 }}>({tab.count})</small>
+                  </button>
+                ))
+              ) : (
+                SERVICE_CATEGORY_TABS.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={false}
+                    onClick={() => navigate('/novo-projeto')}
+                  >
+                    {tab.label}
+                  </button>
+                ))
+              )}
             </div>
             <div className="ss-service-panel" role="tabpanel">
-              <ul className="ss-service-cards" data-category={activeCategory}>
-                {SERVICE_CATALOG[activeCategory].map((service) => (
-                  <li key={service.slug}>
-                    <button
-                      type="button"
-                      className={`ss-service-card${service.darkInk ? ' dark-ink' : ''}`}
-                      style={{ backgroundColor: service.color }}
-                      aria-label={`Briefing de ${service.title}, ${resolveCredits(service)} créditos`}
-                      onClick={() => handleStartCatalogService(service)}
-                    >
-                      <img
-                        src={`/superside-assets/${service.slug}.webp`}
-                        alt=""
-                        style={{ height: `${service.zoom * 100}%`, top: `${service.shift}%` }}
-                      />
-                      <span className="ss-service-caption">
-                        <strong>{service.title}</strong>
-                        <span className="ss-service-price">{resolveCredits(service)} cr · {service.detail}</span>
-                      </span>
-                      <span className="ss-service-brief" aria-hidden="true">Briefing</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              {visibleCatalogProducts.length > 0 ? (
+                <>
+                  {displayedSectionProducts.length === 0 ? (
+                    <p className="ss-services-empty">Nenhum serviço encontrado para "{catalogSearch}".</p>
+                  ) : (
+                    <ul className="ss-service-cards ss-service-cards--catalog">
+                      {displayedSectionProducts.map((product, idx) => {
+                        const visual = visualForCatalogProduct(product, idx)
+                        const hasCustomImage = Boolean(visual.imageUrl)
+                        return (
+                          <li key={product.code}>
+                            <button
+                              type="button"
+                              className={`ss-service-card${!hasCustomImage && visual.darkInk ? ' dark-ink' : ''}${hasCustomImage ? ' has-photo' : ''}`}
+                              style={{ backgroundColor: visual.color }}
+                              aria-label={`Solicitar ${product.name}, ${formatCatalogCredit(product.credits.original)} créditos`}
+                              onClick={() => handleOpenLiveProductForm(product)}
+                            >
+                              {hasCustomImage ? (
+                                <img src={visual.imageUrl!} alt="" className="ss-service-card-photo" />
+                              ) : (
+                                <img
+                                  src={visual.fallbackAsset}
+                                  alt=""
+                                  style={{ height: '130%', top: '44%', opacity: 0.85 }}
+                                />
+                              )}
+                              <span className="ss-service-caption">
+                                <strong>{product.name}</strong>
+                                <span className="ss-service-price">
+                                  {formatCatalogCredit(product.credits.original)} cr · {product.billing.label || product.billing.unit || 'por entrega'}
+                                </span>
+                              </span>
+                              <span className="ss-service-brief" aria-hidden="true">Solicitar</span>
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                  {!catalogSearch.trim() && filteredSectionProducts.length > 6 && (
+                    <div className="ss-services-more">
+                      <button
+                        type="button"
+                        className="outline-pill"
+                        onClick={() => setShowAllInCategory((curr) => !curr)}
+                      >
+                        {showAllInCategory
+                          ? `Mostrar menos de ${activeCatalogCategory}`
+                          : `Ver todos os ${filteredSectionProducts.length} serviços de ${activeCatalogCategory}`}
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <ul className="ss-service-cards" data-category="social">
+                  {SERVICE_CATALOG.social.map((service) => (
+                    <li key={service.slug}>
+                      <button
+                        type="button"
+                        className={`ss-service-card${service.darkInk ? ' dark-ink' : ''}`}
+                        style={{ backgroundColor: service.color }}
+                        aria-label={`Briefing de ${service.title}, ${resolveCredits(service)} créditos`}
+                        onClick={() => handleStartCatalogService(service)}
+                      >
+                        <img
+                          src={`/superside-assets/${service.slug}.webp`}
+                          alt=""
+                          style={{ height: `${service.zoom * 100}%`, top: `${service.shift}%` }}
+                        />
+                        <span className="ss-service-caption">
+                          <strong>{service.title}</strong>
+                          <span className="ss-service-price">{resolveCredits(service)} cr · {service.detail}</span>
+                        </span>
+                        <span className="ss-service-brief" aria-hidden="true">Briefing</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         </div>
