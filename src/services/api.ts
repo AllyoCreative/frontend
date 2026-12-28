@@ -706,6 +706,19 @@ export const api = {
     })
   },
 
+  async deleteWorkspaceAccount(confirmText: string) {
+    return request<{
+      deleted: boolean
+      workspaceId: string
+      deletedUsersCount: number
+      deletedObjectsCount: number
+      storageProvider: string
+    }>('/account/workspace', {
+      method: 'DELETE',
+      body: JSON.stringify({ confirmText }),
+    })
+  },
+
   async sendOtp(identity: string) {
     return request<{ success: boolean; message: string; debugCode?: string }>('/auth/otp/send', {
       method: 'POST',

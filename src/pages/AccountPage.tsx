@@ -185,8 +185,7 @@ function Modal({ children, className = '', onClose, labelId }: { children: React
   )
 }
 
-export function AccountPage({ onLogout: _onLogout }: { onLogout: () => void }) {
-  void _onLogout
+export function AccountPage({ onLogout }: { onLogout: () => void }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { workspace, currentUser, projects, members, brands, account, addMember, addBrand, updateBrand, archiveBrand, refreshAccount, notify } = useApp()
@@ -248,6 +247,9 @@ export function AccountPage({ onLogout: _onLogout }: { onLogout: () => void }) {
   const [domainInput, setDomainInput] = useState('')
   const [verifiedDomains, setVerifiedDomains] = useState<string[]>([])
   const [profileDirty, setProfileDirty] = useState(false)
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false)
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('')
+  const [deletingAccount, setDeletingAccount] = useState(false)
 
   // Members state
   const [memberSearch, setMemberSearch] = useState('')
@@ -1612,6 +1614,91 @@ export function AccountPage({ onLogout: _onLogout }: { onLogout: () => void }) {
                   ))}
                 </div>
               </section>
+            )}
+
+            <section className="page-card" style={{ borderColor: '#f0d0ce', background: '#fffaf9' }}>
+              <div className="settings-row" style={{ padding: 0, borderBottom: 0 }}>
+                <div>
+                  <strong style={{ color: '#991b1b', fontSize: 14 }}>Excluir conta da empresa</strong>
+                  <small style={{ color: '#6b4c4a', display: 'block', marginTop: 4 }}>
+                    Remove permanentemente todos os usuários, projetos, Brand Kits e arquivos armazenados desta conta (inclusive no Cloudflare R2).
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className="ui-button"
+                  style={{ borderColor: '#e5a4a0', color: '#991b1b', background: '#fff', whiteSpace: 'nowrap' }}
+                  onClick={() => {
+                    setDeleteConfirmInput('')
+                    setShowDeleteAccount(true)
+                  }}
+                >
+                  <Trash2 size={14} /> Excluir conta
+                </button>
+              </div>
+            </section>
+
+            {showDeleteAccount && createPortal(
+              <div className="ss-onb-backdrop" role="dialog" aria-modal="true" aria-label="Confirmar exclusão da conta">
+                <div className="ss-onb-card" style={{ width: 'min(440px, 92vw)' }}>
+                  <div className="ss-onb-body">
+                    <h2 style={{ color: '#991b1b' }}>Excluir conta permanentemente</h2>
+                    <p className="ss-onb-sub">
+                      Esta ação não pode ser desfeita. Todos os projetos, usuários e arquivos desta conta serão apagados definitivamente.
+                    </p>
+                    <label className="ss-onb-field">
+                      <span>
+                        Digite <strong>{currentUser?.email || workspace?.name}</strong> para confirmar
+                      </span>
+                      <input
+                        value={deleteConfirmInput}
+                        onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                        placeholder={currentUser?.email || workspace?.name || 'Confirmação'}
+                        disabled={deletingAccount}
+                      />
+                    </label>
+                    <div className="ss-onb-actions" style={{ justifyContent: 'flex-end' }}>
+                      <button
+                        type="button"
+                        className="ss-onb-btn-ghost"
+                        disabled={deletingAccount}
+                        onClick={() => setShowDeleteAccount(false)}
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        className="ss-onb-btn-primary"
+                        style={{ background: '#b91c1c' }}
+                        disabled={
+                          deletingAccount ||
+                          (deleteConfirmInput.trim().toLowerCase() !== (currentUser?.email || '').toLowerCase() &&
+                            deleteConfirmInput.trim().toLowerCase() !== (workspace?.name || '').toLowerCase())
+                        }
+                        onClick={async () => {
+                          setDeletingAccount(true)
+                          try {
+                            await api.deleteWorkspaceAccount(deleteConfirmInput.trim())
+                            try {
+                              window.localStorage.removeItem('allyo-pending-onboarding')
+                            } catch {
+                              // ignore
+                            }
+                            setShowDeleteAccount(false)
+                            onLogout()
+                          } catch (err) {
+                            notify(err instanceof Error ? err.message : 'Não foi possível excluir a conta.')
+                            setDeletingAccount(false)
+                          }
+                        }}
+                      >
+                        {deletingAccount ? 'Excluindo...' : 'Excluir definitivamente'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>,
+              document.body,
             )}
           </>
         )}
