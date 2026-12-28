@@ -13030,3 +13030,275 @@ div.balance-disclosure {
   width: 18px;
   background: #1c3d32;
 }
+
+
+/* Unified Blurred Dashboard Auth Scene (Sign in / Sign up / OTP) */
+.ss-auth-scene {
+  position: relative;
+  min-height: 100svh;
+  width: 100%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #eceeed;
+}
+
+.ss-auth-bg {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  filter: blur(7px);
+  transform: scale(1.02);
+  pointer-events: none;
+  user-select: none;
+}
+
+.ss-auth-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(18, 22, 20, 0.24);
+}
+
+.ss-auth-bg-rail {
+  background: #f5f6f4;
+  border-right: 1px solid #e4e6e3;
+  padding: 14px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.ss-auth-bg-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: #1c3d32;
+}
+
+.ss-auth-bg-dots {
+  display: grid;
+  gap: 14px;
+}
+
+.ss-auth-bg-dots--bottom {
+  margin-top: auto;
+}
+
+.ss-auth-bg-dots i {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #dcdfdc;
+  display: block;
+}
+
+.ss-auth-bg-dots i.is-avatar {
+  border-radius: 50%;
+  background: #bdd9f2;
+}
+
+.ss-auth-bg-main {
+  padding: 14px 20px 20px;
+  display: grid;
+  grid-template-rows: minmax(360px, 68svh) 1fr;
+  gap: 16px;
+  background: #f8f9f8;
+}
+
+.ss-auth-bg-hero {
+  position: relative;
+  border-radius: 16px;
+  background: #131219 url("/superside-assets/home-illustration.webp") center / cover no-repeat;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+.ss-auth-bg-pill {
+  position: absolute;
+  top: 22px;
+  width: 110px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.72);
+}
+
+.ss-auth-bg-lines {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.ss-auth-bg-lines i {
+  display: block;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.ss-auth-bg-lines i:first-child {
+  width: 240px;
+}
+
+.ss-auth-bg-lines i:last-child {
+  width: 160px;
+}
+
+.ss-auth-bg-search {
+  width: min(440px, 76%);
+  height: 44px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.ss-auth-bg-lower {
+  border-radius: 16px;
+  background: #e5e8e5;
+}
+
+.ss-auth-stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.ss-auth-brand {
+  text-align: center;
+  color: #ffffff;
+  margin-bottom: 18px;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.32);
+}
+
+.ss-auth-brand span {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.ss-auth-brand h1 {
+  margin: 2px 0 0;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ss-auth-modal {
+  width: min(392px, 92vw);
+  padding: 28px;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #181c1a;
+  box-shadow: 0 22px 60px rgba(15, 22, 18, 0.28);
+  display: grid;
+  gap: 14px;
+  text-align: left;
+}
+
+.ss-auth-modal h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  text-align: center;
+  color: #181c1a;
+}
+
+.ss-auth-error {
+  margin: -2px 0 0;
+  font-size: 12.5px;
+  color: #c6362b;
+  text-align: center;
+}
+
+.ss-auth-debug {
+  margin: -4px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #eef6f1;
+  color: #1c3d32;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.ss-otp-block {
+  display: grid;
+  gap: 8px;
+}
+
+.ss-otp-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #242926;
+}
+
+.ss-otp-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+
+.ss-otp-grid input {
+  width: 100%;
+  height: 46px;
+  border: 1px solid #d7dcd8;
+  border-radius: 9px;
+  background: #ffffff;
+  text-align: center;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  color: #181c1a;
+}
+
+.ss-otp-grid input:focus {
+  outline: none;
+  border-color: #1c3d32;
+  box-shadow: 0 0 0 2px rgba(28, 61, 50, 0.16);
+}
+
+.ss-otp-resend {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #6b706d;
+}
+
+.ss-otp-resend button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #1c3d32;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ss-auth-welcome {
+  text-align: center;
+  color: #ffffff;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.35);
+}
+
+.ss-auth-welcome p {
+  margin: 8px 0 0;
+  font-size: 15px;
+  opacity: 0.9;
+}
+
+.ss-auth-welcome h1 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 600;
+}

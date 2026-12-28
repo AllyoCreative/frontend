@@ -210,39 +210,76 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
 
   return (
     <div
-      className="auth-page"
+      className="ss-auth-scene"
       data-node-id={step === 'identity' ? '1:1844' : step === 'code' ? '1:1858' : '1:3'}
     >
-      <main className={`auth-card ${isLaunching ? 'auth-card--launching' : ''}`} aria-live="polite">
-        <Logo light />
+      {/* Preview desfocado da Dashboard ao fundo */}
+      <div className="ss-auth-bg" aria-hidden="true">
+        <div className="ss-auth-bg-rail">
+          <span className="ss-auth-bg-logo" />
+          <div className="ss-auth-bg-dots">
+            <i /><i /><i /><i /><i /><i />
+          </div>
+          <div className="ss-auth-bg-dots ss-auth-bg-dots--bottom">
+            <i /><i /><i className="is-avatar" />
+          </div>
+        </div>
+        <div className="ss-auth-bg-main">
+          <div className="ss-auth-bg-hero">
+            <span className="ss-auth-bg-pill" />
+            <div className="ss-auth-bg-lines">
+              <i /><i />
+            </div>
+            <div className="ss-auth-bg-search" />
+          </div>
+          <div className="ss-auth-bg-lower" />
+        </div>
+      </div>
+
+      <main className={`ss-auth-stage ${isLaunching ? 'auth-card--launching' : ''}`} aria-live="polite">
+        {step !== 'welcome' && (
+          <header className="ss-auth-brand">
+            <span>Bem-vindo à</span>
+            <h1>Allyo</h1>
+          </header>
+        )}
 
         {step === 'identity' && (
           <form
-            className={`auth-content auth-content--identity auth-step-enter ${isLeaving ? 'auth-step-leave' : ''}`}
+            className={`ss-auth-modal auth-step-enter ${isLeaving ? 'auth-step-leave' : ''}`}
             onSubmit={sendCode}
           >
-            <div className="auth-input-wrap" data-node-id="4:2">
+            <h2>Entrar</h2>
+            <p className="ss-signup-sub">Digite seu e-mail para receber um código de acesso único.</p>
+
+            <label className="ss-onb-field" htmlFor="identity">
+              <span>E-mail</span>
               <input
                 id="identity"
                 type="email"
                 value={identity}
                 onChange={(event) => setIdentity(event.target.value)}
                 placeholder="Digite seu e-mail"
-                aria-label="E-mail"
                 autoComplete="email"
+                required
                 disabled={loading}
               />
-              <button disabled={!identity.trim() || isLeaving || loading} aria-label="Continuar">
-                <img src="/assets/figma/login_imgFrame1410119738.svg" alt="" />
-              </button>
-            </div>
+            </label>
+
             {errorMessage && (
-              <p style={{ color: '#ff917b', fontSize: '13px', margin: '10px 0 0', textAlign: 'center' }}>
-                {errorMessage}
-              </p>
+              <p className="ss-auth-error">{errorMessage}</p>
             )}
-            <p className="ss-auth-switch">
-              Ainda não tem conta?{' '}
+
+            <button
+              type="submit"
+              className="ss-onb-btn-primary ss-onb-btn-full"
+              disabled={!identity.trim() || isLeaving || loading}
+            >
+              {loading ? 'Enviando código...' : 'Entrar'}
+            </button>
+
+            <p className="ss-signup-foot">
+              Não tem conta?{' '}
               <button
                 type="button"
                 onClick={() => {
@@ -250,7 +287,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
                   changeStep('signup')
                 }}
               >
-                Criar conta grátis
+                Criar uma
               </button>
             </p>
           </form>
@@ -258,7 +295,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
 
         {step === 'signup' && (
           <form
-            className={`ss-signup-card auth-step-enter ${isLeaving ? 'auth-step-leave' : ''}`}
+            className={`ss-auth-modal auth-step-enter ${isLeaving ? 'auth-step-leave' : ''}`}
             onSubmit={handleSignup}
           >
             <h2>Crie sua conta</h2>
@@ -316,9 +353,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
             </label>
 
             {errorMessage && (
-              <p style={{ color: '#c6362b', fontSize: '12.5px', margin: '0 0 10px', textAlign: 'center' }}>
-                {errorMessage}
-              </p>
+              <p className="ss-auth-error">{errorMessage}</p>
             )}
 
             <button
@@ -345,58 +380,81 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
         )}
 
         {step === 'code' && (
-          <section className={`auth-content auth-content--code auth-otp-enter ${isLeaving ? 'auth-step-leave' : ''}`}>
-            <p>
-              Se houver uma conta cadastrada, enviaremos um código para <strong style={{ color: '#ffffff' }}>{identity.trim().toLowerCase()}</strong>.
-              {sentCodeHint && (
-                <span style={{ display: 'block', fontSize: '13px', color: '#d7ff70', marginTop: '6px' }}>
-                  Código gerado: <strong>{sentCodeHint}</strong>
-                </span>
-              )}
+          <section className={`ss-auth-modal ss-auth-modal--otp auth-otp-enter ${isLeaving ? 'auth-step-leave' : ''}`}>
+            <h2>Verificar e-mail</h2>
+            <p className="ss-signup-sub">
+              Para confirmar seu e-mail, enviamos um código único (OTP) para:{' '}
+              <strong>{identity.trim().toLowerCase()}</strong>
             </p>
-
-            <div className="code-inputs" onPaste={handlePaste}>
-              {code.map((digit, index) => (
-                <input
-                  key={index}
-                  ref={(element) => { inputs.current[index] = element }}
-                  value={digit}
-                  onChange={(event) => setDigit(index, event.target.value)}
-                  onKeyDown={(event) => handleKeyDown(index, event)}
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={1}
-                  aria-label={`Dígito ${index + 1}`}
-                  autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                  disabled={isLeaving || loading}
-                  style={{ '--otp-index': index } as React.CSSProperties}
-                />
-              ))}
-            </div>
-
-            {errorMessage && (
-              <p style={{ color: '#ff917b', fontSize: '13px', margin: '8px 0 0', textAlign: 'center' }}>
-                {errorMessage}
+            {sentCodeHint && (
+              <p className="ss-auth-debug">
+                Código gerado: <strong>{sentCodeHint}</strong>
               </p>
             )}
 
-            <p className="auth-resend">
-              Não recebi ainda, reenviar código em:{' '}
-              {resendSeconds > 0 ? (
-                <span>{resendSeconds} seg</span>
-              ) : (
-                <button type="button" onClick={resendCode}>reenviar agora</button>
-              )}
+            <div className="ss-otp-block">
+              <span className="ss-otp-label">Digite o código</span>
+              <div className="ss-otp-grid" onPaste={handlePaste}>
+                {code.map((digit, index) => (
+                  <input
+                    key={index}
+                    ref={(element) => { inputs.current[index] = element }}
+                    value={digit}
+                    onChange={(event) => setDigit(index, event.target.value)}
+                    onKeyDown={(event) => handleKeyDown(index, event)}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={1}
+                    aria-label={`Dígito ${index + 1}`}
+                    autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                    disabled={isLeaving || loading}
+                  />
+                ))}
+              </div>
+              <p className="ss-otp-resend">
+                {resendSeconds > 0 ? (
+                  <>Reenviar código em {resendSeconds}s</>
+                ) : (
+                  <button type="button" onClick={resendCode}>Reenviar código agora</button>
+                )}
+              </p>
+            </div>
+
+            {errorMessage && (
+              <p className="ss-auth-error">{errorMessage}</p>
+            )}
+
+            <button
+              type="button"
+              className="ss-onb-btn-primary ss-onb-btn-full"
+              disabled={code.join('').length !== 6 || loading}
+              onClick={() => void confirmCode()}
+            >
+              {loading ? 'Verificando...' : 'Verificar'}
+            </button>
+
+            <p className="ss-signup-foot">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMessage(null)
+                  setCode(EMPTY_CODE)
+                  changeStep(isSignupFlow ? 'signup' : 'identity')
+                }}
+              >
+                Usar outro e-mail
+              </button>
             </p>
           </section>
         )}
 
         {step === 'welcome' && (
           <section
-            className={`auth-content auth-content--welcome auth-welcome-enter ${isLaunching ? 'auth-content--launching' : ''}`}
+            className={`ss-auth-welcome auth-welcome-enter ${isLaunching ? 'auth-content--launching' : ''}`}
             data-node-id="4:8"
           >
-            <p>Bem vindo ao</p>
+            <Logo light />
+            <p>Bem-vindo ao</p>
             <h1>Allyo Space</h1>
           </section>
         )}
