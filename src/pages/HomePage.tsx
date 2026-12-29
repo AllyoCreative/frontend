@@ -489,6 +489,11 @@ export function HomePage() {
     }
   }
 
+  const reportBannerColor = useMemo(() => {
+    const primaryBrand = brands.find((b) => b.color && b.color !== '#cfe8df' && b.color !== '#2c3330')
+    return primaryBrand?.color || '#252a28'
+  }, [brands])
+
   return (
     <div id="local-home">
       {activeStudioPrompt && (
@@ -1092,7 +1097,11 @@ export function HomePage() {
         <small className="ss-hero-credit">Allyo Creative · Espaço de Criação</small>
       </section>
 
-      <section className="ss-reports" aria-labelledby="reports-title">
+      <section
+        className="ss-reports"
+        aria-labelledby="reports-title"
+        style={{ '--report-accent': reportBannerColor } as React.CSSProperties}
+      >
         <h2 id="reports-title" className="ss-reports-heading">Últimos relatórios</h2>
         <article>
           <button type="button" className="ss-report-card market" onClick={() => navigate('/loops')}>

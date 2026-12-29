@@ -24,6 +24,7 @@ import {
   Link2,
   List,
   ListFilter,
+  Loader2,
   MessageSquareText,
   Minus,
   MoreHorizontal,
@@ -36,6 +37,7 @@ import {
   Share2,
   Sparkles,
   SwatchBook,
+  Trash2,
   Type,
   Upload,
   Users,
@@ -357,6 +359,51 @@ export function BrandBrainPage() {
     setKitModalMode('update')
   }
 
+  const hasBuildingKit = useMemo(
+    () => kits.some((k) => k.profile.buildStatus === 'building'),
+    [kits],
+  )
+  const prevBuildingIdsRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    const currentBuilding = new Set(kits.filter((k) => k.profile.buildStatus === 'building').map((k) => k.id))
+    for (const prevId of prevBuildingIdsRef.current) {
+      if (!currentBuilding.has(prevId)) {
+        const finished = kits.find((k) => k.id === prevId)
+        if (finished) notify(`Brand Kit "${finished.name}" pronto!`)
+      }
+    }
+    prevBuildingIdsRef.current = currentBuilding
+  }, [kits, notify])
+
+  useEffect(() => {
+    if (!hasBuildingKit) return
+    const interval = window.setInterval(() => {
+      api.getBrandBrainKits()
+        .then((res) => {
+          if (res.kits) setKits(res.kits)
+        })
+        .catch(() => {})
+    }, 3500)
+    return () => window.clearInterval(interval)
+  }, [hasBuildingKit])
+
+  const handleDeleteKit = async (kit: BrandBrainKit) => {
+    setOpenCardMenuId(null)
+    const confirmed = window.confirm(
+      `Excluir o Brand Kit "${kit.name}"? Todos os arquivos e diretrizes salvos neste kit serão removidos.`,
+    )
+    if (!confirmed) return
+    try {
+      await api.deleteBrandBrainKit(kit.id)
+      setKits((curr) => curr.filter((k) => k.id !== kit.id))
+      if (selectedKitId === kit.id) openKit(null)
+      notify(`Brand Kit "${kit.name}" excluído.`)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Não foi possível excluir o Brand Kit.')
+    }
+  }
+
   const handleSubmitKit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!formWebsite.trim() && guidelineFiles.length === 0) return
@@ -380,9 +427,7 @@ export function BrandBrainPage() {
         guidelineFiles: uploadedGuidelines.length > 0 ? uploadedGuidelines : undefined,
       })
       notify(
-        kitModalMode === 'update'
-          ? `Brand Kit "${created.name}" atualizado com sucesso.`
-          : `Brand Kit "${created.name}" construído no Brand Brain!`,
+        `Construindo "${created.name}" em segundo plano — você pode continuar usando a plataforma normalmente!`,
       )
       setKitModalMode(null)
       setGuidelineFiles([])
@@ -1509,6 +1554,14 @@ export function BrandBrainPage() {
                                 >
                                   <Download size={14} /> Baixar arquivos .md
                                 </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  style={{ color: '#c82333' }}
+                                  onClick={() => void handleDeleteKit(kit)}
+                                >
+                                  <Trash2 size={14} /> Excluir brand kit
+                                </button>
                               </div>
                             )}
                           </div>
@@ -1524,7 +1577,9 @@ export function BrandBrainPage() {
                             </div>
                           </div>
                           <small>
-                            {kit.assetsCount} assets · {kit.sectionsCount} seções · {relativeUpdated(kit.updatedAt)}
+                            {kit.profile.buildStatus === 'building'
+                              ? 'Configurando em segundo plano...'
+                              : `${kit.assetsCount} assets · ${kit.sectionsCount} seções · ${relativeUpdated(kit.updatedAt)}`}
                           </small>
                         </div>
                       </article>
@@ -1582,12 +1637,20 @@ export function BrandBrainPage() {
               </div>
 
               <div className="ss-bb-detail-actions">
-                <button type="button" className="ss-bb-outline-btn" onClick={() => openUpdateKitModal(selectedKit)}>
-                  <Pencil size={13} /> Atualizar
-                </button>
-                <button type="button" className="ss-bb-primary-btn" onClick={() => copyKitLink(selectedKit)}>
-                  <Share2 size={13} /> Compartilhar
-                </button>
+                {selectedKit.profile.buildStatus === 'building' ? (
+                  <span className="ss-bb-setting-up-pill">
+                    <Loader2 size={13} className="spin" /> Configurando
+                  </span>
+                ) : (
+                  <>
+                    <button type="button" className="ss-bb-outline-btn" onClick={() => openUpdateKitModal(selectedKit)}>
+                      <Pencil size={13} /> Atualizar
+                    </button>
+                    <button type="button" className="ss-bb-primary-btn" onClick={() => copyKitLink(selectedKit)}>
+                      <Share2 size={13} /> Compartilhar
+                    </button>
+                  </>
+                )}
                 <div className="ss-bb-menu-anchor">
                   <button
                     type="button"
@@ -1616,6 +1679,14 @@ export function BrandBrainPage() {
                       <button type="button" role="menuitem" onClick={() => { setOpenCardMenuId(null); openUpdateKitModal(selectedKit) }}>
                         <Pencil size={14} /> Reconstruir kit
                       </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        style={{ color: '#c82333' }}
+                        onClick={() => void handleDeleteKit(selectedKit)}
+                      >
+                        <Trash2 size={14} /> Excluir brand kit
+                      </button>
                     </div>
                   )}
                 </div>
@@ -1623,6 +1694,96 @@ export function BrandBrainPage() {
             </header>
 
             <div className="ss-bb-detail-wrap">
+              {selectedKit.profile.buildStatus === 'building' ? (
+                /* Background Building State (Superside-style non-blocking skeleton) */
+                <div className="ss-bb-building-state">
+                  <section className="ss-bb-hero">
+                    <div className="ss-bb-cover is-hero ss-bb-cover--dots" />
+                    <div className="ss-bb-hero__info">
+                      <h2>{selectedKit.name}</h2>
+                      <div className="ss-bb-skel-bar" style={{ width: '62%', height: 14 }} />
+                      <div className="ss-bb-hero__meta" style={{ marginTop: 12 }}>
+                        <div className="ss-bb-dots">
+                          <i style={{ background: '#e5e7eb' }} />
+                          <i style={{ background: '#e5e7eb' }} />
+                          <i style={{ background: '#e5e7eb' }} />
+                          <i style={{ background: '#e5e7eb' }} />
+                        </div>
+                        <span>Lendo seu site em segundo plano · você pode navegar livremente pela plataforma</span>
+                      </div>
+                    </div>
+                  </section>
+
+                  <div className="ss-bb-guideline-banner">
+                    <div className="ss-bb-guideline-banner__left">
+                      <Loader2 size={18} className="spin" style={{ color: '#3b82f6', flexShrink: 0 }} />
+                      <div>
+                        <strong>Envie seu Brand Guideline</strong>
+                        <p>Enviando o manual da marca (PDF, PNG ou documento), garantimos ainda mais precisão na identidade visual.</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="ss-bb-primary-btn"
+                      onClick={() => openUpdateKitModal(selectedKit)}
+                    >
+                      <Upload size={13} /> Enviar diretrizes
+                    </button>
+                  </div>
+
+                  <div className="ss-bb-detail-grid">
+                    <div className="ss-bb-stacked-sections">
+                      <section className="ss-bb-section-card">
+                        <header className="ss-bb-section-card__head">
+                          <div className="ss-bb-section-card__title">
+                            <ImageIcon size={16} />
+                            <h3>Logo</h3>
+                          </div>
+                          <span className="ss-bb-loading-label"><Loader2 size={12} className="spin" /> Carregando</span>
+                        </header>
+                        <div className="ss-bb-skel-grid-3">
+                          <div className="ss-bb-skel-box" />
+                          <div className="ss-bb-skel-box" />
+                          <div className="ss-bb-skel-box" />
+                        </div>
+                      </section>
+
+                      <section className="ss-bb-section-card">
+                        <header className="ss-bb-section-card__head">
+                          <div className="ss-bb-section-card__title">
+                            <Palette size={16} />
+                            <h3>Cores</h3>
+                          </div>
+                          <span className="ss-bb-loading-label"><Loader2 size={12} className="spin" /> Carregando</span>
+                        </header>
+                        <div className="ss-bb-skel-grid-5">
+                          <div className="ss-bb-skel-box" />
+                          <div className="ss-bb-skel-box" />
+                          <div className="ss-bb-skel-box" />
+                          <div className="ss-bb-skel-box" />
+                          <div className="ss-bb-skel-box" />
+                        </div>
+                      </section>
+                    </div>
+
+                    <aside className="ss-bb-sources-rail">
+                      <div className="ss-bb-sources-card">
+                        <strong>Fontes</strong>
+                        <div className="ss-bb-source-item" style={{ marginTop: 10 }}>
+                          <Globe size={14} />
+                          <div>
+                            <strong>{selectedKit.profile.websiteUrl ? selectedKit.profile.websiteUrl.replace(/^https?:\/\//, '') : 'Seu site'}</strong>
+                            <small style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                              <Loader2 size={11} className="spin" /> Lendo páginas, CSS, fontes e assets...
+                            </small>
+                          </div>
+                        </div>
+                      </div>
+                    </aside>
+                  </div>
+                </div>
+              ) : (
+                <>
               {/* Brand Hero */}
               <section className="ss-bb-hero">
                 {renderBrandCover(selectedKit, 'hero')}
@@ -1800,6 +1961,8 @@ export function BrandBrainPage() {
                     </div>
                   </aside>
                 </div>
+              )}
+                </>
               )}
             </div>
           </>

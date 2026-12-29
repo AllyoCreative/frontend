@@ -161,6 +161,7 @@ export interface BrandBrainLogoAssets {
 }
 
 export interface BrandBrainProfileData {
+  buildStatus?: 'building' | 'ready' | 'failed'
   websiteUrl: string
   tagline: string
   primaryColor: string
@@ -1100,6 +1101,12 @@ export const api = {
     return request<BrandBrainKit>('/brand-brain/kits/generate', {
       method: 'POST',
       body: JSON.stringify(data),
+    })
+  },
+
+  async deleteBrandBrainKit(id: string) {
+    return request<{ success: boolean; id: string }>(`/brand-brain/kits/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
     })
   },
 

@@ -1349,7 +1349,7 @@
   text-align: left;
   border: 0;
   border-radius: var(--radius);
-  background: var(--blue);
+  background: var(--report-accent, #252a28);
   color: #f6f4ec;
 }
 
@@ -10488,6 +10488,99 @@ div.balance-disclosure {
   max-height: 46px;
   max-width: 78%;
   object-fit: contain;
+}
+
+.ss-bb-setting-up-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #e4e6e5;
+  background: #f7f8f7;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.ss-bb-cover--dots {
+  background-color: #f5f6f7 !important;
+  background-image: radial-gradient(#cbd2d9 1.3px, transparent 1.3px);
+  background-size: 12px 12px;
+}
+
+.ss-bb-guideline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-radius: 12px;
+  border: 1px solid #cfe0fc;
+  background: #eaf2ff;
+  margin-bottom: 20px;
+}
+
+.ss-bb-guideline-banner__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ss-bb-guideline-banner strong {
+  display: block;
+  font-size: 13.5px;
+  color: #16211c;
+}
+
+.ss-bb-guideline-banner p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: #42526e;
+}
+
+.ss-bb-loading-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ss-bb-skel-bar {
+  border-radius: 6px;
+  background: #eceeed;
+  margin-top: 8px;
+}
+
+.ss-bb-skel-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.ss-bb-skel-grid-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.ss-bb-skel-box {
+  height: 112px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #f1f2f1 25%, #f7f8f7 50%, #f1f2f1 75%);
+  background-size: 200% 100%;
+  animation: ss-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes ss-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 .ss-bb-font-weights {
