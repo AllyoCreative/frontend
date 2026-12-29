@@ -966,8 +966,11 @@ export function InboxPage() {
               initialPrompt={resolvedPrompt}
               initialFamily={activeBrief?.threadKey === resolvedKey ? activeBrief.family : null}
               embedded
+              defaultDraftOpen={Boolean(activeBrief && activeBrief.threadKey === resolvedKey)}
               leadingControls={renderCollapsedInboxControls()}
-              onDraftOpenChange={(open) => setSidebarCollapsed(open)}
+              onDraftOpenChange={(open) => {
+                if (open && window.innerWidth < 1380) setSidebarCollapsed(true)
+              }}
               onProjectCreated={(projectId) => {
                 setActiveBrief(null)
                 setSidebarCollapsed(false)

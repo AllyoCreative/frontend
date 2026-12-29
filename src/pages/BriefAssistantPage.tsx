@@ -51,6 +51,7 @@ export function BriefAssistantView({
   initialPrompt,
   initialFamily,
   embedded = false,
+  defaultDraftOpen = true,
   leadingControls,
   onDraftOpenChange,
   onProjectCreated,
@@ -59,6 +60,7 @@ export function BriefAssistantView({
   initialPrompt: string
   initialFamily?: string | null
   embedded?: boolean
+  defaultDraftOpen?: boolean
   leadingControls?: ReactNode
   onDraftOpenChange?: (open: boolean) => void
   onProjectCreated?: (projectId: string) => void
@@ -87,7 +89,7 @@ export function BriefAssistantView({
   const [customDraft, setCustomDraft] = useState('')
   const [selectedChoice, setSelectedChoice] = useState('')
   const [chatInput, setChatInput] = useState('')
-  const [showDraftPane, setShowDraftPane] = useState(true)
+  const [showDraftPane, setShowDraftPane] = useState(defaultDraftOpen)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [showSubmitModal, setShowSubmitModal] = useState(false)
   const [deadlineMode, setDeadlineMode] = useState<'asap' | 'specific'>('asap')
