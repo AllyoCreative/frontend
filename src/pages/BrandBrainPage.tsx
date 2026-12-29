@@ -579,8 +579,10 @@ export function BrandBrainPage() {
     const symbolWhite = la?.symbolWhiteUrl
     const canAutoWhiteSymbol = !symbolWhite && !la?.symbolHasOwnBackground && isTransparentFriendlyImage(symbolPrimary)
     const lockupPrimary = la?.lockupPrimaryUrl || p.logoUrl
-    const lockupWhite = la?.lockupWhiteUrl
-    const canAutoWhiteLockup = !lockupWhite && !la?.lockupHasOwnBackground && isTransparentFriendlyImage(lockupPrimary)
+    const lockupIsSameAsSymbol = Boolean(lockupPrimary && symbolPrimary && lockupPrimary === symbolPrimary)
+    const lockupWhite = la?.lockupWhiteUrl || (lockupIsSameAsSymbol ? symbolWhite : undefined)
+    const lockupHasBg = Boolean(la?.lockupHasOwnBackground || (lockupIsSameAsSymbol && la?.symbolHasOwnBackground))
+    const canAutoWhiteLockup = !lockupWhite && !lockupHasBg && isTransparentFriendlyImage(lockupPrimary)
 
     // Palette for WCAG 2.1 contrast matrix (up to 6 core colors)
     const matrixColors = p.palette.slice(0, 6)
