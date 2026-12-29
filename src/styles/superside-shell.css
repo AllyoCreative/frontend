@@ -14557,3 +14557,171 @@ div.balance-disclosure {
   color: #6b7570;
   margin-top: 2px;
 }
+
+
+/* ─── Superside Borderless Board Canvas, Inline Text & Full-Page Report ─── */
+.perf-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  border: 1px solid #eceeed;
+  border-radius: 12px;
+  background: #fafcfb;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.perf-kpi-strip > div {
+  padding: 14px 18px;
+  border-right: 1px solid #eceeed;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.perf-kpi-strip > div:last-child {
+  border-right: 0;
+}
+
+.perf-kpi-strip small {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #6b7570;
+}
+
+.perf-kpi-strip strong {
+  font-size: 22px;
+  font-weight: 600;
+  color: #121c18;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.perf-kpi-strip span {
+  font-size: 11px;
+  color: #8a948f;
+}
+
+.perf-canvas {
+  max-width: 960px;
+}
+
+.perf-canvas-row {
+  position: relative;
+  padding: 10px 0 14px;
+  border-bottom: 1px solid transparent;
+  transition: border-color 140ms ease;
+}
+
+.perf-canvas-row:hover {
+  border-bottom-color: #d6e4dc;
+}
+
+.perf-canvas-row__tools {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.perf-canvas-row:hover .perf-canvas-row__tools,
+.perf-canvas-row:focus-within .perf-canvas-row__tools {
+  opacity: 1;
+}
+
+.perf-inline-text {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #1f2a25;
+  resize: none;
+  outline: none;
+  padding: 4px 36px 4px 0;
+  min-height: 54px;
+}
+
+.perf-inline-text::placeholder {
+  color: #9aa39e;
+}
+
+.perf-report-card {
+  border: 1px solid #eceeed;
+  border-radius: 14px;
+  background: #ffffff;
+  padding: 18px 20px;
+  transition: border-color 140ms ease;
+}
+
+.perf-report-card:hover {
+  border-color: #d4ddd8;
+}
+
+.perf-add-content-bar {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.perf-add-content-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px dashed #cfd6d2;
+  background: transparent;
+  color: #525d57;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.perf-add-content-btn:hover {
+  background: #f4f6f5;
+  border-color: #17332a;
+  color: #121c18;
+}
+
+.perf-nested-reports {
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+
+.perf-nested-report-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #5b6560;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.perf-nested-report-btn:hover,
+.perf-nested-report-btn.is-active {
+  background: #ecefed;
+  color: #121c18;
+  font-weight: 500;
+}
+
+.perf-nested-empty {
+  padding: 3px 8px 6px 30px;
+  font-size: 11.5px;
+  color: #8f9994;
+}

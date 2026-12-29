@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  ArrowLeft,
   ArrowLeftRight,
   ChevronRight,
+  Copy,
   ExternalLink,
   FolderPlus,
   LayoutGrid,
@@ -28,6 +30,7 @@ interface BoardBlock {
   id: string
   kind: 'text' | 'report'
   title: string
+  description?: string
   text?: string
   template?: ReportTemplate
   createdAt: string
@@ -40,6 +43,7 @@ interface PerformanceBoard {
   published: boolean
   blocks: BoardBlock[]
   createdAt: string
+  updatedAt?: string
 }
 
 function boardStorageKey(workspaceId?: string) {
@@ -78,9 +82,10 @@ export function PerformancePage() {
   const [loading, setLoading] = useState(true)
   const [syncingId, setSyncingId] = useState<string | null>(null)
 
-  // Superside-style Boards state
+  // Superside-style Boards & Full-Page Report state
   const [boards, setBoards] = useState<PerformanceBoard[]>(() => loadBoards(workspace?.id))
   const [activeBoardId, setActiveBoardId] = useState<string | null>(null)
+  const [activeReportId, setActiveReportId] = useState<string | null>(null)
   const [showNewBoardModal, setShowNewBoardModal] = useState(false)
   const [newBoardName, setNewBoardName] = useState('')
   const [showCreateReportModal, setShowCreateReportModal] = useState(false)
@@ -116,6 +121,11 @@ export function PerformancePage() {
     [boards, activeBoardId],
   )
 
+  const activeReport = useMemo(
+    () => activeBoard?.blocks.find((blk) => blk.id === activeReportId && blk.kind === 'report') || null,
+    [activeBoard, activeReportId],
+  )
+
   const filteredBoards = useMemo(() => {
     const q = boardSearch.trim().toLowerCase()
     if (!q) return boards
@@ -126,7 +136,10 @@ export function PerformancePage() {
 
   const openExample = (next: boolean) => {
     setShowExample(next)
-    if (next) setActiveBoardId(null)
+    if (next) {
+      setActiveBoardId(null)
+      setActiveReportId(null)
+    }
     setSearchParams(next ? { exemplo: '1' } : {}, { replace: true })
   }
 
@@ -154,32 +167,39 @@ export function PerformancePage() {
     e.preventDefault()
     const clean = newBoardName.trim()
     if (!clean) return
+    const now = new Date().toISOString()
     const created: PerformanceBoard = {
       id: `board-${Date.now()}`,
       name: clean,
       description: '',
       published: false,
       blocks: [],
-      createdAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
     }
     persistBoards((curr) => [created, ...curr])
     setActiveBoardId(created.id)
+    setActiveReportId(null)
     setShowExample(false)
     setNewBoardName('')
     setShowNewBoardModal(false)
-    notify(`Board "${clean}" criado.`)
   }
 
   const handleDeleteBoard = (id: string, name: string) => {
     persistBoards((curr) => curr.filter((b) => b.id !== id))
-    if (activeBoardId === id) setActiveBoardId(null)
+    if (activeBoardId === id) {
+      setActiveBoardId(null)
+      setActiveReportId(null)
+    }
     notify(`Board "${name}" excluído.`)
   }
 
   const handleRenameBoard = (board: PerformanceBoard) => {
     const next = window.prompt('Novo nome do board:', board.name)?.trim()
     if (!next || next === board.name) return
-    persistBoards((curr) => curr.map((b) => (b.id === board.id ? { ...b, name: next } : b)))
+    persistBoards((curr) =>
+      curr.map((b) => (b.id === board.id ? { ...b, name: next, updatedAt: new Date().toISOString() } : b)),
+    )
   }
 
   const handleAddTextBlock = () => {
@@ -187,12 +207,35 @@ export function PerformancePage() {
     const block: BoardBlock = {
       id: `blk-${Date.now()}`,
       kind: 'text',
-      title: 'Notas e hipóteses',
+      title: '',
       text: '',
       createdAt: new Date().toISOString(),
     }
     persistBoards((curr) =>
-      curr.map((b) => (b.id === activeBoard.id ? { ...b, blocks: [...b.blocks, block] } : b)),
+      curr.map((b) =>
+        b.id === activeBoard.id
+          ? { ...b, blocks: [...b.blocks, block], updatedAt: new Date().toISOString() }
+          : b,
+      ),
+    )
+  }
+
+  const handleDuplicateBlock = (block: BoardBlock) => {
+    if (!activeBoard) return
+    const copy: BoardBlock = {
+      ...block,
+      id: `${block.kind}-${Date.now()}`,
+      title: block.title ? `${block.title} (cópia)` : '',
+      createdAt: new Date().toISOString(),
+    }
+    persistBoards((curr) =>
+      curr.map((b) => {
+        if (b.id !== activeBoard.id) return b
+        const idx = b.blocks.findIndex((x) => x.id === block.id)
+        const nextBlocks = [...b.blocks]
+        nextBlocks.splice(idx + 1, 0, copy)
+        return { ...b, blocks: nextBlocks, updatedAt: new Date().toISOString() }
+      }),
     )
   }
 
@@ -207,37 +250,49 @@ export function PerformancePage() {
       id: `rep-${Date.now()}`,
       kind: 'report',
       title: titleMap[template],
+      description: '',
       template,
       createdAt: new Date().toISOString(),
     }
     persistBoards((curr) =>
-      curr.map((b) => (b.id === activeBoard.id ? { ...b, blocks: [...b.blocks, block] } : b)),
+      curr.map((b) =>
+        b.id === activeBoard.id
+          ? { ...b, blocks: [...b.blocks, block], updatedAt: new Date().toISOString() }
+          : b,
+      ),
     )
     setShowCreateReportModal(false)
-    notify(`Relatório "${titleMap[template]}" adicionado ao board.`)
+    setActiveReportId(block.id)
   }
 
   const handleRemoveBlock = (blockId: string) => {
     if (!activeBoard) return
     persistBoards((curr) =>
       curr.map((b) =>
-        b.id === activeBoard.id ? { ...b, blocks: b.blocks.filter((x) => x.id !== blockId) } : b,
+        b.id === activeBoard.id
+          ? { ...b, blocks: b.blocks.filter((x) => x.id !== blockId), updatedAt: new Date().toISOString() }
+          : b,
       ),
     )
+    if (activeReportId === blockId) setActiveReportId(null)
   }
 
-  const handleUpdateBlockText = (blockId: string, text: string) => {
+  const handleUpdateBlock = (blockId: string, patch: Partial<BoardBlock>) => {
     if (!activeBoard) return
     persistBoards((curr) =>
       curr.map((b) =>
         b.id === activeBoard.id
-          ? { ...b, blocks: b.blocks.map((x) => (x.id === blockId ? { ...x, text } : x)) }
+          ? {
+              ...b,
+              updatedAt: new Date().toISOString(),
+              blocks: b.blocks.map((x) => (x.id === blockId ? { ...x, ...patch } : x)),
+            }
           : b,
       ),
     )
   }
 
-  const renderReportWidget = (block: BoardBlock) => {
+  const renderReportContent = (block: BoardBlock) => {
     const channels = primarySource?.metricsSummary?.topChannels || []
     const pages = primarySource?.metricsSummary?.topPages || []
     const kpis = primarySource?.metricsSummary?.kpis || []
@@ -245,16 +300,16 @@ export function PerformancePage() {
 
     if (block.template === 'top_performers') {
       return (
-        <div style={{ display: 'grid', gap: 14 }}>
+        <div style={{ display: 'grid', gap: 16 }}>
           {hasLiveMetrics ? (
             <>
-              <div className="account-summary" style={{ marginBottom: 4 }}>
+              <div className="perf-kpi-strip" style={{ marginBottom: 0 }}>
                 {kpis.slice(0, 4).map((kpi) => (
-                  <section key={kpi.label}>
-                    <p>{kpi.label}</p>
+                  <div key={kpi.label}>
+                    <small>{kpi.label}</small>
                     <strong>{kpi.value}</strong>
-                    <small>{primarySource?.selectedAccountName || primarySource?.label}</small>
-                  </section>
+                    <span>{primarySource?.selectedAccountName || primarySource?.label}</span>
+                  </div>
                 ))}
               </div>
               {pages.length > 0 && (
@@ -269,8 +324,8 @@ export function PerformancePage() {
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        padding: '10px 12px',
-                        border: '1px solid var(--line)',
+                        padding: '10px 14px',
+                        border: '1px solid #eceeed',
                         borderRadius: 10,
                         fontSize: 13,
                       }}
@@ -288,12 +343,15 @@ export function PerformancePage() {
               )}
             </>
           ) : (
-            <div style={{ padding: '14px 16px', borderRadius: 10, background: '#f6f8f7', fontSize: 13, color: '#4b5563' }}>
-              Conecte uma conta de anúncios (Meta Ads / Google Ads) ou selecione uma propriedade GA4 com tráfego em{' '}
-              <button type="button" className="ds-card__perf-link" onClick={() => navigate('/conta?tab=fontes')}>
-                Fontes de dados
-              </button>{' '}
-              para ranquear automaticamente seus criativos e páginas vencedoras.
+            <div className="ui-empty" style={{ minHeight: 220 }}>
+              <div className="empty-icon"><SsIcon id="attachment" /></div>
+              <h2>Sem métricas suficientes nesta propriedade</h2>
+              <p>
+                Selecione uma propriedade GA4 com tráfego ou conecte uma conta de anúncios em Fontes de dados para ranquear seus top performers.
+              </p>
+              <button type="button" className="ui-button primary" onClick={() => navigate('/conta?tab=fontes')}>
+                Configurar fontes de dados
+              </button>
             </div>
           )}
         </div>
@@ -310,7 +368,7 @@ export function PerformancePage() {
               { name: 'Estático oferta direta (referência)', sessions: 20, sharePct: 20 },
             ]
       return (
-        <div style={{ display: 'grid', gap: 10 }}>
+        <div style={{ display: 'grid', gap: 12 }}>
           <small style={{ color: '#6b7570' }}>
             {channels.length > 0
               ? `Comparativo real de canais de aquisição — ${primarySource?.selectedAccountName || primarySource?.label}`
@@ -341,9 +399,8 @@ export function PerformancePage() {
       )
     }
 
-    // creative_categorization
     return (
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
         <div style={{ border: '1px solid #d1fae5', background: '#f0fdf4', borderRadius: 12, padding: 14 }}>
           <strong style={{ color: '#166534', fontSize: 13 }}>Vencedores (Escalar)</strong>
           <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#374151' }}>
@@ -444,6 +501,7 @@ export function PerformancePage() {
             className={`side-link${!activeBoardId && !showExample ? ' is-active' : ''}`}
             onClick={() => {
               setActiveBoardId(null)
+              setActiveReportId(null)
               openExample(false)
             }}
           >
@@ -453,75 +511,101 @@ export function PerformancePage() {
 
           {filteredBoards.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 8 }}>
-              {filteredBoards.map((board) => (
-                <div
-                  key={board.id}
-                  className={`perf-board-item${activeBoardId === board.id ? ' is-active' : ''}`}
-                  onClick={() => {
-                    setShowExample(false)
-                    setActiveBoardId(board.id)
-                  }}
-                >
-                  <div className="perf-board-item__left">
-                    <LayoutGrid size={14} />
-                    <span>{board.name}</span>
-                  </div>
-                  <div className="perf-board-item__tools" onClick={(e) => e.stopPropagation()}>
-                    <details className="ds-kebab">
-                      <summary aria-label={`Opções de ${board.name}`} style={{ width: 24, height: 24 }}>
-                        <MoreHorizontal size={14} />
-                      </summary>
-                      <div className="ds-kebab__menu">
+              {filteredBoards.map((board) => {
+                const boardReports = board.blocks.filter((blk) => blk.kind === 'report')
+                const isSelectedBoard = activeBoardId === board.id
+                return (
+                  <div key={board.id}>
+                    <div
+                      className={`perf-board-item${isSelectedBoard && !activeReportId ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setShowExample(false)
+                        setActiveBoardId(board.id)
+                        setActiveReportId(null)
+                      }}
+                    >
+                      <div className="perf-board-item__left">
+                        <LayoutGrid size={14} />
+                        <span>{board.name}</span>
+                      </div>
+                      <div className="perf-board-item__tools" onClick={(e) => e.stopPropagation()}>
+                        <details className="ds-kebab">
+                          <summary aria-label={`Opções de ${board.name}`} style={{ width: 24, height: 24 }}>
+                            <MoreHorizontal size={14} />
+                          </summary>
+                          <div className="ds-kebab__menu">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.currentTarget.closest('details')?.removeAttribute('open')
+                                setActiveBoardId(board.id)
+                                setShowCreateReportModal(true)
+                              }}
+                            >
+                              <Presentation size={14} />
+                              <span>Criar relatório</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.currentTarget.closest('details')?.removeAttribute('open')
+                                handleRenameBoard(board)
+                              }}
+                            >
+                              <Pencil size={14} />
+                              <span>Renomear</span>
+                            </button>
+                            <div className="ds-kebab__divider" />
+                            <button
+                              type="button"
+                              className="is-danger"
+                              onClick={(e) => {
+                                e.currentTarget.closest('details')?.removeAttribute('open')
+                                handleDeleteBoard(board.id, board.name)
+                              }}
+                            >
+                              <Trash2 size={14} />
+                              <span>Excluir</span>
+                            </button>
+                          </div>
+                        </details>
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.currentTarget.closest('details')?.removeAttribute('open')
+                          className="ui-icon"
+                          style={{ width: 24, height: 24 }}
+                          aria-label="Adicionar relatório"
+                          onClick={() => {
                             setActiveBoardId(board.id)
                             setShowCreateReportModal(true)
                           }}
                         >
-                          <Presentation size={14} />
-                          <span>Criar relatório</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.currentTarget.closest('details')?.removeAttribute('open')
-                            handleRenameBoard(board)
-                          }}
-                        >
-                          <Pencil size={14} />
-                          <span>Renomear</span>
-                        </button>
-                        <div className="ds-kebab__divider" />
-                        <button
-                          type="button"
-                          className="is-danger"
-                          onClick={(e) => {
-                            e.currentTarget.closest('details')?.removeAttribute('open')
-                            handleDeleteBoard(board.id, board.name)
-                          }}
-                        >
-                          <Trash2 size={14} />
-                          <span>Excluir</span>
+                          <Plus size={14} />
                         </button>
                       </div>
-                    </details>
-                    <button
-                      type="button"
-                      className="ui-icon"
-                      style={{ width: 24, height: 24 }}
-                      aria-label="Adicionar relatório"
-                      onClick={() => {
-                        setActiveBoardId(board.id)
-                        setShowCreateReportModal(true)
-                      }}
-                    >
-                      <Plus size={14} />
-                    </button>
+                    </div>
+
+                    {isSelectedBoard && (
+                      boardReports.length > 0 ? (
+                        <div className="perf-nested-reports">
+                          {boardReports.map((rep) => (
+                            <button
+                              key={rep.id}
+                              type="button"
+                              className={`perf-nested-report-btn${activeReportId === rep.id ? ' is-active' : ''}`}
+                              onClick={() => setActiveReportId(rep.id)}
+                            >
+                              <Presentation size={12} />
+                              <span>{rep.title || 'Relatório sem título'}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="perf-nested-empty">Nada neste board ainda</div>
+                      )
+                    )}
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
 
@@ -550,8 +634,62 @@ export function PerformancePage() {
       </aside>
 
       <section className="page-body">
-        {activeBoard ? (
-          <>
+        {activeBoard && activeReport ? (
+          <div className="perf-canvas">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, fontSize: 13, color: '#6b7570' }}>
+              <button
+                type="button"
+                className="breadcrumb-link"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                onClick={() => setActiveReportId(null)}
+              >
+                <ArrowLeft size={14} /> {activeBoard.name}
+              </button>
+              <span aria-hidden="true">›</span>
+              <strong style={{ color: '#121c18' }}>{activeReport.title || 'Relatório sem título'}</strong>
+            </div>
+
+            <div className="perf-board-header">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <input
+                  className="perf-board-title-input"
+                  value={activeReport.title}
+                  placeholder="Relatório sem título"
+                  onChange={(e) => handleUpdateBlock(activeReport.id, { title: e.target.value })}
+                />
+                <input
+                  className="perf-board-desc-input"
+                  value={activeReport.description || ''}
+                  placeholder="Adicionar descrição..."
+                  onChange={(e) => handleUpdateBlock(activeReport.id, { description: e.target.value })}
+                />
+              </div>
+              <div className="ui-tools">
+                {primarySource && (
+                  <button
+                    type="button"
+                    className="ds-btn"
+                    disabled={syncingId === primarySource.id}
+                    onClick={() => void handleSyncSource(primarySource.id)}
+                  >
+                    <RefreshCw size={13} className={syncingId === primarySource.id ? 'ds-spin' : undefined} />
+                    <span>Sincronizar</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ds-btn ds-btn--ghost-danger"
+                  onClick={() => handleRemoveBlock(activeReport.id)}
+                >
+                  <Trash2 size={13} /> Excluir
+                </button>
+              </div>
+            </div>
+
+            {renderReportContent(activeReport)}
+          </div>
+        ) : activeBoard ? (
+          <div className="perf-canvas">
             <div className="perf-board-header">
               <div style={{ flex: 1, minWidth: 0 }}>
                 <input
@@ -559,7 +697,9 @@ export function PerformancePage() {
                   value={activeBoard.name}
                   onChange={(e) =>
                     persistBoards((curr) =>
-                      curr.map((b) => (b.id === activeBoard.id ? { ...b, name: e.target.value } : b)),
+                      curr.map((b) =>
+                        b.id === activeBoard.id ? { ...b, name: e.target.value, updatedAt: new Date().toISOString() } : b,
+                      ),
                     )
                   }
                 />
@@ -569,12 +709,17 @@ export function PerformancePage() {
                   placeholder="Adicionar descrição..."
                   onChange={(e) =>
                     persistBoards((curr) =>
-                      curr.map((b) => (b.id === activeBoard.id ? { ...b, description: e.target.value } : b)),
+                      curr.map((b) =>
+                        b.id === activeBoard.id
+                          ? { ...b, description: e.target.value, updatedAt: new Date().toISOString() }
+                          : b,
+                      ),
                     )
                   }
                 />
               </div>
-              <div className="ui-tools">
+              <div className="ui-tools" style={{ gap: 10 }}>
+                <span style={{ fontSize: 12, color: '#8a948f' }}>Editado agora</span>
                 <button
                   type="button"
                   className={`perf-status-pill${activeBoard.published ? ' is-published' : ''}`}
@@ -586,12 +731,6 @@ export function PerformancePage() {
                 >
                   {activeBoard.published ? 'Publicado' : 'Rascunho'}
                 </button>
-                <button type="button" className="ui-button" onClick={handleAddTextBlock}>
-                  Adicionar texto
-                </button>
-                <button type="button" className="ui-button primary" onClick={() => setShowCreateReportModal(true)}>
-                  Criar relatório
-                </button>
               </div>
             </div>
 
@@ -599,7 +738,7 @@ export function PerformancePage() {
               <div className="ui-empty" style={{ minHeight: 360 }}>
                 <div className="empty-icon"><Presentation size={18} strokeWidth={1.6} /></div>
                 <h2>Este board está vazio</h2>
-                <p>Adicione notas ou relatórios para começar a acompanhar a performance criativa da sua marca.</p>
+                <p>Adicione contexto ou relatórios para começar a acompanhar a performance criativa da sua marca.</p>
                 <div className="ui-tools">
                   <button type="button" className="ui-button" onClick={handleAddTextBlock}>
                     Adicionar texto
@@ -610,37 +749,95 @@ export function PerformancePage() {
                 </div>
               </div>
             ) : (
-              <div style={{ display: 'grid', gap: 16 }}>
+              <div>
                 {activeBoard.blocks.map((block) => (
-                  <section key={block.id} className="page-card" style={{ padding: 20 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                      <strong style={{ fontSize: 15 }}>{block.title}</strong>
-                      <button
-                        type="button"
-                        className="ui-icon"
-                        aria-label="Remover bloco"
-                        onClick={() => handleRemoveBlock(block.id)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                  <div key={block.id} className="perf-canvas-row">
+                    <div className="perf-canvas-row__tools">
+                      <details className="ds-kebab">
+                        <summary aria-label="Ações do bloco" style={{ width: 28, height: 28 }}>
+                          <MoreHorizontal size={15} />
+                        </summary>
+                        <div className="ds-kebab__menu">
+                          {block.kind === 'report' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.currentTarget.closest('details')?.removeAttribute('open')
+                                setActiveReportId(block.id)
+                              }}
+                            >
+                              <ExternalLink size={14} />
+                              <span>Abrir relatório</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.currentTarget.closest('details')?.removeAttribute('open')
+                              handleDuplicateBlock(block)
+                            }}
+                          >
+                            <Copy size={14} />
+                            <span>Duplicar</span>
+                          </button>
+                          <div className="ds-kebab__divider" />
+                          <button
+                            type="button"
+                            className="is-danger"
+                            onClick={(e) => {
+                              e.currentTarget.closest('details')?.removeAttribute('open')
+                              handleRemoveBlock(block.id)
+                            }}
+                          >
+                            <Trash2 size={14} />
+                            <span>Excluir</span>
+                          </button>
+                        </div>
+                      </details>
                     </div>
+
                     {block.kind === 'text' ? (
                       <textarea
-                        className="ui-input"
-                        rows={3}
-                        style={{ width: '100%', padding: 10, resize: 'vertical', fontSize: 13.5 }}
-                        placeholder="Escreva conclusões da semana, próximos testes criativos ou observações para o squad..."
+                        className="perf-inline-text"
+                        rows={2}
+                        placeholder="Escreva algum contexto..."
                         value={block.text || ''}
-                        onChange={(e) => handleUpdateBlockText(block.id, e.target.value)}
+                        onChange={(e) => handleUpdateBlock(block.id, { text: e.target.value })}
                       />
                     ) : (
-                      renderReportWidget(block)
+                      <div className="perf-report-card">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingRight: 32 }}>
+                          <div>
+                            <strong style={{ fontSize: 15, color: '#121c18' }}>{block.title}</strong>
+                            {block.description && (
+                              <div style={{ fontSize: 12.5, color: '#6b7570', marginTop: 2 }}>{block.description}</div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            className="ds-card__perf-link"
+                            onClick={() => setActiveReportId(block.id)}
+                          >
+                            Expandir →
+                          </button>
+                        </div>
+                        {renderReportContent(block)}
+                      </div>
                     )}
-                  </section>
+                  </div>
                 ))}
+
+                <div className="perf-add-content-bar">
+                  <button type="button" className="perf-add-content-btn" onClick={handleAddTextBlock}>
+                    <Plus size={13} /> Adicionar texto
+                  </button>
+                  <button type="button" className="perf-add-content-btn" onClick={() => setShowCreateReportModal(true)}>
+                    <Presentation size={13} /> Adicionar relatório
+                  </button>
+                </div>
               </div>
             )}
-          </>
+          </div>
         ) : showExample ? (
           <>
             <header className="page-breadcrumb" style={{ margin: '-28px -36px 24px' }}>
@@ -743,9 +940,6 @@ export function PerformancePage() {
                     ))}
                   </div>
                 </details>
-                <button type="button" className="ui-button" onClick={() => setShowNewBoardModal(true)}>
-                  Novo board
-                </button>
                 <button type="button" className="ui-button primary" onClick={() => navigate('/conta?tab=fontes')}>
                   Conectar fonte de dados
                 </button>
@@ -777,21 +971,19 @@ export function PerformancePage() {
                 )}
 
                 {data && data.connectedSources.length > 0 && (
-                  <div style={{ display: 'grid', gap: 16, marginBottom: 24 }}>
+                  <div style={{ display: 'grid', gap: 20, marginBottom: 28 }}>
                     {data.connectedSources.map((src) => (
-                      <section key={src.id} className="page-card" style={{ padding: 20 }}>
+                      <section key={src.id}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <h2 style={{ margin: 0, fontSize: 16 }}>{src.selectedAccountName || src.label}</h2>
+                              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{src.label}</h2>
                               <span className="ds-status-dot">
                                 {src.mode === 'live' ? 'Ao vivo' : src.mode}
                               </span>
                             </div>
-                            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted)' }}>
-                              {src.label}
-                              {src.accountEmail ? ` · ${src.accountEmail}` : ''}
-                              {src.metricsSummary?.headline ? ` · ${src.metricsSummary.headline}` : ''}
+                            <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#6b7570' }}>
+                              {src.accountEmail || 'Conta conectada'} · {src.metricsSummary?.periodLabel || 'Últimos 30 dias'}
                             </p>
                           </div>
                           <div className="ui-tools">
@@ -822,22 +1014,22 @@ export function PerformancePage() {
 
                         {src.metricsSummary && src.metricsSummary.kpis.length > 0 ? (
                           <>
-                            <div className="account-summary" style={{ marginBottom: 16 }}>
+                            <div className="perf-kpi-strip">
                               {src.metricsSummary.kpis.map((kpi) => (
-                                <section key={kpi.label}>
-                                  <p>{kpi.label}</p>
+                                <div key={kpi.label}>
+                                  <small>{kpi.label}</small>
                                   <strong>{kpi.value}</strong>
-                                  <small>{src.metricsSummary?.periodLabel}</small>
-                                </section>
+                                  <span>{src.selectedAccountName || src.label}</span>
+                                </div>
                               ))}
                             </div>
 
                             {(src.metricsSummary.topChannels?.length || src.metricsSummary.topPages?.length) ? (
                               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
                                 {src.metricsSummary.topChannels && src.metricsSummary.topChannels.length > 0 && (
-                                  <div style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 14 }}>
-                                    <h3 style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 600 }}>Principais canais de aquisição</h3>
-                                    <div style={{ display: 'grid', gap: 8 }}>
+                                  <div style={{ border: '1px solid #eceeed', borderRadius: 12, padding: 16, background: '#fff' }}>
+                                    <h3 style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 600 }}>Principais canais de aquisição</h3>
+                                    <div style={{ display: 'grid', gap: 10 }}>
                                       {src.metricsSummary.topChannels.map((ch) => (
                                         <div key={ch.name} style={{ fontSize: 13 }}>
                                           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -854,9 +1046,9 @@ export function PerformancePage() {
                                 )}
 
                                 {src.metricsSummary.topPages && src.metricsSummary.topPages.length > 0 && (
-                                  <div style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 14 }}>
-                                    <h3 style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 600 }}>Páginas mais acessadas</h3>
-                                    <div style={{ display: 'grid', gap: 8 }}>
+                                  <div style={{ border: '1px solid #eceeed', borderRadius: 12, padding: 16, background: '#fff' }}>
+                                    <h3 style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 600 }}>Páginas mais acessadas</h3>
+                                    <div style={{ display: 'grid', gap: 10 }}>
                                       {src.metricsSummary.topPages.map((pg) => (
                                         <div key={pg.path} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13 }}>
                                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={pg.title || pg.path}>
@@ -883,30 +1075,30 @@ export function PerformancePage() {
 
                 {data && (
                   <>
-                    <div className="account-summary">
-                      <section>
-                        <p>Projetos ativos / totais</p>
+                    <div className="perf-kpi-strip">
+                      <div>
+                        <small>Projetos ativos / totais</small>
                         <strong>{data.internalMetrics.projectsActive} / {data.internalMetrics.projectsTotal}</strong>
-                        <small>Em acompanhamento no workspace</small>
-                      </section>
-                      <section>
-                        <p>Taxa de aprovação</p>
+                        <span>Em acompanhamento no workspace</span>
+                      </div>
+                      <div>
+                        <small>Taxa de aprovação</small>
                         <strong>{data.internalMetrics.approvalRate}%</strong>
-                        <small>{data.internalMetrics.approvedDesigns} de {data.internalMetrics.designsTotal} entregas aprovadas</small>
-                      </section>
-                      <section>
-                        <p>Tarefas concluídas ({period})</p>
+                        <span>{data.internalMetrics.approvedDesigns} de {data.internalMetrics.designsTotal} entregas aprovadas</span>
+                      </div>
+                      <div>
+                        <small>Tarefas concluídas ({period})</small>
                         <strong>{data.internalMetrics.completedTasks} / {data.internalMetrics.tasksTotal}</strong>
-                        <small>{data.internalMetrics.creditsSpentInPeriod} créditos utilizados</small>
-                      </section>
+                        <span>{data.internalMetrics.creditsSpentInPeriod} créditos utilizados</span>
+                      </div>
                     </div>
 
-                    <section className="page-card" style={{ marginTop: 20 }}>
-                      <h2>Desempenho por projeto</h2>
+                    <section style={{ marginTop: 24 }}>
+                      <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 12px' }}>Desempenho por projeto</h2>
                       {data.byProject.length === 0 ? (
                         <p style={{ color: 'var(--muted)', fontSize: 14 }}>Nenhum projeto cadastrado neste workspace ainda.</p>
                       ) : (
-                        <div style={{ display: 'grid', gap: 10 }}>
+                        <div style={{ display: 'grid', gap: 8 }}>
                           {data.byProject.map((proj) => (
                             <div
                               key={proj.projectId}
@@ -915,23 +1107,22 @@ export function PerformancePage() {
                                 justifyContent: 'space-between',
                                 alignItems: 'center',
                                 gap: 12,
-                                padding: '12px 14px',
-                                border: '1px solid var(--line)',
-                                borderRadius: 10,
+                                padding: '12px 16px',
+                                border: '1px solid #eceeed',
+                                borderRadius: 12,
+                                background: '#ffffff',
                                 flexWrap: 'wrap',
                               }}
                             >
                               <div>
-                                <strong>{proj.name}</strong>
-                                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                                <strong style={{ fontSize: 13.5 }}>{proj.name}</strong>
+                                <div style={{ fontSize: 12, color: '#6b7570', marginTop: 2 }}>
                                   {proj.service} · {proj.tasksCount} tarefa(s) · {proj.approvedCount}/{proj.designsCount} entrega(s) aprovada(s)
                                 </div>
                               </div>
-                              <div className="ui-tools">
-                                <button type="button" className="ui-button" onClick={() => navigate(`/projetos/${proj.projectId}`)}>
-                                  <ExternalLink size={13} /> Abrir projeto
-                                </button>
-                              </div>
+                              <button type="button" className="ds-btn" onClick={() => navigate(`/projetos/${proj.projectId}`)}>
+                                <ExternalLink size={13} /> Abrir projeto
+                              </button>
                             </div>
                           ))}
                         </div>
@@ -983,7 +1174,7 @@ export function PerformancePage() {
       {/* Modal: Criar relatório (3 modelos Superside) */}
       {showCreateReportModal && createPortal(
         <div className="ds-modal-backdrop" onClick={() => setShowCreateReportModal(false)}>
-          <div className="ds-modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+          <div className="ds-modal" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
             <div className="ds-modal__head" style={{ justifyContent: 'center', position: 'relative' }}>
               <div style={{ textAlign: 'center' }}>
                 <small style={{ color: '#6b7570', fontSize: 12 }}>Criar relatório</small>
