@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowUp,
@@ -51,6 +51,7 @@ export function BriefAssistantView({
   initialPrompt,
   initialFamily,
   embedded = false,
+  leadingControls,
   onDraftOpenChange,
   onProjectCreated,
 }: {
@@ -58,6 +59,7 @@ export function BriefAssistantView({
   initialPrompt: string
   initialFamily?: string | null
   embedded?: boolean
+  leadingControls?: ReactNode
   onDraftOpenChange?: (open: boolean) => void
   onProjectCreated?: (projectId: string) => void
 }) {
@@ -272,6 +274,7 @@ export function BriefAssistantView({
         <section className="brief-ai-chat">
           <header className="brief-ai-topbar">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {leadingControls}
               {!embedded && (
                 <button type="button" className="ui-icon" aria-label="Voltar" onClick={() => navigate(-1)}>
                   <ChevronLeft size={16} />
