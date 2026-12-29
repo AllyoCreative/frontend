@@ -217,9 +217,13 @@ export interface BrandBrainProfileData {
       traits?: string[]
       summary: string
       principles: Array<{ title: string; detail: string }>
+      dos?: string[]
+      donts?: string[]
+      toneByChannel?: Array<{ channel: string; guidance: string }>
     }
     audiences: Array<{ segment: string; pain: string; message: string }>
-    proofPoints: Array<{ label: string; value: string; context: string }>
+    proofPoints: Array<{ label: string; value: string; context: string; status?: 'verified' | 'check_first' }>
+    clients?: string[]
   }
   sources: BrandBrainSource[]
   updatedAt: string

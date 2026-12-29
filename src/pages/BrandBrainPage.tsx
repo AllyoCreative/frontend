@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
+  ArrowLeft,
+  ArrowRight,
   Award,
   Check,
   ChevronDown,
@@ -23,6 +25,7 @@ import {
   List,
   ListFilter,
   MessageSquareText,
+  Minus,
   MoreHorizontal,
   MousePointerClick,
   Palette,
@@ -122,36 +125,53 @@ function autoTextColor(bgHex: string) {
 
 function buildSectionMarkdown(kit: BrandBrainKit, sectionId: ActiveSectionId): string {
   const p = kit.profile
+  const la = p.logoAssets
   switch (sectionId) {
     case 'logo':
-      return `# Logo — ${kit.name}\n\nprimary_color: "${p.primaryColor}"\nwordmark: "${kit.name}"\nlogo_url: "${p.logoUrl || 'Brand Kit / Logos'}"\n`
+      return `variants:\n  - id: symbol-primary\n    name: "${kit.name} symbol"\n    type: symbol\n    file: "${la?.symbolPrimaryUrl || p.logoUrl || ''}"\n    background: '#ECF1F3'\n  - id: symbol-white\n    name: "${kit.name} symbol, white"\n    type: symbol\n    file: "${la?.symbolWhiteUrl || ''}"\n    background: '${p.primaryColor}'\n  - id: lockup-primary\n    name: "${kit.name} lockup"\n    type: lockup\n    file: "${la?.lockupPrimaryUrl || ''}"\n    background: '#ECF1F3'\n  - id: lockup-white\n    name: "${kit.name} lockup, white"\n    type: lockup\n    file: "${la?.lockupWhiteUrl || ''}"\n    background: '#06074C'\n`
     case 'logoUsage':
-      return `# Uso do logo — ${kit.name}\n\n## Boas práticas\n${p.logoUsage.dos.map((d) => `- ${d}`).join('\n')}\n\n## Evitar\n${p.logoUsage.donts.map((d) => `- ${d}`).join('\n')}\n\n## Área de respiro\n${p.logoUsage.clearSpace}\n`
+      return `clearSpace: "${p.logoUsage.clearSpace}"\ndos:\n${p.logoUsage.dos.map((d) => `  - "${d}"`).join('\n')}\ndonts:\n${p.logoUsage.donts.map((d) => `  - "${d}"`).join('\n')}\n`
     case 'colours':
-      return `# Cores — ${kit.name}\n\n${p.palette.map((c) => `- **${c.name}**: \`${c.hex}\` (RGB ${hexToRgb(c.hex).join(', ')}) — ${c.role}`).join('\n')}\n`
+      return `colors:\n${p.palette.map((c) => `  - { name: "${c.name}", hex: "${c.hex.toUpperCase()}", rgb: [${hexToRgb(c.hex).join(', ')}], group: "${c.group || 'brand'}", role: "${c.role}" }`).join('\n')}\n`
     case 'colourPairing':
-      return `# Combinações de cor — ${kit.name}\n\n${p.colourPairing.map((c) => `### ${c.name}\n- Fundo: \`${c.background}\` | Texto: \`${c.foreground}\` | Acento: \`${c.accent}\`\n- Uso: ${c.usage}`).join('\n\n')}\n`
+      return `pairs:\n${p.colourPairing.map((c) => `  - { name: "${c.name}", background: "${c.background}", foreground: "${c.foreground}", accent: "${c.accent}", usage: "${c.usage}" }`).join('\n')}\n`
     case 'typography':
-      return `# Tipografia — ${kit.name}\n\n${p.fonts.map((f) => `- **${f.name}** (${f.role}): "${f.sample}"`).join('\n')}\n`
+      return `families:\n${p.fonts.map((f) => `  - name: "${f.name}"\n    role: "${f.role}"${f.files?.length ? `\n    files:\n${f.files.map((ff) => `      - "${ff.filename}"`).join('\n')}` : ''}`).join('\n')}\n`
     case 'iconography':
-      return `# Iconografia — ${kit.name}\n\n- **Estilo:** ${p.iconography.style}\n- **Traço:** ${p.iconography.stroke}\n${p.iconography.guidelines.map((g) => `- ${g}`).join('\n')}\n`
+      return `style: "${p.iconography.style}"\nstroke: "${p.iconography.stroke}"\nguidelines:\n${p.iconography.guidelines.map((g) => `  - "${g}"`).join('\n')}\n`
     case 'illustrations':
-      return `# Ilustrações — ${kit.name}\n\n- **Direção:** ${p.illustrations.style}\n${p.illustrations.guidelines.map((g) => `- ${g}`).join('\n')}\n`
+      return `style: "${p.illustrations.style}"\nguidelines:\n${p.illustrations.guidelines.map((g) => `  - "${g}"`).join('\n')}\n`
     case 'buttons':
-      return `# Botões — ${kit.name}\n\n${p.buttons.map((b) => `- **${b.label}** (${b.variant}): bg \`${b.bg}\`, texto \`${b.color}\`, radius \`${b.radius}\``).join('\n')}\n`
+      return `buttons:\n${p.buttons.map((b) => `  - { label: "${b.label}", variant: "${b.variant}", background: "${b.bg}", color: "${b.color}", radius: "${b.radius}" }`).join('\n')}\n`
     case 'brandStrategy':
-      return `# Estratégia de marca — ${kit.name}\n\n## Posicionamento\n${p.strategy.brandStrategy.positioning}\n\n## Missão\n${p.strategy.brandStrategy.mission}\n\n## Pilares\n${p.strategy.brandStrategy.pillars.map((x) => `- ${x}`).join('\n')}\n`
+      return `positioning: "${p.strategy.brandStrategy.positioning}"\ncategory: "${p.strategy.brandStrategy.category || ''}"\nmission: "${p.strategy.brandStrategy.mission}"\npillars:\n${p.strategy.brandStrategy.pillars.map((x) => `  - "${x}"`).join('\n')}\n`
     case 'products':
-      return `# Produtos e arquitetura — ${kit.name}\n\n${p.strategy.products.map((pr) => `- **${pr.name}:** ${pr.description}`).join('\n')}\n`
+      return `services:\n${p.strategy.products.map((pr) => `  - name: "${pr.name}"\n    description: "${pr.description}"`).join('\n')}${p.strategy.surfaces?.length ? `\nsurfaces:\n${p.strategy.surfaces.map((s) => `  - "${s}"`).join('\n')}` : ''}\n`
     case 'toneOfVoice':
-      return `# Tom de voz — ${kit.name}\n\n${p.strategy.toneOfVoice.summary}\n\n${p.strategy.toneOfVoice.principles.map((pr) => `- **${pr.title}:** ${pr.detail}`).join('\n')}\n`
+      return `traits: [${(p.strategy.toneOfVoice.traits || []).map((t) => `"${t}"`).join(', ')}]\nsummary: "${p.strategy.toneOfVoice.summary}"\nprinciples:\n${p.strategy.toneOfVoice.principles.map((pr) => `  - title: "${pr.title}"\n    detail: "${pr.detail}"`).join('\n')}\n`
     case 'audiences':
-      return `# Públicos — ${kit.name}\n\n${p.strategy.audiences.map((a) => `- **${a.segment}**: Dor: ${a.pain} | Mensagem: ${a.message}`).join('\n')}\n`
+      return `audiences:\n${p.strategy.audiences.map((a) => `  - segment: "${a.segment}"\n    pain: "${a.pain}"\n    message: "${a.message}"`).join('\n')}\n`
     case 'proofPoints':
-      return `# Provas e diferenciais — ${kit.name}\n\n${p.strategy.proofPoints.map((pp) => `- **${pp.value}** (${pp.label}): ${pp.context}`).join('\n')}\n`
+      return `stats:\n${p.strategy.proofPoints.map((pp) => `  - { value: "${pp.value}", label: "${pp.label}", status: "${pp.status || 'verified'}", context: "${pp.context}" }`).join('\n')}${p.strategy.clients?.length ? `\nclients: [${p.strategy.clients.map((c) => `"${c}"`).join(', ')}]` : ''}\n`
     default:
-      return `# ${kit.name}\n\n${kit.description}\n`
+      return `brand: "${kit.name}"\ndescription: "${kit.description}"\n`
   }
+}
+
+function isImageAssetName(name: string, contentType?: string) {
+  if (contentType && contentType.startsWith('image/')) return true
+  return /\.(svg|png|jpe?g|webp|gif|ico)$/i.test(name)
+}
+
+function isLightColoredAsset(name: string) {
+  return /white|branc|negativ|invers|light/i.test(name)
+}
+
+function formatFileSizeKb(bytes?: number) {
+  if (!bytes || bytes <= 0) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 function buildFullKitMarkdown(kit: BrandBrainKit): string {
@@ -177,6 +197,29 @@ function downloadMarkdown(filename: string, content: string) {
 export function BrandBrainPage() {
   const { notify } = useApp()
   const [searchParams, setSearchParams] = useSearchParams()
+  const [lightboxItems, setLightboxItems] = useState<Array<{ name: string; url: string; darkBg?: boolean }>>([])
+  const [lightboxIdx, setLightboxIdx] = useState<number>(-1)
+  const [lightboxZoom, setLightboxZoom] = useState<number>(100)
+
+  const openAssetLightbox = (items: Array<{ name: string; url: string; darkBg?: boolean }>, index: number) => {
+    if (!items[index]) return
+    setLightboxItems(items)
+    setLightboxIdx(index)
+    setLightboxZoom(100)
+  }
+
+  useEffect(() => {
+    if (lightboxIdx < 0) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxIdx(-1)
+      else if (e.key === 'ArrowRight') setLightboxIdx((i) => Math.min(lightboxItems.length - 1, i + 1))
+      else if (e.key === 'ArrowLeft') setLightboxIdx((i) => Math.max(0, i - 1))
+      else if (e.key === '+' || e.key === '=') setLightboxZoom((z) => Math.min(400, z + 25))
+      else if (e.key === '-') setLightboxZoom((z) => Math.max(50, z - 25))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lightboxIdx, lightboxItems.length])
 
   const [kits, setKits] = useState<BrandBrainKit[]>([])
   const [loading, setLoading] = useState(true)
@@ -1128,6 +1171,35 @@ export function BrandBrainPage() {
                 ))}
               </div>
             </div>
+            {s.toneOfVoice.dos?.length || s.toneOfVoice.donts?.length ? (
+              <div className="ss-bb-two-col">
+                {s.toneOfVoice.dos && s.toneOfVoice.dos.length > 0 && (
+                  <div className="ss-bb-rule-card is-do">
+                    <strong>Faça</strong>
+                    <ul>{s.toneOfVoice.dos.map((d) => <li key={d}>{d}</li>)}</ul>
+                  </div>
+                )}
+                {s.toneOfVoice.donts && s.toneOfVoice.donts.length > 0 && (
+                  <div className="ss-bb-rule-card is-dont">
+                    <strong>Evite</strong>
+                    <ul>{s.toneOfVoice.donts.map((d) => <li key={d}>{d}</li>)}</ul>
+                  </div>
+                )}
+              </div>
+            ) : null}
+            {s.toneOfVoice.toneByChannel && s.toneOfVoice.toneByChannel.length > 0 && (
+              <div>
+                <span className="ss-bb-upper-label">TOM POR CANAL</span>
+                <div className="ss-bb-mechanics" style={{ marginTop: 8 }}>
+                  {s.toneOfVoice.toneByChannel.map((tc) => (
+                    <div key={tc.channel} className="ss-bb-kv-row">
+                      <strong>{tc.channel}</strong>
+                      <span>{tc.guidance}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="ss-bb-note-box">
               <strong>Resumo</strong>
               <p>{s.toneOfVoice.summary}</p>
@@ -1180,10 +1252,22 @@ export function BrandBrainPage() {
                   <strong>{pp.value}</strong>
                   <span>{pp.label}</span>
                   <small>{pp.context}</small>
-                  <em className="ss-bb-status-pill">Verificado</em>
+                  <em className={`ss-bb-status-pill${pp.status === 'check_first' ? ' is-partial' : ''}`}>
+                    {pp.status === 'check_first' ? 'Confirmar antes' : 'Verificado'}
+                  </em>
                 </div>
               ))}
             </div>
+            {s.clients && s.clients.length > 0 && (
+              <div>
+                <span className="ss-bb-upper-label">CLIENTES</span>
+                <div className="ss-bb-pillars" style={{ marginTop: 8 }}>
+                  {s.clients.map((client) => (
+                    <span key={client} className="ss-bb-pillar-pill">{client}</span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>,
         )}
       </div>
@@ -1578,44 +1662,81 @@ export function BrandBrainPage() {
                     </button>
                   </header>
                   <div className="ss-bb-files-groups">
-                    {(selectedKit.folders || []).map((folder) => (
-                      <section key={folder.id} className="ss-bb-file-group-card">
-                        <header>
-                          <strong>{folder.name} <span>{folder.resources.length}</span></strong>
-                          <button
-                            type="button"
-                            className="ss-bb-outline-btn"
-                            disabled={uploadingFolderId === folder.id}
-                            onClick={() => {
-                              uploadTargetFolderRef.current = folder.id
-                              fileInputRef.current?.click()
-                            }}
-                          >
-                            <Upload size={12} /> {uploadingFolderId === folder.id ? 'Enviando...' : 'Adicionar'}
-                          </button>
-                        </header>
-                        {folder.resources.length === 0 ? (
-                          <p className="ss-bb-file-group-empty">Nenhum arquivo nesta pasta ainda.</p>
-                        ) : (
-                          <div className="ss-bb-file-rows">
-                            {folder.resources.map((res) => (
-                              <div key={res.id} className="ss-bb-file-row">
-                                <span className="ss-bb-file-row__icon">
-                                  {folder.preview === 'type' ? <Type size={13} /> : <FileText size={13} />}
-                                </span>
-                                <strong>{res.name}</strong>
-                                <small>{res.meta}</small>
-                                {res.fileUrl && (
-                                  <a href={res.fileUrl} download={res.name} title="Baixar">
-                                    <Download size={13} />
-                                  </a>
-                                )}
+                    {(selectedKit.folders || [])
+                      .filter((f) => f.resources.length > 0 || ['logos', 'icons', 'illustrations', 'type'].includes(f.preview))
+                      .map((folder) => {
+                        const visualResources = folder.resources.filter((r) => r.fileUrl && isImageAssetName(r.name, r.contentType))
+                        const lightboxList = visualResources.map((r) => ({
+                          name: r.name,
+                          url: r.fileUrl!,
+                          darkBg: isLightColoredAsset(r.name),
+                        }))
+                        const isVisualFolder = visualResources.length > 0 && folder.preview !== 'type'
+                        return (
+                          <section key={folder.id} className="ss-bb-file-group-card">
+                            <header>
+                              <strong>{folder.name} <span>{folder.resources.length}</span></strong>
+                              <button
+                                type="button"
+                                className="ss-bb-outline-btn"
+                                disabled={uploadingFolderId === folder.id}
+                                onClick={() => {
+                                  uploadTargetFolderRef.current = folder.id
+                                  fileInputRef.current?.click()
+                                }}
+                              >
+                                <Upload size={12} /> {uploadingFolderId === folder.id ? 'Enviando...' : 'Adicionar'}
+                              </button>
+                            </header>
+                            {folder.resources.length === 0 ? (
+                              <p className="ss-bb-file-group-empty">Nenhum arquivo nesta pasta ainda.</p>
+                            ) : isVisualFolder ? (
+                              <div className="ss-bb-files-visual-grid">
+                                {folder.resources.map((res) => {
+                                  const darkBg = isLightColoredAsset(res.name)
+                                  const lbIdx = visualResources.findIndex((vr) => vr.id === res.id)
+                                  return (
+                                    <button
+                                      key={res.id}
+                                      type="button"
+                                      className="ss-bb-file-visual-card"
+                                      onClick={() => {
+                                        if (lbIdx >= 0) openAssetLightbox(lightboxList, lbIdx)
+                                      }}
+                                    >
+                                      <span className={`ss-bb-file-visual-stage${darkBg ? ' is-dark' : ''}`}>
+                                        {res.fileUrl && isImageAssetName(res.name, res.contentType) ? (
+                                          <img src={res.fileUrl} alt={res.name} />
+                                        ) : (
+                                          <FileText size={22} />
+                                        )}
+                                      </span>
+                                      <span className="ss-bb-file-visual-name" title={res.name}>{res.name}</span>
+                                    </button>
+                                  )
+                                })}
                               </div>
-                            ))}
-                          </div>
-                        )}
-                      </section>
-                    ))}
+                            ) : (
+                              <div className="ss-bb-file-rows">
+                                {folder.resources.map((res) => (
+                                  <div key={res.id} className="ss-bb-file-row">
+                                    <span className="ss-bb-file-row__icon">
+                                      {folder.preview === 'type' ? <Type size={13} /> : <FileText size={13} />}
+                                    </span>
+                                    <strong>{res.name}</strong>
+                                    <small>{formatFileSizeKb(res.sizeBytes) || res.meta}</small>
+                                    {res.fileUrl && (
+                                      <a href={res.fileUrl} download={res.name} title="Baixar">
+                                        <Download size={13} />
+                                      </a>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </section>
+                        )
+                      })}
                   </div>
                 </div>
               ) : (
@@ -1739,6 +1860,68 @@ export function BrandBrainPage() {
               </button>
             </footer>
           </form>
+        </div>
+      )}
+
+      {/* Fullscreen Asset Lightbox (Zoom + Prev/Next Navigation) */}
+      {lightboxIdx >= 0 && lightboxItems[lightboxIdx] && (
+        <div
+          className="ss-bb-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxItems[lightboxIdx].name}
+          onClick={() => setLightboxIdx(-1)}
+        >
+          <header className="ss-bb-lightbox__top" onClick={(e) => e.stopPropagation()}>
+            <strong>{lightboxItems[lightboxIdx].name}</strong>
+            <div className="ss-bb-lightbox__nav">
+              <button
+                type="button"
+                disabled={lightboxIdx <= 0}
+                onClick={() => setLightboxIdx((i) => Math.max(0, i - 1))}
+                aria-label="Arquivo anterior"
+              >
+                <ArrowLeft size={15} />
+              </button>
+              <button
+                type="button"
+                disabled={lightboxIdx >= lightboxItems.length - 1}
+                onClick={() => setLightboxIdx((i) => Math.min(lightboxItems.length - 1, i + 1))}
+                aria-label="Próximo arquivo"
+              >
+                <ArrowRight size={15} />
+              </button>
+              <a
+                href={lightboxItems[lightboxIdx].url}
+                download={lightboxItems[lightboxIdx].name}
+                aria-label="Baixar arquivo"
+              >
+                <Download size={15} />
+              </a>
+              <button type="button" onClick={() => setLightboxIdx(-1)} aria-label="Fechar visualizador">
+                <X size={15} />
+              </button>
+            </div>
+          </header>
+
+          <div className="ss-bb-lightbox__canvas" onClick={(e) => e.stopPropagation()}>
+            <div
+              className={`ss-bb-lightbox__frame${lightboxItems[lightboxIdx].darkBg ? ' is-dark' : ''}`}
+              style={{ transform: `scale(${lightboxZoom / 100})` }}
+            >
+              <img src={lightboxItems[lightboxIdx].url} alt={lightboxItems[lightboxIdx].name} />
+            </div>
+          </div>
+
+          <div className="ss-bb-lightbox__zoom" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={() => setLightboxZoom((z) => Math.max(50, z - 25))} aria-label="Diminuir zoom">
+              <Minus size={13} />
+            </button>
+            <span>{lightboxZoom}%</span>
+            <button type="button" onClick={() => setLightboxZoom((z) => Math.min(400, z + 25))} aria-label="Aumentar zoom">
+              <Plus size={13} />
+            </button>
+          </div>
         </div>
       )}
     </div>
