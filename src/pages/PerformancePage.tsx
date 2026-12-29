@@ -14,6 +14,26 @@ export function PerformancePage() {
   const [showExample, setShowExample] = useState(() => searchParams.get('exemplo') === '1')
   const [data, setData] = useState<PerformanceOverviewResponse | null>(null)
   const [loading, setLoading] = useState(true)
+  const [syncingId, setSyncingId] = useState<string | null>(null)
+
+  const handleSyncSource = async (id: string, accountId?: string) => {
+    setSyncingId(id)
+    try {
+      const updated = await api.syncDataSource(id, accountId)
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              connectedSources: prev.connectedSources.map((s) => (s.id === id ? updated : s)),
+            }
+          : prev,
+      )
+    } catch {
+      // ignore
+    } finally {
+      setSyncingId(null)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -237,6 +257,110 @@ export function PerformancePage() {
                         </button>
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {data && data.connectedSources.length > 0 && (
+                  <div style={{ display: 'grid', gap: 16, marginBottom: 24 }}>
+                    {data.connectedSources.map((src) => (
+                      <section key={src.id} className="page-card" style={{ padding: 20 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <h2 style={{ margin: 0, fontSize: 16 }}>{src.label}</h2>
+                              <span className="ui-badge ui-badge--green">
+                                {src.mode === 'live' ? 'Ao vivo' : src.mode}
+                              </span>
+                            </div>
+                            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted)' }}>
+                              {src.selectedAccountName || src.accountEmail || 'Conta conectada'}
+                              {src.metricsSummary?.headline ? ` · ${src.metricsSummary.headline}` : ''}
+                            </p>
+                          </div>
+                          <div className="ui-tools">
+                            {src.availableAccounts && src.availableAccounts.length > 1 && (
+                              <select
+                                className="ui-input"
+                                style={{ height: 32, padding: '0 8px', fontSize: 12, maxWidth: 220 }}
+                                value={src.selectedAccountId || ''}
+                                onChange={(e) => void handleSyncSource(src.id, e.target.value)}
+                              >
+                                {src.availableAccounts.map((acc) => (
+                                  <option key={acc.id} value={acc.id}>
+                                    {acc.name}{acc.extra ? ` (${acc.extra})` : ''}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            <button
+                              type="button"
+                              className="ui-button"
+                              disabled={syncingId === src.id}
+                              onClick={() => void handleSyncSource(src.id)}
+                            >
+                              {syncingId === src.id ? 'Sincronizando...' : 'Sincronizar'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {src.metricsSummary && src.metricsSummary.kpis.length > 0 ? (
+                          <>
+                            <div className="account-summary" style={{ marginBottom: 16 }}>
+                              {src.metricsSummary.kpis.map((kpi) => (
+                                <section key={kpi.label}>
+                                  <p>{kpi.label}</p>
+                                  <strong>{kpi.value}</strong>
+                                  <small>{src.metricsSummary?.periodLabel}</small>
+                                </section>
+                              ))}
+                            </div>
+
+                            {(src.metricsSummary.topChannels?.length || src.metricsSummary.topPages?.length) ? (
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
+                                {src.metricsSummary.topChannels && src.metricsSummary.topChannels.length > 0 && (
+                                  <div style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 14 }}>
+                                    <h3 style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 600 }}>Principais canais de aquisição</h3>
+                                    <div style={{ display: 'grid', gap: 8 }}>
+                                      {src.metricsSummary.topChannels.map((ch) => (
+                                        <div key={ch.name} style={{ fontSize: 13 }}>
+                                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                                            <span>{ch.name}</span>
+                                            <strong>{ch.sessions.toLocaleString('pt-BR')} ({ch.sharePct}%)</strong>
+                                          </div>
+                                          <div style={{ height: 6, borderRadius: 999, background: '#eef2f0', overflow: 'hidden' }}>
+                                            <div style={{ width: `${Math.max(4, Math.min(100, ch.sharePct))}%`, height: '100%', background: '#0f766e', borderRadius: 999 }} />
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {src.metricsSummary.topPages && src.metricsSummary.topPages.length > 0 && (
+                                  <div style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 14 }}>
+                                    <h3 style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 600 }}>Páginas mais acessadas</h3>
+                                    <div style={{ display: 'grid', gap: 8 }}>
+                                      {src.metricsSummary.topPages.map((pg) => (
+                                        <div key={pg.path} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13 }}>
+                                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={pg.title || pg.path}>
+                                            {pg.path}
+                                          </span>
+                                          <strong style={{ flexShrink: 0 }}>{pg.views.toLocaleString('pt-BR')} views</strong>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            ) : null}
+                          </>
+                        ) : (
+                          <div style={{ padding: '12px 14px', borderRadius: 10, background: '#f6f8f7', fontSize: 13, color: '#4b5563' }}>
+                            {src.metricsSummary?.headline || 'Clique em Sincronizar para atualizar os dados desta fonte.'}
+                          </div>
+                        )}
+                      </section>
+                    ))}
                   </div>
                 )}
 
