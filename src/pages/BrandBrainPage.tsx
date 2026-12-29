@@ -648,14 +648,14 @@ export function BrandBrainPage() {
             </div>
 
             <div className="ss-bb-subblock">
-              <h4>Lockups <span>2</span></h4>
+              <h4>Lockups <span>{lockupWhite || canAutoWhiteLockup ? 2 : 1}</span></h4>
               <div className="ss-bb-logo-grid">
                 <div className="ss-bb-logo-tile">
                   <div className="ss-bb-logo-tile__stage is-light is-lockup" style={{ color: p.primaryColor }}>
                     {lockupPrimary ? (
                       <img src={lockupPrimary} alt={`${kit.name} lockup claro`} />
                     ) : (
-                      <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
+                      <span className="ss-bb-lockup-word">{kit.name}</span>
                     )}
                   </div>
                   <footer>
@@ -667,27 +667,25 @@ export function BrandBrainPage() {
                     )}
                   </footer>
                 </div>
-                <div className="ss-bb-logo-tile">
-                  <div className="ss-bb-logo-tile__stage is-dark is-lockup">
-                    {lockupWhite ? (
-                      <img src={lockupWhite} alt={`${kit.name} lockup escuro`} />
-                    ) : canAutoWhiteLockup && lockupPrimary ? (
-                      <img src={lockupPrimary} alt={`${kit.name} lockup escuro (sugestão)`} className="is-auto-white" />
-                    ) : la?.lockupHasOwnBackground && lockupPrimary ? (
-                      <img src={lockupPrimary} alt={`${kit.name} sobre fundo escuro`} />
-                    ) : (
-                      <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
-                    )}
+                {(lockupWhite || canAutoWhiteLockup) && (
+                  <div className="ss-bb-logo-tile">
+                    <div className="ss-bb-logo-tile__stage is-dark is-lockup">
+                      {lockupWhite ? (
+                        <img src={lockupWhite} alt={`${kit.name} lockup escuro`} />
+                      ) : (
+                        <img src={lockupPrimary!} alt={`${kit.name} lockup escuro (sugestão)`} className="is-auto-white" />
+                      )}
+                    </div>
+                    <footer>
+                      <span>{lockupWhite ? 'Escuro' : 'Escuro (sugestão)'}</span>
+                      {(lockupWhite || lockupPrimary) && (
+                        <a href={lockupWhite || lockupPrimary!} download={`${kit.name.toLowerCase()}-lockup-white`} title="Baixar lockup escuro">
+                          <Download size={13} />
+                        </a>
+                      )}
+                    </footer>
                   </div>
-                  <footer>
-                    <span>{lockupWhite ? 'Escuro' : canAutoWhiteLockup ? 'Escuro (sugestão)' : 'Escuro'}</span>
-                    {(lockupWhite || lockupPrimary) && (
-                      <a href={lockupWhite || lockupPrimary!} download={`${kit.name.toLowerCase()}-lockup-white`} title="Baixar lockup escuro">
-                        <Download size={13} />
-                      </a>
-                    )}
-                  </footer>
-                </div>
+                )}
               </div>
             </div>
 
@@ -769,22 +767,22 @@ export function BrandBrainPage() {
                     <small>Cor primária sobre superfície neutra</small>
                   </div>
                 </div>
-                <div className="ss-bb-usage-card">
-                  <div className="ss-bb-usage-card__top" style={{ background: '#06074C', color: '#ffffff' }}>
-                    {lockupWhite ? (
-                      <img src={lockupWhite} alt={kit.name} style={{ maxHeight: 42, maxWidth: '75%', objectFit: 'contain' }} />
-                    ) : canAutoWhiteLockup && lockupPrimary ? (
-                      <img src={lockupPrimary} alt={kit.name} className="is-auto-white" style={{ maxHeight: 42, maxWidth: '75%', objectFit: 'contain' }} />
-                    ) : (
-                      <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
-                    )}
+                {(lockupWhite || canAutoWhiteLockup) && (
+                  <div className="ss-bb-usage-card">
+                    <div className="ss-bb-usage-card__top" style={{ background: '#09090B', color: '#ffffff' }}>
+                      {lockupWhite ? (
+                        <img src={lockupWhite} alt={kit.name} style={{ maxHeight: 42, maxWidth: '75%', objectFit: 'contain' }} />
+                      ) : (
+                        <img src={lockupPrimary!} alt={kit.name} className="is-auto-white" style={{ maxHeight: 42, maxWidth: '75%', objectFit: 'contain' }} />
+                      )}
+                    </div>
+                    <div className="ss-bb-usage-card__bot">
+                      <strong>Branco sobre fundo escuro</strong>
+                      <small>Alto contraste em fundos institucionais</small>
+                    </div>
                   </div>
-                  <div className="ss-bb-usage-card__bot">
-                    <strong>Branco sobre fundo escuro</strong>
-                    <small>Alto contraste em fundos institucionais</small>
-                  </div>
-                </div>
-                {(symbolWhite || canAutoWhiteSymbol) && (
+                )}
+                {(symbolWhite || canAutoWhiteSymbol) && !la?.symbolHasOwnBackground && (
                   <div className="ss-bb-usage-card">
                     <div className="ss-bb-usage-card__top" style={{ background: p.primaryColor, color: '#ffffff' }}>
                       <img
