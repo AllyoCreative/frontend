@@ -1407,6 +1407,13 @@ export const api = {
     })
   },
 
+  async markNotificationRead(id: string) {
+    return request<WorkspaceNotificationItem>(`/notifications/${encodeURIComponent(id)}/read`, {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    })
+  },
+
   // Account Data Sources & Analytics
   async getDataSourcesOAuthStatus() {
     return request<{ providers: DataSourceProviderStatus[] }>('/account/data-sources/oauth-status')

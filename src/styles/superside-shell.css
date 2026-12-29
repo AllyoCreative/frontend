@@ -15081,3 +15081,64 @@ div.balance-disclosure {
   background: rgba(29, 30, 29, 0.08);
   color: #1b1d1f;
 }
+
+
+/* ─── Superside-grade Live Notifications Popover ─── */
+.notification-icon.is-allyo {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: #141917;
+  color: #d7f763;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.notification-icon.is-allyo svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ss-notif-row {
+  align-items: flex-start !important;
+  gap: 12px !important;
+  padding: 10px 12px !important;
+}
+
+.ss-notif-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+
+.ss-notif-body strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.38;
+  color: #1b1d1f;
+}
+
+.ss-notif-row.is-read .ss-notif-body strong {
+  font-weight: 400;
+  color: #5b6560;
+}
+
+.ss-notif-body small {
+  font-size: 12.5px;
+  color: #6b7570;
+}
+
+.ss-notif-row .unread {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #2a4e45;
+  flex-shrink: 0;
+  margin-top: 6px;
+}

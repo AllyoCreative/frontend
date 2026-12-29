@@ -36,6 +36,21 @@ function readPinnedDiscovery(): Record<DiscoveryKey, boolean> {
   }
 }
 
+function formatRelativeTimePt(iso?: string): string {
+  if (!iso) return 'agora'
+  const diffMs = Date.now() - new Date(iso).getTime()
+  const mins = Math.max(0, Math.floor(diffMs / 60000))
+  if (mins < 1) return 'agora'
+  if (mins < 60) return `há ${mins} min`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `há ${hrs}h`
+  const days = Math.floor(hrs / 24)
+  if (days === 1) return 'ontem'
+  if (days < 7) return `há ${days} dias`
+  const weeks = Math.floor(days / 7)
+  return weeks === 1 ? 'há 1 semana' : `há ${weeks} semanas`
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const [openPanel, setOpenPanel] = useState<RailPanelId>(null)
   const [pinned, setPinned] = useState<Record<DiscoveryKey, boolean>>(readPinnedDiscovery)
@@ -66,6 +81,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     setTooltip(null)
   }
 
+  const refreshNotifications = () => {
+    api.getNotifications().then((res) => {
+      setNotifications(res.items || [])
+      setUnreadNotifications(res.unreadCount || 0)
+    }).catch(() => {})
+  }
+
   useEffect(() => {
     let active = true
     api.getNotifications().then((res) => {
@@ -77,7 +99,21 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (!active) return
       setDataSourcesCount((res.connections || []).filter((c) => c.status === 'conectado').length)
     }).catch(() => {})
-    return () => { active = false }
+
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') refreshNotifications()
+    }
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refreshNotifications()
+    }, 30_000)
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
+    }
   }, [location.pathname])
 
   useEffect(() => {
@@ -112,6 +148,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (panel === 'setup' && trigger) {
       const rect = trigger.getBoundingClientRect()
       setSetupPanelBottom(Math.max(16, Math.round(window.innerHeight - rect.bottom)))
+    }
+    if (panel === 'notifications') {
+      refreshNotifications()
     }
     lastTriggerRef.current = trigger
     setOpenPanel(panel)
@@ -350,11 +389,23 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             ) : (
               notifications.map((item) => (
-                <button key={item.id} type="button" onClick={() => go(item.route || '/')}>
-                  <span className="notification-icon"><SsIcon id="logo" /></span>
-                  <span>
-                    <strong style={{ display: 'block', fontWeight: 500 }}>{item.title}</strong>
-                    <small>{item.body || 'Atualização do workspace'}</small>
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`ss-notif-row${item.read ? ' is-read' : ''}`}
+                  onClick={() => {
+                    if (!item.read) {
+                      setNotifications((curr) => curr.map((n) => (n.id === item.id ? { ...n, read: true } : n)))
+                      setUnreadNotifications((c) => Math.max(0, c - 1))
+                      void api.markNotificationRead(item.id).catch(() => {})
+                    }
+                    go(item.route || '/')
+                  }}
+                >
+                  <span className="notification-icon is-allyo"><SsIcon id="logo" /></span>
+                  <span className="ss-notif-body">
+                    <strong>{item.title}</strong>
+                    <small>{formatRelativeTimePt(item.createdAt)}</small>
                   </span>
                   {!item.read && <span className="unread" aria-label="Não lida" />}
                 </button>
