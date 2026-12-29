@@ -1895,7 +1895,34 @@
 }
 
 .section-sidebar.collapsed {
-  width: 48px;
+  display: none;
+  width: 0;
+  border-right: 0;
+}
+
+.ss-sidebar-reopen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 8px;
+}
+
+.ss-inbox-fab-plus {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 0;
+  background: #2a4e45;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.ss-inbox-fab-plus:hover {
+  background: #223f38;
 }
 
 .section-sidebar.collapsed :is(h2, .sidebar-body, .ui-tools) {
@@ -2513,6 +2540,7 @@
 
 .conversation-page .page-breadcrumb {
   margin: 0;
+  border-bottom: 0;
 }
 
 .conversation {

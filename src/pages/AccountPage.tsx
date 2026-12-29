@@ -276,7 +276,12 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { workspace, currentUser, projects, members, brands, account, addMember, addBrand, updateBrand, archiveBrand, refreshAccount, notify } = useApp()
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return window.localStorage.getItem('allyo-sidebar-collapsed:conta') === '1' } catch { return false }
+  })
+  useEffect(() => {
+    try { window.localStorage.setItem('allyo-sidebar-collapsed:conta', sidebarCollapsed ? '1' : '0') } catch {}
+  }, [sidebarCollapsed])
 
   const requestedTab = searchParams.get('tab')
   const normalizedTab = requestedTab === 'perfil' ? 'marcas' : requestedTab
@@ -828,7 +833,20 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
 
       <section className="page-body">
         <header className="page-heading">
-          <h1>{currentHeading}</h1>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            {sidebarCollapsed && (
+              <button
+                type="button"
+                className="ui-icon"
+                aria-label="Mostrar barra lateral"
+                title="Mostrar barra lateral"
+                onClick={() => setSidebarCollapsed(false)}
+              >
+                <PanelLeft size={16} strokeWidth={1.7} />
+              </button>
+            )}
+            <h1>{currentHeading}</h1>
+          </div>
           <div className="ui-tools">
             {tab === 'analytics' && (
               <div className="acc-segmented" role="group" aria-label="Período">

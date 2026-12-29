@@ -74,7 +74,12 @@ export function PerformancePage() {
   const navigate = useNavigate()
   const { workspace, notify } = useApp()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return window.localStorage.getItem('allyo-sidebar-collapsed:performance') === '1' } catch { return false }
+  })
+  useEffect(() => {
+    try { window.localStorage.setItem('allyo-sidebar-collapsed:performance', sidebarCollapsed ? '1' : '0') } catch {}
+  }, [sidebarCollapsed])
   const [showSearch, setShowSearch] = useState(false)
   const [boardSearch, setBoardSearch] = useState('')
   const [period, setPeriod] = useState<'7d' | '30d' | '90d'>('30d')
@@ -643,6 +648,17 @@ export function PerformancePage() {
         {activeBoard && activeReport ? (
           <div className="perf-canvas">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, fontSize: 13, color: '#6b7570' }}>
+              {sidebarCollapsed && (
+                <button
+                  type="button"
+                  className="ui-icon"
+                  aria-label="Mostrar barra lateral"
+                  title="Mostrar barra lateral"
+                  onClick={() => setSidebarCollapsed(false)}
+                >
+                  <PanelLeft size={16} strokeWidth={1.7} />
+                </button>
+              )}
               <button
                 type="button"
                 className="breadcrumb-link"
@@ -697,32 +713,46 @@ export function PerformancePage() {
         ) : activeBoard ? (
           <div className="perf-canvas">
             <div className="perf-board-header">
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <input
-                  className="perf-board-title-input"
-                  value={activeBoard.name}
-                  onChange={(e) =>
-                    persistBoards((curr) =>
-                      curr.map((b) =>
-                        b.id === activeBoard.id ? { ...b, name: e.target.value, updatedAt: new Date().toISOString() } : b,
-                      ),
-                    )
-                  }
-                />
-                <input
-                  className="perf-board-desc-input"
-                  value={activeBoard.description}
-                  placeholder="Adicionar descrição..."
-                  onChange={(e) =>
-                    persistBoards((curr) =>
-                      curr.map((b) =>
-                        b.id === activeBoard.id
-                          ? { ...b, description: e.target.value, updatedAt: new Date().toISOString() }
-                          : b,
-                      ),
-                    )
-                  }
-                />
+              <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                {sidebarCollapsed && (
+                  <button
+                    type="button"
+                    className="ui-icon"
+                    style={{ marginTop: 4 }}
+                    aria-label="Mostrar barra lateral"
+                    title="Mostrar barra lateral"
+                    onClick={() => setSidebarCollapsed(false)}
+                  >
+                    <PanelLeft size={16} strokeWidth={1.7} />
+                  </button>
+                )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <input
+                    className="perf-board-title-input"
+                    value={activeBoard.name}
+                    onChange={(e) =>
+                      persistBoards((curr) =>
+                        curr.map((b) =>
+                          b.id === activeBoard.id ? { ...b, name: e.target.value, updatedAt: new Date().toISOString() } : b,
+                        ),
+                      )
+                    }
+                  />
+                  <input
+                    className="perf-board-desc-input"
+                    value={activeBoard.description}
+                    placeholder="Adicionar descrição..."
+                    onChange={(e) =>
+                      persistBoards((curr) =>
+                        curr.map((b) =>
+                          b.id === activeBoard.id
+                            ? { ...b, description: e.target.value, updatedAt: new Date().toISOString() }
+                            : b,
+                        ),
+                      )
+                    }
+                  />
+                </div>
               </div>
               <div className="ui-tools" style={{ gap: 10 }}>
                 <span style={{ fontSize: 12, color: '#8a948f' }}>Editado agora</span>
@@ -895,7 +925,20 @@ export function PerformancePage() {
             </header>
 
             <header className="page-heading">
-              <h1>Performance</h1>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {sidebarCollapsed && (
+                  <button
+                    type="button"
+                    className="ui-icon"
+                    aria-label="Mostrar barra lateral"
+                    title="Mostrar barra lateral"
+                    onClick={() => setSidebarCollapsed(false)}
+                  >
+                    <PanelLeft size={16} strokeWidth={1.7} />
+                  </button>
+                )}
+                <h1>Performance</h1>
+              </div>
               <div className="ui-tools">
                 <span className="ui-badge">Relatório de exemplo</span>
                 <button type="button" className="ui-button" onClick={() => openExample(false)}>
@@ -957,7 +1000,20 @@ export function PerformancePage() {
         ) : (
           <>
             <header className="page-heading">
-              <h1>Performance</h1>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {sidebarCollapsed && (
+                  <button
+                    type="button"
+                    className="ui-icon"
+                    aria-label="Mostrar barra lateral"
+                    title="Mostrar barra lateral"
+                    onClick={() => setSidebarCollapsed(false)}
+                  >
+                    <PanelLeft size={16} strokeWidth={1.7} />
+                  </button>
+                )}
+                <h1>Performance</h1>
+              </div>
               <div className="ui-tools">
                 <details className="ui-dropdown">
                   <summary className="ui-button">

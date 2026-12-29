@@ -41,7 +41,12 @@ export function InboxPage() {
   const navigate = useNavigate()
   const { threadId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return window.localStorage.getItem('allyo-sidebar-collapsed:inbox') === '1' } catch { return false }
+  })
+  useEffect(() => {
+    try { window.localStorage.setItem('allyo-sidebar-collapsed:inbox', sidebarCollapsed ? '1' : '0') } catch {}
+  }, [sidebarCollapsed])
   const [activeBrief, setActiveBrief] = useState<{ threadKey: string; prompt: string; family?: string | null } | null>(null)
   const briefInitRef = useRef<string>('')
   const [inboxMode, setInboxMode] = useState<'conversation' | 'new' | 'account_team'>('conversation')
@@ -360,6 +365,51 @@ export function InboxPage() {
     [visibleSidebarItems, isItemNeedsInput]
   )
 
+  const todaySidebarItems = useMemo(() => {
+    const startOfToday = new Date()
+    startOfToday.setHours(0, 0, 0, 0)
+    return regularSidebarItems.filter((item) => {
+      if (!item.lastMessageAt) return true
+      return new Date(item.lastMessageAt).getTime() >= startOfToday.getTime()
+    })
+  }, [regularSidebarItems])
+
+  const earlierSidebarItems = useMemo(() => {
+    const startOfToday = new Date()
+    startOfToday.setHours(0, 0, 0, 0)
+    return regularSidebarItems.filter((item) => {
+      if (!item.lastMessageAt) return false
+      return new Date(item.lastMessageAt).getTime() < startOfToday.getTime()
+    })
+  }, [regularSidebarItems])
+
+  const renderCollapsedInboxControls = () =>
+    sidebarCollapsed ? (
+      <span className="ss-sidebar-reopen">
+        <button
+          type="button"
+          className="ui-icon"
+          aria-label="Mostrar barra lateral"
+          title="Mostrar barra lateral"
+          onClick={() => setSidebarCollapsed(false)}
+        >
+          <PanelLeft size={16} strokeWidth={1.7} />
+        </button>
+        <button
+          type="button"
+          className="ss-inbox-fab-plus"
+          aria-label="Nova conversa"
+          title="Nova conversa"
+          onClick={() => {
+            setActiveBrief(null)
+            setInboxMode('new')
+          }}
+        >
+          <Plus size={15} strokeWidth={2} />
+        </button>
+      </span>
+    ) : null
+
   const handleApproveInlineDesign = async (designId: number) => {
     setApprovingDesignId(designId)
     try {
@@ -573,35 +623,69 @@ export function InboxPage() {
             </>
           )}
 
-          <small className="nav-caption">Hoje</small>
           {loading ? (
             <div style={{ padding: '10px 9px', fontSize: 12, color: '#585a58' }}>Carregando...</div>
           ) : regularSidebarItems.length === 0 && needsInputSidebarItems.length === 0 ? (
             <div style={{ padding: '10px 9px', fontSize: 12, color: '#585a58' }}>Nenhuma conversa encontrada.</div>
           ) : (
-            regularSidebarItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`side-link${inboxMode === 'conversation' && selectedItem?.id === item.id ? ' is-active' : ''}`}
-                aria-current={inboxMode === 'conversation' && selectedItem?.id === item.id ? 'page' : undefined}
-                onClick={() => {
-                  setInboxMode('conversation')
-                  setSelectedId(item.id)
-                  if (activeBrief && activeBrief.threadKey !== item.id) {
-                    setActiveBrief(null)
-                  }
-                }}
-              >
-                {item.sourceType === 'project' ? (
-                  <Folder size={15} strokeWidth={1.7} />
-                ) : (
-                  <Circle size={13} strokeWidth={1.7} />
-                )}
-                <span>{item.pinned ? '📌 ' : ''}{item.title}</span>
-                {item.unreadCount > 0 && <small>{item.unreadCount}</small>}
-              </button>
-            ))
+            <>
+              {todaySidebarItems.length > 0 && (
+                <>
+                  <small className="nav-caption">Hoje</small>
+                  {todaySidebarItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`side-link${inboxMode === 'conversation' && selectedItem?.id === item.id ? ' is-active' : ''}`}
+                      aria-current={inboxMode === 'conversation' && selectedItem?.id === item.id ? 'page' : undefined}
+                      onClick={() => {
+                        setInboxMode('conversation')
+                        setSelectedId(item.id)
+                        if (activeBrief && activeBrief.threadKey !== item.id) {
+                          setActiveBrief(null)
+                        }
+                      }}
+                    >
+                      {item.sourceType === 'project' ? (
+                        <Folder size={15} strokeWidth={1.7} />
+                      ) : (
+                        <Circle size={13} strokeWidth={1.7} />
+                      )}
+                      <span>{item.pinned ? '📌 ' : ''}{item.title}</span>
+                      {item.unreadCount > 0 && <small>{item.unreadCount}</small>}
+                    </button>
+                  ))}
+                </>
+              )}
+              {earlierSidebarItems.length > 0 && (
+                <>
+                  <small className="nav-caption">Anteriores</small>
+                  {earlierSidebarItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`side-link${inboxMode === 'conversation' && selectedItem?.id === item.id ? ' is-active' : ''}`}
+                      aria-current={inboxMode === 'conversation' && selectedItem?.id === item.id ? 'page' : undefined}
+                      onClick={() => {
+                        setInboxMode('conversation')
+                        setSelectedId(item.id)
+                        if (activeBrief && activeBrief.threadKey !== item.id) {
+                          setActiveBrief(null)
+                        }
+                      }}
+                    >
+                      {item.sourceType === 'project' ? (
+                        <Folder size={15} strokeWidth={1.7} />
+                      ) : (
+                        <Circle size={13} strokeWidth={1.7} />
+                      )}
+                      <span>{item.pinned ? '📌 ' : ''}{item.title}</span>
+                      {item.unreadCount > 0 && <small>{item.unreadCount}</small>}
+                    </button>
+                  ))}
+                </>
+              )}
+            </>
           )}
         </div>
       </aside>
@@ -610,7 +694,10 @@ export function InboxPage() {
         {inboxMode === 'new' ? (
           <div className="inbox-new-shell">
             <header className="page-breadcrumb" style={{ margin: 0 }}>
-              <strong>Nova conversa</strong>
+              <div style={{ display: 'inline-flex', alignItems: 'center' }}>
+                {renderCollapsedInboxControls()}
+                <strong>Nova conversa</strong>
+              </div>
             </header>
             <div className="inbox-new-center">
               <h1>Como podemos ajudar?</h1>
@@ -785,7 +872,10 @@ export function InboxPage() {
         ) : inboxMode === 'account_team' ? (
           <div className="inbox-team-shell">
             <header className="page-breadcrumb" style={{ margin: 0 }}>
-              <strong>Equipe da conta</strong>
+              <div style={{ display: 'inline-flex', alignItems: 'center' }}>
+                {renderCollapsedInboxControls()}
+                <strong>Equipe da conta</strong>
+              </div>
               <div className="inbox-avatar-stack" onMouseLeave={() => setHoveredMemberId(null)}>
                 {accountTeamParticipants.map((person) => (
                   <div key={person.id} className="inbox-avatar-wrap">
@@ -887,7 +977,8 @@ export function InboxPage() {
         })() || (selectedItem ? (
           <>
             <header className="page-breadcrumb">
-              <div>
+              <div style={{ display: 'inline-flex', alignItems: 'center' }}>
+                {renderCollapsedInboxControls()}
                 {selectedItem.sourceType === 'project' && selectedItem.projectId ? (
                   <button
                     type="button"
