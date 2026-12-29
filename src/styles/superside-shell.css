@@ -9959,10 +9959,15 @@ div.balance-disclosure {
 }
 .ss-bb-cover.is-thumb {
   width: 44px;
-  height: 30px;
+  height: 32px;
   aspect-ratio: auto;
-  border-radius: 6px;
+  border-radius: 7px;
+  padding: 5px;
   flex-shrink: 0;
+}
+.ss-bb-cover.is-thumb .ss-bb-cover__img {
+  max-width: 86%;
+  max-height: 86%;
 }
 .ss-bb-cover.is-thumb .ss-bb-cover__monogram {
   font-size: 13px;
