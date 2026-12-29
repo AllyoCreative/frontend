@@ -9524,7 +9524,7 @@ div.balance-disclosure {
 }
 
 .ss-bb-detail-wrap {
-  max-width: 1020px;
+  max-width: 1164px;
   width: 100%;
   margin: 0 auto;
   padding: 28px 28px 64px;
@@ -9604,8 +9604,8 @@ div.balance-disclosure {
 
 .ss-bb-detail-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 268px;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 24px;
   align-items: start;
 }
 
@@ -10140,53 +10140,78 @@ div.balance-disclosure {
   color: #7c8681;
 }
 
-/* Full-bleed Colour Swatches */
+/* Full-bleed Colour Swatches (Exact Superside parity) */
 .ss-bb-fullbleed-swatches {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
-.ss-bb-fullbleed-swatch {
-  border: 1px solid rgba(15, 24, 20, 0.08);
-  border-radius: 14px;
-  padding: 16px;
-  min-height: 132px;
+.ss-bb-swatch-cell {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  text-align: left;
-  cursor: pointer;
-  transition: transform 0.12s ease;
+  gap: 8px;
 }
-.ss-bb-fullbleed-swatch:hover {
-  transform: translateY(-1px);
-}
-.ss-bb-fullbleed-swatch__top span {
-  font-size: 11.5px;
-  opacity: 0.78;
-}
-.ss-bb-fullbleed-swatch__bot {
+.ss-bb-fullbleed-swatch {
+  width: 100%;
+  height: 132px;
+  min-height: 132px;
+  border: 1px solid rgba(29, 30, 29, 0.08);
+  border-radius: 12px;
+  padding: 14px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
-.ss-bb-fullbleed-swatch__bot strong {
-  font-size: 18px;
-  font-weight: 600;
+.ss-bb-fullbleed-swatch:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(15, 24, 20, 0.08);
+}
+.ss-bb-fullbleed-swatch__name {
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  min-width: 0;
 }
 .ss-bb-fullbleed-swatch__codes {
   text-align: right;
   display: flex;
   flex-direction: column;
+  gap: 1px;
+  flex-shrink: 0;
 }
 .ss-bb-fullbleed-swatch__codes code {
-  font-size: 12px;
-  font-weight: 600;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
 }
 .ss-bb-fullbleed-swatch__codes small {
   font-size: 10.5px;
-  opacity: 0.75;
+  opacity: 0.82;
+  white-space: nowrap;
+}
+.ss-bb-color-ramp {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(29, 30, 29, 0.08);
+  height: 36px;
+}
+.ss-bb-color-ramp button {
+  border: 0;
+  padding: 0 0 4px 5px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
 }
 
 /* Colour pairing surface blocks + WCAG 2.1 Matrix */
