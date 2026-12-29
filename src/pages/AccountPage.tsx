@@ -40,6 +40,7 @@ import {
   Plug,
   Plus,
   Radio,
+  RefreshCw,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -182,6 +183,90 @@ function Modal({ children, className = '', onClose, labelId }: { children: React
       {children}
     </div>,
     document.body
+  )
+}
+
+function ProviderBrandIcon({ provider, large }: { provider: string; large?: boolean }) {
+  const size = large ? 20 : 15
+  const cls = `ds-provider-icon${large ? ' is-lg' : ''}`
+  if (provider === 'google-analytics') {
+    return (
+      <span className={cls} aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <rect x="16" y="4" width="4" height="16" rx="2" fill="#F9AB00" />
+          <rect x="10" y="10" width="4" height="10" rx="2" fill="#E37400" />
+          <circle cx="6" cy="18" r="2" fill="#E37400" />
+        </svg>
+      </span>
+    )
+  }
+  if (provider === 'meta-ads') {
+    return (
+      <span className={cls} aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <path d="M5.5 16.5c-1.8 0-3-1.6-3-4 0-3.2 1.9-6 4.4-6 1.9 0 3.3 1.4 5.1 4.2 1.8-2.8 3.2-4.2 5.1-4.2 2.5 0 4.4 2.8 4.4 6 0 2.4-1.2 4-3 4-1.7 0-2.9-1.2-4.9-4.3l-1.6-2.5-1.6 2.5c-2 3.1-3.2 4.3-4.9 4.3Z" stroke="#0866FF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+    )
+  }
+  if (provider === 'google-ads') {
+    return (
+      <span className={cls} aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <path d="M12 5a7 7 0 1 0 6.7 9H12v-3.5h10.2c.2.8.3 1.6.3 2.5A10.5 10.5 0 1 1 12 1.5c2.8 0 5.3 1 7.2 2.8l-2.6 2.6A6.9 6.9 0 0 0 12 5Z" fill="#4285F4" />
+        </svg>
+      </span>
+    )
+  }
+  if (provider === 'linkedin-ads') {
+    return (
+      <span className={cls} aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <rect x="3" y="3" width="18" height="18" rx="3" fill="#0A66C2" />
+          <path d="M8 10v7M8 7.5v.1M12 17v-4a2 2 0 1 1 4 0v4M12 10v7" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" />
+        </svg>
+      </span>
+    )
+  }
+  if (provider === 'tiktok-ads') {
+    return (
+      <span className={cls} aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <rect x="3" y="3" width="18" height="18" rx="4" fill="#111111" />
+          <path d="M14 7v7.5a2.5 2.5 0 1 1-2-2.45M14 7c.5 1.8 1.8 2.8 3.5 3" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+    )
+  }
+  if (provider === 'reddit-ads') {
+    return (
+      <span className={cls} aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="9" fill="#FF4500" />
+          <circle cx="9.2" cy="12.2" r="1.1" fill="#fff" />
+          <circle cx="14.8" cy="12.2" r="1.1" fill="#fff" />
+          <path d="M9 15.2c.9.8 2 1.1 3 1.1s2.1-.3 3-1.1" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      </span>
+    )
+  }
+  if (provider === 'northbeam') {
+    return (
+      <span className={cls} aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="9" fill="#5B5CE6" />
+          <path d="M8 15V9l8 6V9" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+    )
+  }
+  return (
+    <span className={cls} aria-hidden="true">
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <rect x="3" y="3" width="18" height="18" rx="4" fill="#18181B" />
+        <path d="M8 16l4-8 4 8M9.5 13.5h5" stroke="#34D399" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
   )
 }
 
@@ -815,10 +900,8 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                   <summary className="ui-button primary">
                     Conectar fonte <ChevronDown size={14} />
                   </summary>
-                  <div className="ui-menu" style={{ minWidth: 230 }}>
-                    <div style={{ padding: '6px 10px 4px', fontSize: 11, fontWeight: 600, color: '#7d8580', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      Contas de anúncios
-                    </div>
+                  <div className="ui-menu ds-menu">
+                    <div className="ds-menu__group">Contas de anúncios</div>
                     {(oauthProviders.length > 0
                       ? oauthProviders.filter((p) => p.group === 'ads')
                       : [
@@ -832,19 +915,21 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                       <button
                         key={src.provider}
                         type="button"
+                        className="ds-menu__item"
                         disabled={connectingProvider === src.provider}
                         onClick={() => void handleConnectLiveSource(src.provider, src.label, src.authType, src.configured, src.missingEnvHint)}
                       >
-                        <span>{src.label}</span>
-                        <span style={{ fontSize: 11, color: src.configured ? '#0f766e' : '#9ca3af' }}>
+                        <span className="ds-menu__item-left">
+                          <ProviderBrandIcon provider={src.provider} />
+                          <span>{src.label}</span>
+                        </span>
+                        <span className={`ds-menu__status${src.configured ? '' : ' is-soon'}`}>
                           {connectingProvider === src.provider ? 'Abrindo...' : src.configured ? 'Conectar' : 'Em breve'}
                         </span>
                       </button>
                     ))}
-                    <div style={{ height: 1, background: '#eceeed', margin: '6px 0' }} />
-                    <div style={{ padding: '4px 10px', fontSize: 11, fontWeight: 600, color: '#7d8580', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      Terceiros
-                    </div>
+                    <div className="ds-menu__divider" />
+                    <div className="ds-menu__group">Terceiros</div>
                     {(oauthProviders.length > 0
                       ? oauthProviders.filter((p) => p.group === 'third_party')
                       : [
@@ -856,11 +941,15 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                       <button
                         key={src.provider}
                         type="button"
+                        className="ds-menu__item"
                         disabled={connectingProvider === src.provider}
                         onClick={() => void handleConnectLiveSource(src.provider, src.label, src.authType, src.configured, src.missingEnvHint)}
                       >
-                        <span>{src.label}</span>
-                        <span style={{ fontSize: 11, color: src.configured ? '#0f766e' : '#9ca3af' }}>
+                        <span className="ds-menu__item-left">
+                          <ProviderBrandIcon provider={src.provider} />
+                          <span>{src.label}</span>
+                        </span>
+                        <span className={`ds-menu__status${src.configured ? '' : ' is-soon'}`}>
                           {connectingProvider === src.provider ? 'Abrindo...' : src.configured ? 'Conectar' : 'Configurar'}
                         </span>
                       </button>
@@ -2024,22 +2113,31 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                 <p>Conecte uma conta de anúncios ou ferramenta de terceiros para que relatórios e IA leiam seus dados de performance.</p>
               </div>
             ) : (
-              <section className="page-card" style={{ padding: '6px 20px' }}>
+              <div className="ds-list">
                 {activeDataSources.map((conn) => (
-                  <div className="settings-row" key={conn.id} style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                      <div>
-                        <strong>{conn.label}</strong>
-                        <small style={{ display: 'block' }}>
-                          {conn.selectedAccountName || conn.accountEmail || (conn.mode === 'sandbox' ? 'Sandbox' : 'Ao vivo')}
-                          {conn.metricsSummary?.headline ? ` · ${conn.metricsSummary.headline}` : ''}
-                        </small>
+                  <article className="ds-card" key={conn.id}>
+                    <div className="ds-card__head">
+                      <div className="ds-card__identity">
+                        <ProviderBrandIcon provider={conn.provider} large />
+                        <div className="ds-card__meta">
+                          <div className="ds-card__title-row">
+                            <strong>{conn.label}</strong>
+                            <span className="ds-status-dot">
+                              {conn.mode === 'live' ? 'Conectado' : 'Sandbox'}
+                            </span>
+                          </div>
+                          <p className="ds-card__sub">
+                            {conn.selectedAccountName || conn.accountEmail || 'Conta conectada'}
+                            {conn.accountEmail && conn.selectedAccountName ? ` · ${conn.accountEmail}` : ''}
+                          </p>
+                        </div>
                       </div>
-                      <div className="ui-tools">
+
+                      <div className="ds-card__actions">
                         {conn.availableAccounts && conn.availableAccounts.length > 1 && (
                           <select
-                            className="ui-input"
-                            style={{ height: 32, padding: '0 8px', fontSize: 12, maxWidth: 220 }}
+                            className="ds-select"
+                            aria-label="Selecionar propriedade ou conta"
                             value={conn.selectedAccountId || ''}
                             onChange={(e) => void handleSyncSource(conn.id, conn.label, e.target.value)}
                           >
@@ -2050,46 +2148,53 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                             ))}
                           </select>
                         )}
-                        <span className="ui-badge ui-badge--green">
-                          {conn.mode === 'live' ? 'Conectado · Ao vivo' : `Conectado (${conn.mode})`}
-                        </span>
                         {conn.mode === 'live' && (conn.provider === 'google-analytics' || conn.provider === 'meta-ads') && (
                           <button
                             type="button"
-                            className="ui-button"
+                            className="ds-btn"
                             disabled={syncingSourceId === conn.id}
                             onClick={() => void handleSyncSource(conn.id, conn.label)}
                           >
-                            {syncingSourceId === conn.id ? 'Sincronizando...' : 'Sincronizar'}
+                            <RefreshCw size={13} className={syncingSourceId === conn.id ? 'ds-spin' : undefined} />
+                            <span>{syncingSourceId === conn.id ? 'Sincronizando' : 'Sincronizar'}</span>
                           </button>
                         )}
-                        <button type="button" className="ui-button" onClick={() => void handleDisconnectSource(conn.id, conn.label)}>
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn--ghost-danger"
+                          onClick={() => void handleDisconnectSource(conn.id, conn.label)}
+                        >
                           Desconectar
                         </button>
                       </div>
                     </div>
+
                     {conn.metricsSummary && conn.metricsSummary.kpis.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      <div className="ds-card__stats">
                         {conn.metricsSummary.kpis.map((kpi) => (
-                          <div
-                            key={kpi.label}
-                            style={{
-                              padding: '6px 10px',
-                              borderRadius: 8,
-                              background: '#f5f7f6',
-                              border: '1px solid #e6eae8',
-                              fontSize: 12,
-                            }}
-                          >
-                            <span style={{ color: '#6b7280', marginRight: 6 }}>{kpi.label}:</span>
+                          <div key={kpi.label} className="ds-stat-cell">
+                            <small>{kpi.label}</small>
                             <strong>{kpi.value}</strong>
                           </div>
                         ))}
                       </div>
                     )}
-                  </div>
+
+                    <div className="ds-card__foot">
+                      <span>
+                        {conn.metricsSummary?.headline || 'Sincronização automática ativa para Loops e Performance'}
+                      </span>
+                      <button
+                        type="button"
+                        className="ds-card__perf-link"
+                        onClick={() => navigate('/performance')}
+                      >
+                        Ver em Performance <ArrowUpRight size={13} />
+                      </button>
+                    </div>
+                  </article>
                 ))}
-              </section>
+              </div>
             )}
           </>
         )}
