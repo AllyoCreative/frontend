@@ -485,14 +485,19 @@ export function BrandBrainPage() {
   const renderBrandCover = (kit: BrandBrainKit, size: 'card' | 'hero' | 'thumb' = 'card') => {
     const la = kit.profile.logoAssets
     const nativeWhite = la?.symbolWhiteUrl || la?.lockupWhiteUrl
-    const primarySymbol = la?.symbolPrimaryUrl || la?.appIconUrl || la?.faviconUrl || la?.lockupPrimaryUrl || kit.profile.logoUrl
+    const primaryLogo = la?.lockupPrimaryUrl || la?.symbolPrimaryUrl || la?.appIconUrl || la?.faviconUrl || kit.profile.logoUrl
     const hasOwnBg = Boolean(la?.symbolHasOwnBackground || la?.lockupHasOwnBackground)
-    const canInvertToWhite = !nativeWhite && !hasOwnBg && isTransparentFriendlyImage(primarySymbol)
-    const imgSrc = nativeWhite || primarySymbol
+    const canInvertToWhite = !nativeWhite && !hasOwnBg && isTransparentFriendlyImage(primaryLogo)
+    const imgSrc = nativeWhite || primaryLogo
+    const useLightStage = Boolean(imgSrc && !nativeWhite && !canInvertToWhite)
     return (
       <div
         className={`ss-bb-cover is-${size}`}
-        style={{ background: kit.profile.primaryColor || kit.color || '#1A1FD3' }}
+        style={
+          useLightStage
+            ? { background: '#F4F6F5', border: '1px solid #E5E9E7' }
+            : { background: kit.profile.primaryColor || kit.color || '#1A1FD3' }
+        }
       >
         {imgSrc ? (
           <img
