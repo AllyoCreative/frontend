@@ -34,6 +34,7 @@ import {
   Megaphone,
   MessageSquare,
   Minus,
+  MoreVertical,
   PanelLeft,
   Pencil,
   PieChart,
@@ -48,6 +49,7 @@ import {
   ThumbsUp,
   Trash2,
   TrendingUp,
+  Unlink,
   UserPlus,
   Users,
   Video,
@@ -352,6 +354,10 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   // Data sources state
   const [sourceSearch, setSourceSearch] = useState('')
   const [sourceTab, setSourceTab] = useState<'all' | 'ads' | 'third_party'>('all')
+  const [collapsedSourceGroups, setCollapsedSourceGroups] = useState<Record<string, boolean>>({})
+  const [propertyPickerConn, setPropertyPickerConn] = useState<DataSourceConnectionItem | null>(null)
+  const [selectedPropertyDraft, setSelectedPropertyDraft] = useState('')
+  const [savingProperty, setSavingProperty] = useState(false)
 
   // Plan state
   const [rateCategory, setRateCategory] = useState<string>(RATE_CARD_CATEGORIES[0].id)
@@ -424,7 +430,16 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
     const connected = searchParams.get('connected')
     const oauthErr = searchParams.get('oauth_error')
     if (connected) {
-      notify(`Fonte ${connected} conectada e sincronizada com sucesso!`)
+      notify(`Fonte ${connected} conectada com sucesso!`)
+      api.getDataSources().then((res) => {
+        const list = res.connections || []
+        setDataSources(list)
+        const justConnected = list.find((c) => c.provider === connected && c.availableAccounts && c.availableAccounts.length > 1)
+        if (justConnected) {
+          setPropertyPickerConn(justConnected)
+          setSelectedPropertyDraft(justConnected.selectedAccountId || justConnected.availableAccounts![0].id)
+        }
+      }).catch(() => {})
       const next = new URLSearchParams(searchParams)
       next.delete('connected')
       setSearchParams(next, { replace: true })
@@ -2113,88 +2128,212 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                 <p>Conecte uma conta de anúncios ou ferramenta de terceiros para que relatórios e IA leiam seus dados de performance.</p>
               </div>
             ) : (
-              <div className="ds-list">
-                {activeDataSources.map((conn) => (
-                  <article className="ds-card" key={conn.id}>
-                    <div className="ds-card__head">
-                      <div className="ds-card__identity">
-                        <ProviderBrandIcon provider={conn.provider} large />
-                        <div className="ds-card__meta">
-                          <div className="ds-card__title-row">
-                            <strong>{conn.label}</strong>
-                            <span className="ds-status-dot">
-                              {conn.mode === 'live' ? 'Conectado' : 'Sandbox'}
-                            </span>
-                          </div>
-                          <p className="ds-card__sub">
-                            {conn.selectedAccountName || conn.accountEmail || 'Conta conectada'}
-                            {conn.accountEmail && conn.selectedAccountName ? ` · ${conn.accountEmail}` : ''}
-                          </p>
-                        </div>
-                      </div>
+              <div className="ds-table-wrap">
+                <div className="ds-table-head">
+                  <span>Nome</span>
+                  <span>Status</span>
+                  <span>Dados desde</span>
+                  <span />
+                </div>
 
-                      <div className="ds-card__actions">
-                        {conn.availableAccounts && conn.availableAccounts.length > 1 && (
-                          <select
-                            className="ds-select"
-                            aria-label="Selecionar propriedade ou conta"
-                            value={conn.selectedAccountId || ''}
-                            onChange={(e) => void handleSyncSource(conn.id, conn.label, e.target.value)}
-                          >
-                            {conn.availableAccounts.map((acc) => (
-                              <option key={acc.id} value={acc.id}>
-                                {acc.name}{acc.extra ? ` (${acc.extra})` : ''}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        {conn.mode === 'live' && (conn.provider === 'google-analytics' || conn.provider === 'meta-ads') && (
-                          <button
-                            type="button"
-                            className="ds-btn"
-                            disabled={syncingSourceId === conn.id}
-                            onClick={() => void handleSyncSource(conn.id, conn.label)}
-                          >
-                            <RefreshCw size={13} className={syncingSourceId === conn.id ? 'ds-spin' : undefined} />
-                            <span>{syncingSourceId === conn.id ? 'Sincronizando' : 'Sincronizar'}</span>
-                          </button>
-                        )}
+                {(
+                  [
+                    { key: 'ads', label: 'Contas de anúncios', items: activeDataSources.filter((c) => c.category === 'ads') },
+                    { key: 'third_party', label: 'Terceiros', items: activeDataSources.filter((c) => c.category !== 'ads') },
+                  ] as const
+                )
+                  .filter((group) => group.items.length > 0)
+                  .map((group) => {
+                    const isCollapsed = Boolean(collapsedSourceGroups[group.key])
+                    return (
+                      <div key={group.key}>
                         <button
                           type="button"
-                          className="ds-btn ds-btn--ghost-danger"
-                          onClick={() => void handleDisconnectSource(conn.id, conn.label)}
+                          className="ds-group-bar"
+                          onClick={() =>
+                            setCollapsedSourceGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))
+                          }
                         >
-                          Desconectar
+                          {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                          {group.label} <span>{group.items.length}</span>
                         </button>
-                      </div>
-                    </div>
 
-                    {conn.metricsSummary && conn.metricsSummary.kpis.length > 0 && (
-                      <div className="ds-card__stats">
-                        {conn.metricsSummary.kpis.map((kpi) => (
-                          <div key={kpi.label} className="ds-stat-cell">
-                            <small>{kpi.label}</small>
-                            <strong>{kpi.value}</strong>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                        {!isCollapsed &&
+                          group.items.map((conn) => {
+                            const isSyncing = syncingSourceId === conn.id
+                            const syncedAgo = (() => {
+                              if (!conn.lastSyncAt) return 'Sincronizado'
+                              const mins = Math.max(0, Math.round((Date.now() - new Date(conn.lastSyncAt).getTime()) / 60000))
+                              if (mins < 1) return 'Sincronizado agora'
+                              if (mins < 60) return `Sincronizado há ${mins} min`
+                              const hrs = Math.round(mins / 60)
+                              return `Sincronizado há ${hrs}h`
+                            })()
+                            const primaryKpiSummary =
+                              conn.metricsSummary?.kpis?.length
+                                ? conn.metricsSummary.kpis
+                                    .slice(0, 2)
+                                    .map((k) => `${k.label.replace(' (30d)', '')}: ${k.value}`)
+                                    .join(' · ')
+                                : null
 
-                    <div className="ds-card__foot">
-                      <span>
-                        {conn.metricsSummary?.headline || 'Sincronização automática ativa para Loops e Performance'}
-                      </span>
-                      <button
-                        type="button"
-                        className="ds-card__perf-link"
-                        onClick={() => navigate('/performance')}
-                      >
-                        Ver em Performance <ArrowUpRight size={13} />
-                      </button>
-                    </div>
-                  </article>
-                ))}
+                            return (
+                              <div className="ds-row" key={conn.id}>
+                                <div className="ds-row__name">
+                                  <span className="ds-row__icon">
+                                    <ProviderBrandIcon provider={conn.provider} />
+                                  </span>
+                                  <div className="ds-row__text">
+                                    <strong>{conn.selectedAccountName || conn.label}</strong>
+                                    <small>{conn.label}{conn.accountEmail ? ` · ${conn.accountEmail}` : ''}</small>
+                                  </div>
+                                </div>
+
+                                <div className="ds-row__status">
+                                  {isSyncing ? (
+                                    <>
+                                      <RefreshCw size={13} className="ds-spin" />
+                                      <span>Sincronizando</span>
+                                    </>
+                                  ) : (
+                                    <span>{syncedAgo}</span>
+                                  )}
+                                </div>
+
+                                <div className="ds-row__since">
+                                  <span>{isSyncing ? 'Atualizando métricas...' : 'Dados prontos'}</span>
+                                  {primaryKpiSummary && <small>{primaryKpiSummary}</small>}
+                                </div>
+
+                                <details className="ds-kebab">
+                                  <summary aria-label={`Ações para ${conn.label}`}>
+                                    <MoreVertical size={15} />
+                                  </summary>
+                                  <div className="ds-kebab__menu">
+                                    {conn.availableAccounts && conn.availableAccounts.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.currentTarget.closest('details')?.removeAttribute('open')
+                                          setPropertyPickerConn(conn)
+                                          setSelectedPropertyDraft(conn.selectedAccountId || conn.availableAccounts![0].id)
+                                        }}
+                                      >
+                                        <SlidersHorizontal size={14} />
+                                        <span>Trocar propriedade</span>
+                                      </button>
+                                    )}
+                                    {conn.mode === 'live' && (conn.provider === 'google-analytics' || conn.provider === 'meta-ads') && (
+                                      <button
+                                        type="button"
+                                        disabled={isSyncing}
+                                        onClick={(e) => {
+                                          e.currentTarget.closest('details')?.removeAttribute('open')
+                                          void handleSyncSource(conn.id, conn.label)
+                                        }}
+                                      >
+                                        <RefreshCw size={14} className={isSyncing ? 'ds-spin' : undefined} />
+                                        <span>Sincronizar agora</span>
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.currentTarget.closest('details')?.removeAttribute('open')
+                                        navigate('/performance')
+                                      }}
+                                    >
+                                      <ArrowUpRight size={14} />
+                                      <span>Ver em Performance</span>
+                                    </button>
+                                    <div className="ds-kebab__divider" />
+                                    <button
+                                      type="button"
+                                      className="is-danger"
+                                      onClick={(e) => {
+                                        e.currentTarget.closest('details')?.removeAttribute('open')
+                                        void handleDisconnectSource(conn.id, conn.label)
+                                      }}
+                                    >
+                                      <Unlink size={14} />
+                                      <span>Desconectar</span>
+                                    </button>
+                                  </div>
+                                </details>
+                              </div>
+                            )
+                          })}
+                      </div>
+                    )
+                  })}
               </div>
+            )}
+
+            {propertyPickerConn && createPortal(
+              <div className="ds-modal-backdrop" onClick={() => !savingProperty && setPropertyPickerConn(null)}>
+                <div className="ds-modal" onClick={(e) => e.stopPropagation()}>
+                  <div className="ds-modal__head">
+                    <h3>Conectar uma propriedade do {propertyPickerConn.label}</h3>
+                    <button
+                      type="button"
+                      className="ui-icon"
+                      aria-label="Fechar"
+                      onClick={() => !savingProperty && setPropertyPickerConn(null)}
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                  <p className="ds-modal__sub">
+                    Escolha a propriedade para importar métricas e conversões para o seu workspace.
+                  </p>
+                  <div className="ds-prop-list">
+                    {(propertyPickerConn.availableAccounts || []).map((acc) => {
+                      const selected = selectedPropertyDraft === acc.id
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          className={`ds-prop-option${selected ? ' is-selected' : ''}`}
+                          onClick={() => setSelectedPropertyDraft(acc.id)}
+                        >
+                          <span className="ds-prop-radio" aria-hidden="true" />
+                          <div>
+                            <strong>{acc.name}</strong>
+                            <small>{acc.extra ? `${acc.extra} · ` : ''}{acc.id}</small>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <div className="ds-modal__foot">
+                    <button
+                      type="button"
+                      className="ui-button"
+                      disabled={savingProperty}
+                      onClick={() => setPropertyPickerConn(null)}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-button primary"
+                      disabled={savingProperty || !selectedPropertyDraft}
+                      onClick={async () => {
+                        setSavingProperty(true)
+                        try {
+                          await handleSyncSource(propertyPickerConn.id, propertyPickerConn.label, selectedPropertyDraft)
+                          setPropertyPickerConn(null)
+                        } finally {
+                          setSavingProperty(false)
+                        }
+                      }}
+                    >
+                      {savingProperty ? 'Conectando...' : 'Conectar propriedade'}
+                    </button>
+                  </div>
+                </div>
+              </div>,
+              document.body,
             )}
           </>
         )}

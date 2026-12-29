@@ -1,11 +1,73 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ExternalLink, PanelLeft } from 'lucide-react'
+import {
+  ArrowLeftRight,
+  ChevronRight,
+  ExternalLink,
+  FolderPlus,
+  LayoutGrid,
+  MoreHorizontal,
+  PanelLeft,
+  Pencil,
+  Plus,
+  Presentation,
+  RefreshCw,
+  Sparkles,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useApp } from '../AppContext'
 import { SsIcon } from '../components/SupersideIcons'
-import { api, type PerformanceOverviewResponse } from '../services/api'
+import { api, type DataSourceConnectionItem, type PerformanceOverviewResponse } from '../services/api'
+
+type ReportTemplate = 'top_performers' | 'compare_groups' | 'creative_categorization'
+
+interface BoardBlock {
+  id: string
+  kind: 'text' | 'report'
+  title: string
+  text?: string
+  template?: ReportTemplate
+  createdAt: string
+}
+
+interface PerformanceBoard {
+  id: string
+  name: string
+  description: string
+  published: boolean
+  blocks: BoardBlock[]
+  createdAt: string
+}
+
+function boardStorageKey(workspaceId?: string) {
+  return `allyo-performance-boards:${workspaceId || 'default'}`
+}
+
+function loadBoards(workspaceId?: string): PerformanceBoard[] {
+  try {
+    const raw = window.localStorage.getItem(boardStorageKey(workspaceId))
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as PerformanceBoard[]) : []
+  } catch {
+    return []
+  }
+}
+
+function saveBoards(workspaceId: string | undefined, boards: PerformanceBoard[]) {
+  try {
+    window.localStorage.setItem(boardStorageKey(workspaceId), JSON.stringify(boards))
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export function PerformancePage() {
   const navigate = useNavigate()
+  const { workspace, notify } = useApp()
   const [searchParams, setSearchParams] = useSearchParams()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
@@ -16,24 +78,16 @@ export function PerformancePage() {
   const [loading, setLoading] = useState(true)
   const [syncingId, setSyncingId] = useState<string | null>(null)
 
-  const handleSyncSource = async (id: string, accountId?: string) => {
-    setSyncingId(id)
-    try {
-      const updated = await api.syncDataSource(id, accountId)
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              connectedSources: prev.connectedSources.map((s) => (s.id === id ? updated : s)),
-            }
-          : prev,
-      )
-    } catch {
-      // ignore
-    } finally {
-      setSyncingId(null)
-    }
-  }
+  // Superside-style Boards state
+  const [boards, setBoards] = useState<PerformanceBoard[]>(() => loadBoards(workspace?.id))
+  const [activeBoardId, setActiveBoardId] = useState<string | null>(null)
+  const [showNewBoardModal, setShowNewBoardModal] = useState(false)
+  const [newBoardName, setNewBoardName] = useState('')
+  const [showCreateReportModal, setShowCreateReportModal] = useState(false)
+
+  useEffect(() => {
+    setBoards(loadBoards(workspace?.id))
+  }, [workspace?.id])
 
   useEffect(() => {
     let active = true
@@ -49,9 +103,272 @@ export function PerformancePage() {
     return () => { active = false }
   }, [period, showExample])
 
+  const persistBoards = (updater: (curr: PerformanceBoard[]) => PerformanceBoard[]) => {
+    setBoards((curr) => {
+      const next = updater(curr)
+      saveBoards(workspace?.id, next)
+      return next
+    })
+  }
+
+  const activeBoard = useMemo(
+    () => boards.find((b) => b.id === activeBoardId) || null,
+    [boards, activeBoardId],
+  )
+
+  const filteredBoards = useMemo(() => {
+    const q = boardSearch.trim().toLowerCase()
+    if (!q) return boards
+    return boards.filter((b) => b.name.toLowerCase().includes(q))
+  }, [boards, boardSearch])
+
+  const primarySource: DataSourceConnectionItem | null = data?.connectedSources?.[0] || null
+
   const openExample = (next: boolean) => {
     setShowExample(next)
+    if (next) setActiveBoardId(null)
     setSearchParams(next ? { exemplo: '1' } : {}, { replace: true })
+  }
+
+  const handleSyncSource = async (id: string, accountId?: string) => {
+    setSyncingId(id)
+    try {
+      const updated = await api.syncDataSource(id, accountId)
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              connectedSources: prev.connectedSources.map((s) => (s.id === id ? updated : s)),
+            }
+          : prev,
+      )
+      notify('Métricas atualizadas.')
+    } catch {
+      notify('Não foi possível sincronizar agora.')
+    } finally {
+      setSyncingId(null)
+    }
+  }
+
+  const handleCreateBoard = (e: React.FormEvent) => {
+    e.preventDefault()
+    const clean = newBoardName.trim()
+    if (!clean) return
+    const created: PerformanceBoard = {
+      id: `board-${Date.now()}`,
+      name: clean,
+      description: '',
+      published: false,
+      blocks: [],
+      createdAt: new Date().toISOString(),
+    }
+    persistBoards((curr) => [created, ...curr])
+    setActiveBoardId(created.id)
+    setShowExample(false)
+    setNewBoardName('')
+    setShowNewBoardModal(false)
+    notify(`Board "${clean}" criado.`)
+  }
+
+  const handleDeleteBoard = (id: string, name: string) => {
+    persistBoards((curr) => curr.filter((b) => b.id !== id))
+    if (activeBoardId === id) setActiveBoardId(null)
+    notify(`Board "${name}" excluído.`)
+  }
+
+  const handleRenameBoard = (board: PerformanceBoard) => {
+    const next = window.prompt('Novo nome do board:', board.name)?.trim()
+    if (!next || next === board.name) return
+    persistBoards((curr) => curr.map((b) => (b.id === board.id ? { ...b, name: next } : b)))
+  }
+
+  const handleAddTextBlock = () => {
+    if (!activeBoard) return
+    const block: BoardBlock = {
+      id: `blk-${Date.now()}`,
+      kind: 'text',
+      title: 'Notas e hipóteses',
+      text: '',
+      createdAt: new Date().toISOString(),
+    }
+    persistBoards((curr) =>
+      curr.map((b) => (b.id === activeBoard.id ? { ...b, blocks: [...b.blocks, block] } : b)),
+    )
+  }
+
+  const handleAddReportBlock = (template: ReportTemplate) => {
+    if (!activeBoard) return
+    const titleMap: Record<ReportTemplate, string> = {
+      top_performers: 'Top performers',
+      compare_groups: 'Comparativo de grupos e canais',
+      creative_categorization: 'Categorização criativa',
+    }
+    const block: BoardBlock = {
+      id: `rep-${Date.now()}`,
+      kind: 'report',
+      title: titleMap[template],
+      template,
+      createdAt: new Date().toISOString(),
+    }
+    persistBoards((curr) =>
+      curr.map((b) => (b.id === activeBoard.id ? { ...b, blocks: [...b.blocks, block] } : b)),
+    )
+    setShowCreateReportModal(false)
+    notify(`Relatório "${titleMap[template]}" adicionado ao board.`)
+  }
+
+  const handleRemoveBlock = (blockId: string) => {
+    if (!activeBoard) return
+    persistBoards((curr) =>
+      curr.map((b) =>
+        b.id === activeBoard.id ? { ...b, blocks: b.blocks.filter((x) => x.id !== blockId) } : b,
+      ),
+    )
+  }
+
+  const handleUpdateBlockText = (blockId: string, text: string) => {
+    if (!activeBoard) return
+    persistBoards((curr) =>
+      curr.map((b) =>
+        b.id === activeBoard.id
+          ? { ...b, blocks: b.blocks.map((x) => (x.id === blockId ? { ...x, text } : x)) }
+          : b,
+      ),
+    )
+  }
+
+  const renderReportWidget = (block: BoardBlock) => {
+    const channels = primarySource?.metricsSummary?.topChannels || []
+    const pages = primarySource?.metricsSummary?.topPages || []
+    const kpis = primarySource?.metricsSummary?.kpis || []
+    const hasLiveMetrics = kpis.length > 0
+
+    if (block.template === 'top_performers') {
+      return (
+        <div style={{ display: 'grid', gap: 14 }}>
+          {hasLiveMetrics ? (
+            <>
+              <div className="account-summary" style={{ marginBottom: 4 }}>
+                {kpis.slice(0, 4).map((kpi) => (
+                  <section key={kpi.label}>
+                    <p>{kpi.label}</p>
+                    <strong>{kpi.value}</strong>
+                    <small>{primarySource?.selectedAccountName || primarySource?.label}</small>
+                  </section>
+                ))}
+              </div>
+              {pages.length > 0 && (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <small style={{ fontWeight: 600, color: '#5b6560', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Páginas e destinos de melhor desempenho
+                  </small>
+                  {pages.map((pg, idx) => (
+                    <div
+                      key={pg.path}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '10px 12px',
+                        border: '1px solid var(--line)',
+                        borderRadius: 10,
+                        fontSize: 13,
+                      }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <strong style={{ color: '#0f766e' }}>#{idx + 1}</strong>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {pg.path} {pg.title ? `· ${pg.title}` : ''}
+                        </span>
+                      </span>
+                      <strong style={{ flexShrink: 0 }}>{pg.views.toLocaleString('pt-BR')} views</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div style={{ padding: '14px 16px', borderRadius: 10, background: '#f6f8f7', fontSize: 13, color: '#4b5563' }}>
+              Conecte uma conta de anúncios (Meta Ads / Google Ads) ou selecione uma propriedade GA4 com tráfego em{' '}
+              <button type="button" className="ds-card__perf-link" onClick={() => navigate('/conta?tab=fontes')}>
+                Fontes de dados
+              </button>{' '}
+              para ranquear automaticamente seus criativos e páginas vencedoras.
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    if (block.template === 'compare_groups') {
+      const compareItems =
+        channels.length > 0
+          ? channels
+          : [
+              { name: 'Vídeo curto / UGC (referência)', sessions: 48, sharePct: 48 },
+              { name: 'Carrossel produto (referência)', sessions: 32, sharePct: 32 },
+              { name: 'Estático oferta direta (referência)', sessions: 20, sharePct: 20 },
+            ]
+      return (
+        <div style={{ display: 'grid', gap: 10 }}>
+          <small style={{ color: '#6b7570' }}>
+            {channels.length > 0
+              ? `Comparativo real de canais de aquisição — ${primarySource?.selectedAccountName || primarySource?.label}`
+              : 'Prévia comparativa de grupos criativos (conecte Meta Ads ou GA4 com tráfego para dados ao vivo)'}
+          </small>
+          {compareItems.map((item) => (
+            <div key={item.name} style={{ fontSize: 13 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
+                <span>{item.name}</span>
+                <strong>
+                  {channels.length > 0 ? `${item.sessions.toLocaleString('pt-BR')} sessões · ` : ''}
+                  {item.sharePct}%
+                </strong>
+              </div>
+              <div style={{ height: 8, borderRadius: 999, background: '#eef2f0', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${Math.max(5, Math.min(100, item.sharePct))}%`,
+                    height: '100%',
+                    background: '#17332a',
+                    borderRadius: 999,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )
+    }
+
+    // creative_categorization
+    return (
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+        <div style={{ border: '1px solid #d1fae5', background: '#f0fdf4', borderRadius: 12, padding: 14 }}>
+          <strong style={{ color: '#166534', fontSize: 13 }}>Vencedores (Escalar)</strong>
+          <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#374151' }}>
+            {channels[0]
+              ? `Canal líder "${channels[0].name}" concentra ${channels[0].sharePct}% do tráfego.`
+              : 'Criativos acima da média de CTR e conversão.'}
+          </p>
+        </div>
+        <div style={{ border: '1px solid #e0e7ff', background: '#eef2ff', borderRadius: 12, padding: 14 }}>
+          <strong style={{ color: '#3730a3', fontSize: 13 }}>Em teste (Novos)</strong>
+          <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#374151' }}>
+            Novas variações de gancho e formato em fase de aprendizado.
+          </p>
+        </div>
+        <div style={{ border: '1px solid #fee2e2', background: '#fef2f2', borderRadius: 12, padding: 14 }}>
+          <strong style={{ color: '#991b1b', fontSize: 13 }}>Atenção / Fadiga</strong>
+          <p style={{ margin: '6px 0 10px', fontSize: 12.5, color: '#374151' }}>
+            Peças prontas para renovação criativa com o squad da Allyo.
+          </p>
+          <button type="button" className="ui-button" onClick={() => navigate('/projetos/novo')}>
+            Criar novo briefing →
+          </button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -77,12 +394,33 @@ export function PerformancePage() {
               <SsIcon id="search" />
             </button>
             <details className="ui-dropdown">
-              <summary className="ui-icon" aria-label="Opções">
+              <summary className="ui-icon" aria-label="Criar novo">
                 <SsIcon id="add" />
               </summary>
               <div className="ui-menu">
-                <button type="button" onClick={() => openExample(true)}>Ver relatório de exemplo</button>
-                <button type="button" onClick={() => navigate('/conta?tab=fontes')}>Conectar conta de anúncios</button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.closest('details')?.removeAttribute('open')
+                    setShowNewBoardModal(true)
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <FolderPlus size={14} /> Novo board
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!activeBoard}
+                  onClick={(e) => {
+                    e.currentTarget.closest('details')?.removeAttribute('open')
+                    if (activeBoard) setShowCreateReportModal(true)
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <Presentation size={14} /> Novo relatório
+                  </span>
+                </button>
               </div>
             </details>
           </div>
@@ -96,22 +434,109 @@ export function PerformancePage() {
                 type="search"
                 value={boardSearch}
                 onChange={(e) => setBoardSearch(e.target.value)}
-                placeholder="Buscar painéis"
+                placeholder="Buscar boards"
               />
             </label>
           )}
 
-          {data?.hasExternalSources ? (
-            <button
-              type="button"
-              className={`side-link${!showExample ? ' is-active' : ''}`}
-              onClick={() => openExample(false)}
-            >
-              <SsIcon id="performance" />
-              <span>Visão geral das fontes</span>
-            </button>
-          ) : (
-            <div className="sidebar-empty">
+          <button
+            type="button"
+            className={`side-link${!activeBoardId && !showExample ? ' is-active' : ''}`}
+            onClick={() => {
+              setActiveBoardId(null)
+              openExample(false)
+            }}
+          >
+            <SsIcon id="performance" />
+            <span>Visão geral das fontes</span>
+          </button>
+
+          {filteredBoards.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 8 }}>
+              {filteredBoards.map((board) => (
+                <div
+                  key={board.id}
+                  className={`perf-board-item${activeBoardId === board.id ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setShowExample(false)
+                    setActiveBoardId(board.id)
+                  }}
+                >
+                  <div className="perf-board-item__left">
+                    <LayoutGrid size={14} />
+                    <span>{board.name}</span>
+                  </div>
+                  <div className="perf-board-item__tools" onClick={(e) => e.stopPropagation()}>
+                    <details className="ds-kebab">
+                      <summary aria-label={`Opções de ${board.name}`} style={{ width: 24, height: 24 }}>
+                        <MoreHorizontal size={14} />
+                      </summary>
+                      <div className="ds-kebab__menu">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.currentTarget.closest('details')?.removeAttribute('open')
+                            setActiveBoardId(board.id)
+                            setShowCreateReportModal(true)
+                          }}
+                        >
+                          <Presentation size={14} />
+                          <span>Criar relatório</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.currentTarget.closest('details')?.removeAttribute('open')
+                            handleRenameBoard(board)
+                          }}
+                        >
+                          <Pencil size={14} />
+                          <span>Renomear</span>
+                        </button>
+                        <div className="ds-kebab__divider" />
+                        <button
+                          type="button"
+                          className="is-danger"
+                          onClick={(e) => {
+                            e.currentTarget.closest('details')?.removeAttribute('open')
+                            handleDeleteBoard(board.id, board.name)
+                          }}
+                        >
+                          <Trash2 size={14} />
+                          <span>Excluir</span>
+                        </button>
+                      </div>
+                    </details>
+                    <button
+                      type="button"
+                      className="ui-icon"
+                      style={{ width: 24, height: 24 }}
+                      aria-label="Adicionar relatório"
+                      onClick={() => {
+                        setActiveBoardId(board.id)
+                        setShowCreateReportModal(true)
+                      }}
+                    >
+                      <Plus size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="side-link"
+            style={{ marginTop: 8, color: '#46504b' }}
+            onClick={() => setShowNewBoardModal(true)}
+          >
+            <Plus size={14} />
+            <span>Novo board</span>
+          </button>
+
+          {!data?.hasExternalSources && boards.length === 0 && (
+            <div className="sidebar-empty" style={{ marginTop: 18 }}>
               <span aria-hidden="true">◌</span>
               <p>
                 <button type="button" onClick={() => navigate('/conta?tab=fontes')}>
@@ -125,7 +550,98 @@ export function PerformancePage() {
       </aside>
 
       <section className="page-body">
-        {showExample ? (
+        {activeBoard ? (
+          <>
+            <div className="perf-board-header">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <input
+                  className="perf-board-title-input"
+                  value={activeBoard.name}
+                  onChange={(e) =>
+                    persistBoards((curr) =>
+                      curr.map((b) => (b.id === activeBoard.id ? { ...b, name: e.target.value } : b)),
+                    )
+                  }
+                />
+                <input
+                  className="perf-board-desc-input"
+                  value={activeBoard.description}
+                  placeholder="Adicionar descrição..."
+                  onChange={(e) =>
+                    persistBoards((curr) =>
+                      curr.map((b) => (b.id === activeBoard.id ? { ...b, description: e.target.value } : b)),
+                    )
+                  }
+                />
+              </div>
+              <div className="ui-tools">
+                <button
+                  type="button"
+                  className={`perf-status-pill${activeBoard.published ? ' is-published' : ''}`}
+                  onClick={() =>
+                    persistBoards((curr) =>
+                      curr.map((b) => (b.id === activeBoard.id ? { ...b, published: !b.published } : b)),
+                    )
+                  }
+                >
+                  {activeBoard.published ? 'Publicado' : 'Rascunho'}
+                </button>
+                <button type="button" className="ui-button" onClick={handleAddTextBlock}>
+                  Adicionar texto
+                </button>
+                <button type="button" className="ui-button primary" onClick={() => setShowCreateReportModal(true)}>
+                  Criar relatório
+                </button>
+              </div>
+            </div>
+
+            {activeBoard.blocks.length === 0 ? (
+              <div className="ui-empty" style={{ minHeight: 360 }}>
+                <div className="empty-icon"><Presentation size={18} strokeWidth={1.6} /></div>
+                <h2>Este board está vazio</h2>
+                <p>Adicione notas ou relatórios para começar a acompanhar a performance criativa da sua marca.</p>
+                <div className="ui-tools">
+                  <button type="button" className="ui-button" onClick={handleAddTextBlock}>
+                    Adicionar texto
+                  </button>
+                  <button type="button" className="ui-button primary" onClick={() => setShowCreateReportModal(true)}>
+                    Criar relatório
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gap: 16 }}>
+                {activeBoard.blocks.map((block) => (
+                  <section key={block.id} className="page-card" style={{ padding: 20 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                      <strong style={{ fontSize: 15 }}>{block.title}</strong>
+                      <button
+                        type="button"
+                        className="ui-icon"
+                        aria-label="Remover bloco"
+                        onClick={() => handleRemoveBlock(block.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                    {block.kind === 'text' ? (
+                      <textarea
+                        className="ui-input"
+                        rows={3}
+                        style={{ width: '100%', padding: 10, resize: 'vertical', fontSize: 13.5 }}
+                        placeholder="Escreva conclusões da semana, próximos testes criativos ou observações para o squad..."
+                        value={block.text || ''}
+                        onChange={(e) => handleUpdateBlockText(block.id, e.target.value)}
+                      />
+                    ) : (
+                      renderReportWidget(block)
+                    )}
+                  </section>
+                ))}
+              </div>
+            )}
+          </>
+        ) : showExample ? (
           <>
             <header className="page-breadcrumb" style={{ margin: '-28px -36px 24px' }}>
               <div>
@@ -227,8 +743,8 @@ export function PerformancePage() {
                     ))}
                   </div>
                 </details>
-                <button type="button" className="ui-button" onClick={() => openExample(true)}>
-                  Ver exemplo
+                <button type="button" className="ui-button" onClick={() => setShowNewBoardModal(true)}>
+                  Novo board
                 </button>
                 <button type="button" className="ui-button primary" onClick={() => navigate('/conta?tab=fontes')}>
                   Conectar fonte de dados
@@ -246,7 +762,7 @@ export function PerformancePage() {
                       <div className="empty-icon"><SsIcon id="attachment" /></div>
                       <h2>Conecte uma conta de anúncios</h2>
                       <p>
-                        Os relatórios de mídia paga leem suas contas conectadas (Meta Ads, Google Ads ou Analytics). Enquanto isso, confira abaixo os indicadores reais da sua operação criativa na Allyo.
+                        Os relatórios de performance leem suas contas conectadas (Meta Ads, Google Ads ou Google Analytics). Conecte uma fonte ou crie seu primeiro board.
                       </p>
                       <div className="ui-tools">
                         <button type="button" className="ui-button primary" onClick={() => navigate('/conta?tab=fontes')}>
@@ -267,21 +783,21 @@ export function PerformancePage() {
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <h2 style={{ margin: 0, fontSize: 16 }}>{src.label}</h2>
-                              <span className="ui-badge ui-badge--green">
+                              <h2 style={{ margin: 0, fontSize: 16 }}>{src.selectedAccountName || src.label}</h2>
+                              <span className="ds-status-dot">
                                 {src.mode === 'live' ? 'Ao vivo' : src.mode}
                               </span>
                             </div>
                             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted)' }}>
-                              {src.selectedAccountName || src.accountEmail || 'Conta conectada'}
+                              {src.label}
+                              {src.accountEmail ? ` · ${src.accountEmail}` : ''}
                               {src.metricsSummary?.headline ? ` · ${src.metricsSummary.headline}` : ''}
                             </p>
                           </div>
                           <div className="ui-tools">
                             {src.availableAccounts && src.availableAccounts.length > 1 && (
                               <select
-                                className="ui-input"
-                                style={{ height: 32, padding: '0 8px', fontSize: 12, maxWidth: 220 }}
+                                className="ds-select"
                                 value={src.selectedAccountId || ''}
                                 onChange={(e) => void handleSyncSource(src.id, e.target.value)}
                               >
@@ -294,11 +810,12 @@ export function PerformancePage() {
                             )}
                             <button
                               type="button"
-                              className="ui-button"
+                              className="ds-btn"
                               disabled={syncingId === src.id}
                               onClick={() => void handleSyncSource(src.id)}
                             >
-                              {syncingId === src.id ? 'Sincronizando...' : 'Sincronizar'}
+                              <RefreshCw size={13} className={syncingId === src.id ? 'ds-spin' : undefined} />
+                              <span>{syncingId === src.id ? 'Sincronizando' : 'Sincronizar'}</span>
                             </button>
                           </div>
                         </div>
@@ -384,39 +901,39 @@ export function PerformancePage() {
                       </section>
                     </div>
 
-                    <section className="page-card">
+                    <section className="page-card" style={{ marginTop: 20 }}>
                       <h2>Desempenho por projeto</h2>
                       {data.byProject.length === 0 ? (
-                        <p>Nenhum projeto registrado ainda.</p>
+                        <p style={{ color: 'var(--muted)', fontSize: 14 }}>Nenhum projeto cadastrado neste workspace ainda.</p>
                       ) : (
                         <div style={{ display: 'grid', gap: 10 }}>
-                          {data.byProject
-                            .filter((p) => !boardSearch.trim() || p.name.toLowerCase().includes(boardSearch.toLowerCase()))
-                            .map((proj) => (
-                              <div
-                                key={proj.projectId}
-                                style={{
-                                  display: 'flex',
-                                  justifyContent: 'space-between',
-                                  alignItems: 'center',
-                                  padding: '10px 12px',
-                                  border: '1px solid var(--line)',
-                                  borderRadius: 8,
-                                  flexWrap: 'wrap',
-                                  gap: 8,
-                                }}
-                              >
-                                <div>
-                                  <strong>{proj.name}</strong>
-                                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                                    {proj.service} · {proj.tasksCount} tarefa(s) · {proj.approvedCount}/{proj.designsCount} entrega(s) aprovada(s)
-                                  </div>
+                          {data.byProject.map((proj) => (
+                            <div
+                              key={proj.projectId}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 12,
+                                padding: '12px 14px',
+                                border: '1px solid var(--line)',
+                                borderRadius: 10,
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <div>
+                                <strong>{proj.name}</strong>
+                                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                                  {proj.service} · {proj.tasksCount} tarefa(s) · {proj.approvedCount}/{proj.designsCount} entrega(s) aprovada(s)
                                 </div>
+                              </div>
+                              <div className="ui-tools">
                                 <button type="button" className="ui-button" onClick={() => navigate(`/projetos/${proj.projectId}`)}>
-                                  <ExternalLink size={14} /> Abrir projeto
+                                  <ExternalLink size={13} /> Abrir projeto
                                 </button>
                               </div>
-                            ))}
+                            </div>
+                          ))}
                         </div>
                       )}
                     </section>
@@ -427,6 +944,97 @@ export function PerformancePage() {
           </>
         )}
       </section>
+
+      {/* Modal: Novo board */}
+      {showNewBoardModal && createPortal(
+        <div className="ds-modal-backdrop" onClick={() => setShowNewBoardModal(false)}>
+          <form className="ds-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateBoard}>
+            <div className="ds-modal__head">
+              <h3>Novo board</h3>
+              <button type="button" className="ui-icon" aria-label="Fechar" onClick={() => setShowNewBoardModal(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <p className="ds-modal__sub">Boards agrupam seus relatórios de performance criativa e notas.</p>
+            <label style={{ display: 'block', marginBottom: 18 }}>
+              <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>Nome *</span>
+              <input
+                autoFocus
+                className="ui-input"
+                style={{ width: '100%' }}
+                placeholder="ex.: Performance semanal"
+                value={newBoardName}
+                onChange={(e) => setNewBoardName(e.target.value)}
+              />
+            </label>
+            <div className="ds-modal__foot">
+              <button type="button" className="ui-button" onClick={() => setShowNewBoardModal(false)}>
+                Cancelar
+              </button>
+              <button type="submit" className="ui-button primary" disabled={!newBoardName.trim()}>
+                Criar board
+              </button>
+            </div>
+          </form>
+        </div>,
+        document.body,
+      )}
+
+      {/* Modal: Criar relatório (3 modelos Superside) */}
+      {showCreateReportModal && createPortal(
+        <div className="ds-modal-backdrop" onClick={() => setShowCreateReportModal(false)}>
+          <div className="ds-modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ds-modal__head" style={{ justifyContent: 'center', position: 'relative' }}>
+              <div style={{ textAlign: 'center' }}>
+                <small style={{ color: '#6b7570', fontSize: 12 }}>Criar relatório</small>
+                <h3 style={{ marginTop: 2 }}>O que você gostaria de fazer?</h3>
+              </div>
+              <button
+                type="button"
+                className="ui-icon"
+                style={{ position: 'absolute', right: 0, top: 0 }}
+                aria-label="Fechar"
+                onClick={() => setShowCreateReportModal(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="perf-report-choices">
+              <button type="button" className="perf-report-choice" onClick={() => handleAddReportBlock('top_performers')}>
+                <div className="perf-report-choice__left">
+                  <span className="perf-report-choice__icon"><Star size={16} /></span>
+                  <div>
+                    <strong>Descobrir top performers</strong>
+                    <small>Encontre seus melhores anúncios, canais e páginas usando qualquer quebra.</small>
+                  </div>
+                </div>
+                <ChevronRight size={16} color="#7b8480" />
+              </button>
+              <button type="button" className="perf-report-choice" onClick={() => handleAddReportBlock('compare_groups')}>
+                <div className="perf-report-choice__left">
+                  <span className="perf-report-choice__icon"><ArrowLeftRight size={16} /></span>
+                  <div>
+                    <strong>Comparar grupos personalizados</strong>
+                    <small>Compare canais de aquisição, formatos criativos ou grupos lado a lado.</small>
+                  </div>
+                </div>
+                <ChevronRight size={16} color="#7b8480" />
+              </button>
+              <button type="button" className="perf-report-choice" onClick={() => handleAddReportBlock('creative_categorization')}>
+                <div className="perf-report-choice__left">
+                  <span className="perf-report-choice__icon"><Sparkles size={16} color="#c026d3" /></span>
+                  <div>
+                    <strong>Categorização criativa</strong>
+                    <small>Separe automaticamente seus criativos em Novos, Vencedores e Fadiga.</small>
+                  </div>
+                </div>
+                <ChevronRight size={16} color="#7b8480" />
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
     </div>
   )
 }
