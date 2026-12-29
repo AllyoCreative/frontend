@@ -388,18 +388,26 @@ export function BrandBrainPage() {
     setTimeout(() => setCopiedHex((curr) => (curr === hex ? null : curr)), 1600)
   }
 
-  const renderBrandCover = (kit: BrandBrainKit, size: 'card' | 'hero' | 'thumb' = 'card') => (
-    <div
-      className={`ss-bb-cover is-${size}`}
-      style={{ background: kit.profile.primaryColor || kit.color || '#1A1FD3' }}
-    >
-      {kit.profile.logoUrl ? (
-        <img src={kit.profile.logoUrl} alt={kit.name} className="ss-bb-cover__img" />
-      ) : (
-        <span className="ss-bb-cover__monogram">{kit.initials}</span>
-      )}
-    </div>
-  )
+  const renderBrandCover = (kit: BrandBrainKit, size: 'card' | 'hero' | 'thumb' = 'card') => {
+    const la = kit.profile.logoAssets
+    const whiteSymbol = la?.symbolWhiteUrl || la?.lockupWhiteUrl
+    const primarySymbol = la?.symbolPrimaryUrl || la?.appIconUrl || la?.faviconUrl || la?.lockupPrimaryUrl || kit.profile.logoUrl
+    // On colored primary background, prefer white variant; if only colored logo exists, render cleanly on light neutral stage so there's never a white rectangle artifact
+    const useColoredBg = Boolean(whiteSymbol || !primarySymbol)
+    const imgSrc = whiteSymbol || primarySymbol
+    return (
+      <div
+        className={`ss-bb-cover is-${size}`}
+        style={{ background: useColoredBg ? (kit.profile.primaryColor || kit.color || '#1A1FD3') : '#ECF1F3' }}
+      >
+        {imgSrc ? (
+          <img src={imgSrc} alt={kit.name} className="ss-bb-cover__img" />
+        ) : (
+          <span className="ss-bb-cover__monogram">{kit.initials}</span>
+        )}
+      </div>
+    )
+  }
 
   const renderSectionChrome = (
     kit: BrandBrainKit,
@@ -468,8 +476,17 @@ export function BrandBrainPage() {
     const iconFolder = kit.folders?.find((f) => /[ií]con/i.test(f.name))
     const illusFolder = kit.folders?.find((f) => /ilustra/i.test(f.name))
 
-    // Palette for WCAG 2.1 contrast matrix (up to 4 core colors)
-    const matrixColors = p.palette.slice(0, 4)
+    const la = p.logoAssets
+    const symbolPrimary = la?.symbolPrimaryUrl || la?.faviconUrl || p.logoUrl
+    const symbolWhite = la?.symbolWhiteUrl
+    const lockupPrimary = la?.lockupPrimaryUrl || p.logoUrl
+    const lockupWhite = la?.lockupWhiteUrl
+
+    // Palette for WCAG 2.1 contrast matrix (up to 6 core colors)
+    const matrixColors = p.palette.slice(0, 6)
+    const brandPalette = p.palette.filter((c) => !c.group || c.group === 'brand')
+    const neutralPalette = p.palette.filter((c) => c.group === 'neutral')
+    const surfaceAndOtherPalette = p.palette.filter((c) => c.group === 'surface' || c.group === 'other')
 
     return (
       <div className="ss-bb-stacked-sections">
@@ -481,28 +498,44 @@ export function BrandBrainPage() {
           false,
           <div className="ss-bb-section-stack">
             <div className="ss-bb-subblock">
-              <h4>Símbolo {kit.name} <span>2</span></h4>
+              <h4>Símbolo {kit.name} <span>{symbolWhite ? 2 : 1}</span></h4>
               <div className="ss-bb-logo-grid">
                 <div className="ss-bb-logo-tile">
                   <div className="ss-bb-logo-tile__stage is-light" style={{ color: p.primaryColor }}>
-                    {p.logoUrl ? <img src={p.logoUrl} alt={kit.name} /> : <strong>{kit.initials}</strong>}
+                    {symbolPrimary ? <img src={symbolPrimary} alt={kit.name} /> : <strong>{kit.initials}</strong>}
                   </div>
                   <footer>
                     <span>Principal</span>
-                    <button type="button" title="Baixar especificação" onClick={() => downloadMarkdown(`${kit.name}-logo.md`, buildSectionMarkdown(kit, 'logo'))}>
-                      <Download size={13} />
-                    </button>
+                    {symbolPrimary ? (
+                      <a href={symbolPrimary} download={`${kit.name.toLowerCase()}-symbol`} title="Baixar símbolo">
+                        <Download size={13} />
+                      </a>
+                    ) : (
+                      <button type="button" title="Baixar especificação" onClick={() => downloadMarkdown(`${kit.name}-logo.md`, buildSectionMarkdown(kit, 'logo'))}>
+                        <Download size={13} />
+                      </button>
+                    )}
                   </footer>
                 </div>
                 <div className="ss-bb-logo-tile">
                   <div className="ss-bb-logo-tile__stage" style={{ background: p.primaryColor, color: '#ffffff' }}>
-                    {p.logoUrl ? <img src={p.logoUrl} alt={kit.name} /> : <strong>{kit.initials}</strong>}
+                    {symbolWhite ? (
+                      <img src={symbolWhite} alt={`${kit.name} branco`} />
+                    ) : (
+                      <strong>{kit.initials}</strong>
+                    )}
                   </div>
                   <footer>
                     <span>Branco</span>
-                    <button type="button" title="Baixar especificação" onClick={() => downloadMarkdown(`${kit.name}-logo.md`, buildSectionMarkdown(kit, 'logo'))}>
-                      <Download size={13} />
-                    </button>
+                    {symbolWhite ? (
+                      <a href={symbolWhite} download={`${kit.name.toLowerCase()}-symbol-white`} title="Baixar símbolo branco">
+                        <Download size={13} />
+                      </a>
+                    ) : (
+                      <button type="button" title="Baixar especificação" onClick={() => downloadMarkdown(`${kit.name}-logo.md`, buildSectionMarkdown(kit, 'logo'))}>
+                        <Download size={13} />
+                      </button>
+                    )}
                   </footer>
                 </div>
               </div>
@@ -513,22 +546,78 @@ export function BrandBrainPage() {
               <div className="ss-bb-logo-grid">
                 <div className="ss-bb-logo-tile">
                   <div className="ss-bb-logo-tile__stage is-light" style={{ color: p.primaryColor }}>
-                    <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
+                    {lockupPrimary ? (
+                      <img src={lockupPrimary} alt={`${kit.name} lockup claro`} />
+                    ) : (
+                      <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
+                    )}
                   </div>
-                  <footer><span>Claro</span></footer>
+                  <footer>
+                    <span>Claro</span>
+                    {lockupPrimary && (
+                      <a href={lockupPrimary} download={`${kit.name.toLowerCase()}-lockup`} title="Baixar lockup claro">
+                        <Download size={13} />
+                      </a>
+                    )}
+                  </footer>
                 </div>
                 <div className="ss-bb-logo-tile">
                   <div className="ss-bb-logo-tile__stage is-dark">
-                    <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
+                    {lockupWhite ? (
+                      <img src={lockupWhite} alt={`${kit.name} lockup escuro`} />
+                    ) : (
+                      <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
+                    )}
                   </div>
-                  <footer><span>Escuro</span></footer>
+                  <footer>
+                    <span>Escuro</span>
+                    {lockupWhite && (
+                      <a href={lockupWhite} download={`${kit.name.toLowerCase()}-lockup-white`} title="Baixar lockup escuro">
+                        <Download size={13} />
+                      </a>
+                    )}
+                  </footer>
                 </div>
               </div>
             </div>
 
+            {(la?.appIconUrl || la?.faviconUrl) && (
+              <div className="ss-bb-subblock">
+                <h4>App icons & Favicons <span>{[la?.appIconUrl, la?.faviconUrl].filter(Boolean).length}</span></h4>
+                <div className="ss-bb-logo-grid">
+                  {la?.appIconUrl && (
+                    <div className="ss-bb-logo-tile">
+                      <div className="ss-bb-logo-tile__stage is-light">
+                        <img src={la.appIconUrl} alt={`${kit.name} app icon`} />
+                      </div>
+                      <footer>
+                        <span>App icon</span>
+                        <a href={la.appIconUrl} download={`${kit.name.toLowerCase()}-app-icon`} title="Baixar app icon">
+                          <Download size={13} />
+                        </a>
+                      </footer>
+                    </div>
+                  )}
+                  {la?.faviconUrl && (
+                    <div className="ss-bb-logo-tile">
+                      <div className="ss-bb-logo-tile__stage is-light">
+                        <img src={la.faviconUrl} alt={`${kit.name} favicon`} />
+                      </div>
+                      <footer>
+                        <span>Favicon</span>
+                        <a href={la.faviconUrl} download={`${kit.name.toLowerCase()}-favicon`} title="Baixar favicon">
+                          <Download size={13} />
+                        </a>
+                      </footer>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             {logoFolder && logoFolder.resources.length > 0 && (
               <div className="ss-bb-subblock">
-                <h4>Arquivos de logo <span>{logoFolder.resources.length}</span></h4>
+                <h4>Arquivos de logo salvos <span>{logoFolder.resources.length}</span></h4>
                 <div className="ss-bb-logo-grid">
                   {logoFolder.resources.map((res) => (
                     <div key={res.id} className="ss-bb-logo-tile">
@@ -559,7 +648,11 @@ export function BrandBrainPage() {
               <div className="ss-bb-logo-grid">
                 <div className="ss-bb-usage-card">
                   <div className="ss-bb-usage-card__top" style={{ background: '#ECF1F3', color: p.primaryColor }}>
-                    <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
+                    {lockupPrimary ? (
+                      <img src={lockupPrimary} alt={kit.name} style={{ maxHeight: 42, maxWidth: '75%', objectFit: 'contain' }} />
+                    ) : (
+                      <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
+                    )}
                   </div>
                   <div className="ss-bb-usage-card__bot">
                     <strong>Principal sobre fundo claro</strong>
@@ -568,13 +661,28 @@ export function BrandBrainPage() {
                 </div>
                 <div className="ss-bb-usage-card">
                   <div className="ss-bb-usage-card__top" style={{ background: '#06074C', color: '#ffffff' }}>
-                    <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
+                    {lockupWhite ? (
+                      <img src={lockupWhite} alt={kit.name} style={{ maxHeight: 42, maxWidth: '75%', objectFit: 'contain' }} />
+                    ) : (
+                      <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
+                    )}
                   </div>
                   <div className="ss-bb-usage-card__bot">
                     <strong>Branco sobre fundo escuro</strong>
                     <small>Alto contraste em fundos institucionais</small>
                   </div>
                 </div>
+                {symbolWhite && (
+                  <div className="ss-bb-usage-card">
+                    <div className="ss-bb-usage-card__top" style={{ background: p.primaryColor, color: '#ffffff' }}>
+                      <img src={symbolWhite} alt={kit.name} style={{ maxHeight: 48, maxWidth: '60%', objectFit: 'contain' }} />
+                    </div>
+                    <div className="ss-bb-usage-card__bot">
+                      <strong>Símbolo branco sobre cor primária</strong>
+                      <small>Assinatura reduzida de alto impacto</small>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
             <div className="ss-bb-two-col">
@@ -597,36 +705,42 @@ export function BrandBrainPage() {
           'Cores',
           false,
           <div className="ss-bb-section-stack">
-            <div className="ss-bb-subblock">
-              <span className="ss-bb-upper-label">CORES DA MARCA</span>
-              <small className="ss-bb-muted-sub">Clique em qualquer cor para copiar o código HEX</small>
-              <div className="ss-bb-fullbleed-swatches">
-                {p.palette.map((c) => {
-                  const fg = autoTextColor(c.hex)
-                  const rgb = hexToRgb(c.hex).join(', ')
-                  return (
-                    <button
-                      key={c.hex + c.name}
-                      type="button"
-                      className="ss-bb-fullbleed-swatch"
-                      style={{ background: c.hex, color: fg }}
-                      onClick={() => copyHex(c.hex)}
-                    >
-                      <div className="ss-bb-fullbleed-swatch__top">
-                        <span>{c.role}</span>
-                      </div>
-                      <div className="ss-bb-fullbleed-swatch__bot">
-                        <strong>{c.name}</strong>
-                        <div className="ss-bb-fullbleed-swatch__codes">
-                          <code>{copiedHex === c.hex ? 'Copiado!' : c.hex.toUpperCase()}</code>
-                          <small>RGB {rgb}</small>
+            {[
+              { label: 'CORES DA MARCA', items: brandPalette.length > 0 ? brandPalette : p.palette },
+              ...(neutralPalette.length > 0 ? [{ label: 'NEUTROS E SUPERFÍCIES', items: neutralPalette }] : []),
+              ...(surfaceAndOtherPalette.length > 0 ? [{ label: 'OUTRAS CORES DO CSS', items: surfaceAndOtherPalette }] : []),
+            ].map((group) => (
+              <div key={group.label} className="ss-bb-subblock">
+                <span className="ss-bb-upper-label">{group.label}</span>
+                <small className="ss-bb-muted-sub">Clique em qualquer cor para copiar o código HEX</small>
+                <div className="ss-bb-fullbleed-swatches">
+                  {group.items.map((c) => {
+                    const fg = autoTextColor(c.hex)
+                    const rgb = hexToRgb(c.hex).join(', ')
+                    return (
+                      <button
+                        key={c.hex + c.name}
+                        type="button"
+                        className="ss-bb-fullbleed-swatch"
+                        style={{ background: c.hex, color: fg }}
+                        onClick={() => copyHex(c.hex)}
+                      >
+                        <div className="ss-bb-fullbleed-swatch__top">
+                          <span>{c.role}</span>
                         </div>
-                      </div>
-                    </button>
-                  )
-                })}
+                        <div className="ss-bb-fullbleed-swatch__bot">
+                          <strong>{c.name}</strong>
+                          <div className="ss-bb-fullbleed-swatch__codes">
+                            <code>{copiedHex === c.hex ? 'Copiado!' : c.hex.toUpperCase()}</code>
+                            <small>RGB {rgb}</small>
+                          </div>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            ))}
           </div>,
         )}
 
@@ -716,6 +830,21 @@ export function BrandBrainPage() {
                 <div className="ss-bb-font-details">
                   <strong>{f.name}</strong>
                   <small>{f.role}</small>
+                  {f.files && f.files.length > 0 && (
+                    <div className="ss-bb-font-files">
+                      {f.files.map((ff) => (
+                        <a
+                          key={ff.fileKey || ff.filename}
+                          href={ff.url || '#'}
+                          download={ff.filename}
+                          className="ss-bb-font-file-chip"
+                        >
+                          <Download size={11} />
+                          <span>{ff.filename}</span>
+                        </a>
+                      ))}
+                    </div>
+                  )}
                   <div className="ss-bb-font-weights">
                     {([
                       ['Regular · 400', 400],
@@ -736,18 +865,38 @@ export function BrandBrainPage() {
             <div className="ss-bb-subblock">
               <h4>Escala tipográfica</h4>
               <div className="ss-bb-type-scale">
-                <div>
-                  <p style={{ fontSize: 36, fontWeight: 600, letterSpacing: '-0.03em' }}>{kit.name}. Presença que permanece.</p>
-                  <small>Display · 600 · 108% · -3%</small>
-                </div>
-                <div>
-                  <p style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em' }}>{p.tagline}</p>
-                  <small>Heading · 600 · 125% · -2%</small>
-                </div>
-                <div>
-                  <p style={{ fontSize: 14, fontWeight: 400 }}>Comunicação clara, direta e consistente em todos os pontos de contato digitais e offline.</p>
-                  <small>Body · 400 · 150%</small>
-                </div>
+                {p.typeScale && p.typeScale.length > 0 ? (
+                  p.typeScale.map((item, idx) => (
+                    <div key={item.label + idx}>
+                      <p
+                        style={{
+                          fontSize: item.sizePx ? Math.min(44, Math.max(14, item.sizePx * 0.72)) : idx === 0 ? 36 : idx === 1 ? 24 : 15,
+                          fontWeight: item.weight || (idx < 2 ? 600 : 400),
+                          letterSpacing: idx < 2 ? '-0.03em' : undefined,
+                          fontFamily: `'${p.fonts[0]?.name || 'Plus Jakarta Sans'}', sans-serif`,
+                        }}
+                      >
+                        {item.sample}
+                      </p>
+                      <small>{item.label}</small>
+                    </div>
+                  ))
+                ) : (
+                  <>
+                    <div>
+                      <p style={{ fontSize: 36, fontWeight: 600, letterSpacing: '-0.03em' }}>{kit.name}. Presença que permanece.</p>
+                      <small>Display · 600 · 108% · -3%</small>
+                    </div>
+                    <div>
+                      <p style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em' }}>{p.tagline}</p>
+                      <small>Heading · 600 · 125% · -2%</small>
+                    </div>
+                    <div>
+                      <p style={{ fontSize: 14, fontWeight: 400 }}>Comunicação clara, direta e consistente em todos os pontos de contato digitais e offline.</p>
+                      <small>Body · 400 · 150%</small>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>,
@@ -863,14 +1012,46 @@ export function BrandBrainPage() {
               <span className="ss-bb-upper-label">POSICIONAMENTO</span>
               <p className="ss-bb-positioning-lead">{s.brandStrategy.positioning}</p>
             </div>
+            {s.brandStrategy.category && (
+              <div className="ss-bb-kv-row">
+                <strong>Categoria</strong>
+                <span>{s.brandStrategy.category}</span>
+              </div>
+            )}
             <div className="ss-bb-kv-row">
               <strong>Missão</strong>
               <span>{s.brandStrategy.mission}</span>
             </div>
+            {s.brandStrategy.taglines && s.brandStrategy.taglines.length > 0 && (
+              <div>
+                <span className="ss-bb-upper-label">TAGLINES & HEADLINES</span>
+                <div className="ss-bb-taglines-grid">
+                  {s.brandStrategy.taglines.map((tg, idx) => (
+                    <div key={tg.text + idx} className="ss-bb-tagline-card">
+                      <small>{tg.context}</small>
+                      <strong>{tg.text}</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {s.brandStrategy.pillarDetails && s.brandStrategy.pillarDetails.length > 0 ? (
+              <div>
+                <span className="ss-bb-upper-label">PILARES</span>
+                <div className="ss-bb-mechanics" style={{ marginTop: 8 }}>
+                  {s.brandStrategy.pillarDetails.map((pd) => (
+                    <div key={pd.title} className="ss-bb-kv-row">
+                      <strong>{pd.title}</strong>
+                      <span>{pd.detail}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <div>
-              <span className="ss-bb-upper-label">PILARES E DIRECIONADORES DE VALOR</span>
+              <span className="ss-bb-upper-label">DIRECIONADORES DE VALOR</span>
               <div className="ss-bb-pillars" style={{ marginTop: 8 }}>
-                {s.brandStrategy.pillars.map((pillar) => (
+                {(s.brandStrategy.valueDrivers?.length ? s.brandStrategy.valueDrivers : s.brandStrategy.pillars).map((pillar) => (
                   <span key={pillar} className="ss-bb-pillar-pill">{pillar}</span>
                 ))}
               </div>
@@ -885,17 +1066,39 @@ export function BrandBrainPage() {
           'Produtos e arquitetura',
           false,
           <div className="ss-bb-section-stack">
-            <div className="ss-bb-check-list">
-              {s.products.map((prod) => (
-                <div key={prod.name} className="ss-bb-check-row">
-                  <span className="ss-bb-check-icon"><Check size={13} /></span>
-                  <div>
-                    <strong>{prod.name}</strong>
-                    <p>{prod.description}</p>
+            <div>
+              <span className="ss-bb-upper-label">SERVIÇOS E PRODUTOS</span>
+              <div className="ss-bb-check-list" style={{ marginTop: 8 }}>
+                {s.products.map((prod) => (
+                  <div key={prod.name} className="ss-bb-check-row">
+                    <span className="ss-bb-check-icon"><Check size={13} /></span>
+                    <div>
+                      <strong>{prod.name}</strong>
+                      <p>{prod.description}</p>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
+            {s.surfaces && s.surfaces.length > 0 && (
+              <div>
+                <span className="ss-bb-upper-label">SUPERFÍCIES E PROGRAMAS</span>
+                <div className="ss-bb-check-list" style={{ marginTop: 8 }}>
+                  {s.surfaces.map((surf) => (
+                    <div key={surf} className="ss-bb-check-row">
+                      <span className="ss-bb-check-icon"><Check size={13} /></span>
+                      <div><strong>{surf}</strong></div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {s.parentCompany && (
+              <div className="ss-bb-note-box">
+                <strong>Ecossistema / Empresa mãe</strong>
+                <p>{s.parentCompany}</p>
+              </div>
+            )}
           </div>,
         )}
 
@@ -909,18 +1112,21 @@ export function BrandBrainPage() {
             <div>
               <span className="ss-bb-upper-label">TRAÇOS DE VOZ</span>
               <div className="ss-bb-trait-pills">
-                {s.toneOfVoice.principles.map((pr) => (
-                  <span key={pr.title}>{pr.title}</span>
+                {(s.toneOfVoice.traits?.length ? s.toneOfVoice.traits : s.toneOfVoice.principles.map((pr) => pr.title)).map((trait) => (
+                  <span key={trait}>{trait}</span>
                 ))}
               </div>
             </div>
-            <div className="ss-bb-mechanics">
-              {s.toneOfVoice.principles.map((pr) => (
-                <div key={pr.title} className="ss-bb-kv-row">
-                  <strong>{pr.title}</strong>
-                  <span>{pr.detail}</span>
-                </div>
-              ))}
+            <div>
+              <span className="ss-bb-upper-label">MECÂNICA DE ESCRITA</span>
+              <div className="ss-bb-mechanics" style={{ marginTop: 8 }}>
+                {s.toneOfVoice.principles.map((pr) => (
+                  <div key={pr.title} className="ss-bb-kv-row">
+                    <strong>{pr.title}</strong>
+                    <span>{pr.detail}</span>
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="ss-bb-note-box">
               <strong>Resumo</strong>

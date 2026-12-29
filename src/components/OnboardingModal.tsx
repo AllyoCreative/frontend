@@ -64,6 +64,7 @@ export function OnboardingModal({ onClose }: { onClose: () => void }) {
   const [website, setWebsite] = useState('')
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [adSpendIdx, setAdSpendIdx] = useState<number | null>(null)
+  const [oauthProviders, setOauthProviders] = useState<Record<string, boolean>>({})
   const [connectedProviders, setConnectedProviders] = useState<string[]>([])
   const [connectingProvider, setConnectingProvider] = useState<string | null>(null)
   const [slideIdx, setSlideIdx] = useState(0)
@@ -75,6 +76,20 @@ export function OnboardingModal({ onClose }: { onClose: () => void }) {
       setCompanyName(workspace.name)
     }
   }, [companyName, workspace?.name])
+
+  useEffect(() => {
+    if (step !== 3) return
+    let active = true
+    api.getDataSourcesOAuthStatus()
+      .then((res) => {
+        if (!active) return
+        const map: Record<string, boolean> = {}
+        for (const p of res.providers || []) map[p.provider] = p.configured
+        setOauthProviders(map)
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [step])
 
   const handleAcceptCompany = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -112,6 +127,10 @@ export function OnboardingModal({ onClose }: { onClose: () => void }) {
 
   const handleConnectChannel = async (provider: string, label: string) => {
     if (connectedProviders.includes(provider) || connectingProvider) return
+    if (!oauthProviders[provider]) {
+      notify(`Integração OAuth oficial com ${label} ainda está em configuração no servidor. Você pode pular esta etapa e conectar depois em Conta → Fontes de dados.`)
+      return
+    }
     setConnectingProvider(provider)
     try {
       await api.connectDataSource({ provider, label, category: 'ads' })
@@ -269,6 +288,7 @@ export function OnboardingModal({ onClose }: { onClose: () => void }) {
               <div className="ss-onb-channel-list">
                 {AD_CHANNELS.map((ch) => {
                   const connected = connectedProviders.includes(ch.provider)
+                  const isOAuthReady = Boolean(oauthProviders[ch.provider])
                   return (
                     <button
                       key={ch.provider}
@@ -283,8 +303,10 @@ export function OnboardingModal({ onClose }: { onClose: () => void }) {
                       </span>
                       {connected ? (
                         <span className="ss-onb-channel-ok"><Check size={14} /> Conectado</span>
-                      ) : (
+                      ) : isOAuthReady ? (
                         <ChevronRight size={15} />
+                      ) : (
+                        <span style={{ fontSize: 11, color: '#6b7280', fontWeight: 500 }}>Em configuração</span>
                       )}
                     </button>
                   )

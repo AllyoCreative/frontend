@@ -143,13 +143,35 @@ export interface BrandBrainSource {
   kind: 'web' | 'style' | 'font' | 'file'
 }
 
+export interface BrandBrainLogoAssets {
+  symbolPrimaryKey?: string
+  symbolPrimaryUrl?: string | null
+  symbolWhiteKey?: string
+  symbolWhiteUrl?: string | null
+  lockupPrimaryKey?: string
+  lockupPrimaryUrl?: string | null
+  lockupWhiteKey?: string
+  lockupWhiteUrl?: string | null
+  appIconKey?: string
+  appIconUrl?: string | null
+  faviconKey?: string
+  faviconUrl?: string | null
+}
+
 export interface BrandBrainProfileData {
   websiteUrl: string
   tagline: string
   primaryColor: string
-  palette: Array<{ name: string; hex: string; role: string }>
+  palette: Array<{ name: string; hex: string; role: string; group?: 'brand' | 'neutral' | 'surface' | 'other' }>
   logoUrl: string | null
-  fonts: Array<{ name: string; role: string; sample: string }>
+  logoAssets?: BrandBrainLogoAssets
+  fonts: Array<{
+    name: string
+    role: string
+    sample: string
+    files?: Array<{ filename: string; fileKey: string; url?: string | null; weight?: string }>
+  }>
+  typeScale?: Array<{ label: string; sample: string; sizePx?: number; weight?: number }>
   logoUsage: {
     dos: string[]
     donts: string[]
@@ -180,12 +202,19 @@ export interface BrandBrainProfileData {
   }>
   strategy: {
     brandStrategy: {
+      category?: string
       mission: string
       positioning: string
+      taglines?: Array<{ context: string; text: string }>
       pillars: string[]
+      pillarDetails?: Array<{ title: string; detail: string }>
+      valueDrivers?: string[]
     }
     products: Array<{ name: string; description: string }>
+    surfaces?: string[]
+    parentCompany?: string
     toneOfVoice: {
+      traits?: string[]
       summary: string
       principles: Array<{ title: string; detail: string }>
     }
@@ -1322,6 +1351,10 @@ export const api = {
   },
 
   // Account Data Sources & Analytics
+  async getDataSourcesOAuthStatus() {
+    return request<{ providers: Array<{ provider: string; label: string; configured: boolean }> }>('/account/data-sources/oauth-status')
+  },
+
   async getDataSources() {
     return request<{ connections: DataSourceConnectionItem[] }>('/account/data-sources')
   },
