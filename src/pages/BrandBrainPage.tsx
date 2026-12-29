@@ -194,6 +194,12 @@ function downloadMarkdown(filename: string, content: string) {
   URL.revokeObjectURL(url)
 }
 
+function isTransparentFriendlyImage(url?: string | null) {
+  if (!url) return false
+  const clean = url.split('?')[0].toLowerCase()
+  return !/\.(jpe?g|bmp)$/.test(clean)
+}
+
 export function BrandBrainPage() {
   const { notify } = useApp()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -433,18 +439,21 @@ export function BrandBrainPage() {
 
   const renderBrandCover = (kit: BrandBrainKit, size: 'card' | 'hero' | 'thumb' = 'card') => {
     const la = kit.profile.logoAssets
-    const whiteSymbol = la?.symbolWhiteUrl || la?.lockupWhiteUrl
+    const nativeWhite = la?.symbolWhiteUrl || la?.lockupWhiteUrl
     const primarySymbol = la?.symbolPrimaryUrl || la?.appIconUrl || la?.faviconUrl || la?.lockupPrimaryUrl || kit.profile.logoUrl
-    // On colored primary background, prefer white variant; if only colored logo exists, render cleanly on light neutral stage so there's never a white rectangle artifact
-    const useColoredBg = Boolean(whiteSymbol || !primarySymbol)
-    const imgSrc = whiteSymbol || primarySymbol
+    const canInvertToWhite = !nativeWhite && isTransparentFriendlyImage(primarySymbol)
+    const imgSrc = nativeWhite || primarySymbol
     return (
       <div
         className={`ss-bb-cover is-${size}`}
-        style={{ background: useColoredBg ? (kit.profile.primaryColor || kit.color || '#1A1FD3') : '#ECF1F3' }}
+        style={{ background: kit.profile.primaryColor || kit.color || '#1A1FD3' }}
       >
         {imgSrc ? (
-          <img src={imgSrc} alt={kit.name} className="ss-bb-cover__img" />
+          <img
+            src={imgSrc}
+            alt={kit.name}
+            className={`ss-bb-cover__img${canInvertToWhite ? ' is-auto-white' : ''}`}
+          />
         ) : (
           <span className="ss-bb-cover__monogram">{kit.initials}</span>
         )}
@@ -522,8 +531,10 @@ export function BrandBrainPage() {
     const la = p.logoAssets
     const symbolPrimary = la?.symbolPrimaryUrl || la?.faviconUrl || p.logoUrl
     const symbolWhite = la?.symbolWhiteUrl
+    const canAutoWhiteSymbol = !symbolWhite && isTransparentFriendlyImage(symbolPrimary)
     const lockupPrimary = la?.lockupPrimaryUrl || p.logoUrl
     const lockupWhite = la?.lockupWhiteUrl
+    const canAutoWhiteLockup = !lockupWhite && isTransparentFriendlyImage(lockupPrimary)
 
     // Palette for WCAG 2.1 contrast matrix (up to 6 core colors)
     const matrixColors = p.palette.slice(0, 6)
@@ -541,10 +552,10 @@ export function BrandBrainPage() {
           false,
           <div className="ss-bb-section-stack">
             <div className="ss-bb-subblock">
-              <h4>Símbolo {kit.name} <span>{symbolWhite ? 2 : 1}</span></h4>
+              <h4>Símbolo {kit.name} <span>{symbolWhite || canAutoWhiteSymbol ? 2 : 1}</span></h4>
               <div className="ss-bb-logo-grid">
                 <div className="ss-bb-logo-tile">
-                  <div className="ss-bb-logo-tile__stage is-light" style={{ color: p.primaryColor }}>
+                  <div className="ss-bb-logo-tile__stage is-light is-symbol" style={{ color: p.primaryColor }}>
                     {symbolPrimary ? <img src={symbolPrimary} alt={kit.name} /> : <strong>{kit.initials}</strong>}
                   </div>
                   <footer>
@@ -561,17 +572,19 @@ export function BrandBrainPage() {
                   </footer>
                 </div>
                 <div className="ss-bb-logo-tile">
-                  <div className="ss-bb-logo-tile__stage" style={{ background: p.primaryColor, color: '#ffffff' }}>
+                  <div className="ss-bb-logo-tile__stage is-symbol" style={{ background: p.primaryColor, color: '#ffffff' }}>
                     {symbolWhite ? (
                       <img src={symbolWhite} alt={`${kit.name} branco`} />
+                    ) : canAutoWhiteSymbol && symbolPrimary ? (
+                      <img src={symbolPrimary} alt={`${kit.name} branco (sugestão)`} className="is-auto-white" />
                     ) : (
                       <strong>{kit.initials}</strong>
                     )}
                   </div>
                   <footer>
-                    <span>Branco</span>
-                    {symbolWhite ? (
-                      <a href={symbolWhite} download={`${kit.name.toLowerCase()}-symbol-white`} title="Baixar símbolo branco">
+                    <span>{symbolWhite ? 'Branco' : canAutoWhiteSymbol ? 'Branco (sugestão)' : 'Branco'}</span>
+                    {symbolWhite || symbolPrimary ? (
+                      <a href={symbolWhite || symbolPrimary!} download={`${kit.name.toLowerCase()}-symbol-white`} title="Baixar símbolo">
                         <Download size={13} />
                       </a>
                     ) : (
@@ -588,7 +601,7 @@ export function BrandBrainPage() {
               <h4>Lockups <span>2</span></h4>
               <div className="ss-bb-logo-grid">
                 <div className="ss-bb-logo-tile">
-                  <div className="ss-bb-logo-tile__stage is-light" style={{ color: p.primaryColor }}>
+                  <div className="ss-bb-logo-tile__stage is-light is-lockup" style={{ color: p.primaryColor }}>
                     {lockupPrimary ? (
                       <img src={lockupPrimary} alt={`${kit.name} lockup claro`} />
                     ) : (
@@ -605,17 +618,19 @@ export function BrandBrainPage() {
                   </footer>
                 </div>
                 <div className="ss-bb-logo-tile">
-                  <div className="ss-bb-logo-tile__stage is-dark">
+                  <div className="ss-bb-logo-tile__stage is-dark is-lockup">
                     {lockupWhite ? (
                       <img src={lockupWhite} alt={`${kit.name} lockup escuro`} />
+                    ) : canAutoWhiteLockup && lockupPrimary ? (
+                      <img src={lockupPrimary} alt={`${kit.name} lockup escuro (sugestão)`} className="is-auto-white" />
                     ) : (
                       <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
                     )}
                   </div>
                   <footer>
-                    <span>Escuro</span>
-                    {lockupWhite && (
-                      <a href={lockupWhite} download={`${kit.name.toLowerCase()}-lockup-white`} title="Baixar lockup escuro">
+                    <span>{lockupWhite ? 'Escuro' : canAutoWhiteLockup ? 'Escuro (sugestão)' : 'Escuro'}</span>
+                    {(lockupWhite || lockupPrimary) && (
+                      <a href={lockupWhite || lockupPrimary!} download={`${kit.name.toLowerCase()}-lockup-white`} title="Baixar lockup escuro">
                         <Download size={13} />
                       </a>
                     )}
@@ -706,6 +721,8 @@ export function BrandBrainPage() {
                   <div className="ss-bb-usage-card__top" style={{ background: '#06074C', color: '#ffffff' }}>
                     {lockupWhite ? (
                       <img src={lockupWhite} alt={kit.name} style={{ maxHeight: 42, maxWidth: '75%', objectFit: 'contain' }} />
+                    ) : canAutoWhiteLockup && lockupPrimary ? (
+                      <img src={lockupPrimary} alt={kit.name} className="is-auto-white" style={{ maxHeight: 42, maxWidth: '75%', objectFit: 'contain' }} />
                     ) : (
                       <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
                     )}
@@ -715,10 +732,15 @@ export function BrandBrainPage() {
                     <small>Alto contraste em fundos institucionais</small>
                   </div>
                 </div>
-                {symbolWhite && (
+                {(symbolWhite || canAutoWhiteSymbol) && (
                   <div className="ss-bb-usage-card">
                     <div className="ss-bb-usage-card__top" style={{ background: p.primaryColor, color: '#ffffff' }}>
-                      <img src={symbolWhite} alt={kit.name} style={{ maxHeight: 48, maxWidth: '60%', objectFit: 'contain' }} />
+                      <img
+                        src={symbolWhite || symbolPrimary!}
+                        alt={kit.name}
+                        className={!symbolWhite && canAutoWhiteSymbol ? 'is-auto-white' : undefined}
+                        style={{ maxHeight: 48, maxWidth: '60%', objectFit: 'contain' }}
+                      />
                     </div>
                     <div className="ss-bb-usage-card__bot">
                       <strong>Símbolo branco sobre cor primária</strong>
