@@ -4,7 +4,7 @@ import { Logo } from '../components/Logo'
 import { ONBOARDING_PENDING_KEY } from '../components/OnboardingModal'
 import { api } from '../services/api'
 
-type LoginStep = 'identity' | 'signup' | 'code' | 'welcome'
+type LoginStep = 'identity' | 'signup' | 'forgot' | 'reset' | 'code' | 'welcome'
 
 const EMPTY_CODE = ['', '', '', '', '', '']
 const STEP_EXIT_MS = 320
@@ -21,13 +21,16 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
   const [signupName, setSignupName] = useState('')
   const [signupPassword, setSignupPassword] = useState('')
   const [signupTerms, setSignupTerms] = useState(false)
+  const [resetCode, setResetCode] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmNewPassword, setConfirmNewPassword] = useState('')
   const [isSignupFlow, setIsSignupFlow] = useState(false)
   const [code, setCode] = useState(EMPTY_CODE)
 
   useEffect(() => {
     api.getAuthProviders().then((res) => {
       if (res.googleClientId) setGoogleClientId(res.googleClientId)
-    }).catch(() => {})
+    }).catch(() => { })
   }, [])
   const [isLeaving, setIsLeaving] = useState(false)
   const [isLaunching, setIsLaunching] = useState(false)
@@ -61,6 +64,54 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
       changeStep('welcome')
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : 'E-mail ou senha incorretos.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleRequestPasswordReset = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const cleanEmail = identity.trim().toLowerCase()
+    if (!cleanEmail || loading) return
+    setErrorMessage(null)
+    setLoading(true)
+    try {
+      const res = await api.requestPasswordReset(cleanEmail)
+      if (res.debugCode) setSentCodeHint(res.debugCode)
+      setResetCode('')
+      setNewPassword('')
+      setConfirmNewPassword('')
+      changeStep('reset')
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'Não foi possível enviar o código.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleConfirmPasswordReset = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const cleanEmail = identity.trim().toLowerCase()
+    if (!cleanEmail || resetCode.trim().length !== 6 || !newPassword || loading) return
+    if (newPassword.length < 8) {
+      setErrorMessage('A nova senha deve ter pelo menos 8 caracteres.')
+      return
+    }
+    if (newPassword !== confirmNewPassword) {
+      setErrorMessage('As senhas não conferem.')
+      return
+    }
+    setErrorMessage(null)
+    setLoading(true)
+    try {
+      await api.confirmPasswordReset({
+        email: cleanEmail,
+        code: resetCode.trim(),
+        newPassword,
+      })
+      changeStep('welcome')
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'Código inválido ou expirado.')
     } finally {
       setLoading(false)
     }
@@ -308,6 +359,21 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
               />
             </label>
 
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -4, marginBottom: 4 }}>
+              <button
+                type="button"
+                className="ss-signup-foot-link"
+                style={{ fontSize: 12.5, background: 'none', border: 0, padding: 0, color: '#5c6662', textDecoration: 'underline', cursor: 'pointer' }}
+                onClick={() => {
+                  setErrorMessage(null)
+                  setSentCodeHint(null)
+                  changeStep('forgot')
+                }}
+              >
+                Esqueci minha senha
+              </button>
+            </div>
+
             {errorMessage && (
               <p className="ss-auth-error">{errorMessage}</p>
             )}
@@ -330,6 +396,135 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
                 }}
               >
                 Criar uma
+              </button>
+            </p>
+          </form>
+        )}
+
+        {step === 'forgot' && (
+          <form
+            className={`ss-auth-modal auth-step-enter ${isLeaving ? 'auth-step-leave' : ''}`}
+            onSubmit={handleRequestPasswordReset}
+          >
+            <h2>Redefinir senha</h2>
+            <p className="ss-signup-sub">Informe seu e-mail para receber um código de 6 dígitos e criar uma nova senha.</p>
+
+            <label className="ss-onb-field" htmlFor="forgot-email">
+              <span>E-mail</span>
+              <input
+                id="forgot-email"
+                type="email"
+                value={identity}
+                onChange={(event) => setIdentity(event.target.value)}
+                placeholder="Digite seu e-mail"
+                autoComplete="email"
+                required
+                disabled={loading}
+              />
+            </label>
+
+            {errorMessage && <p className="ss-auth-error">{errorMessage}</p>}
+
+            <button
+              type="submit"
+              className="ss-onb-btn-primary ss-onb-btn-full"
+              disabled={!identity.trim() || isLeaving || loading}
+            >
+              {loading ? 'Enviando código...' : 'Enviar código'}
+            </button>
+
+            <p className="ss-signup-foot">
+              Lembrou a senha?{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMessage(null)
+                  changeStep('identity')
+                }}
+              >
+                Voltar ao login
+              </button>
+            </p>
+          </form>
+        )}
+
+        {step === 'reset' && (
+          <form
+            className={`ss-auth-modal auth-step-enter ${isLeaving ? 'auth-step-leave' : ''}`}
+            onSubmit={handleConfirmPasswordReset}
+          >
+            <h2>Criar nova senha</h2>
+            <p className="ss-signup-sub">
+              Enviamos um código de 6 dígitos para <strong>{identity.trim()}</strong>.
+            </p>
+            {sentCodeHint && (
+              <p className="ss-signup-sub" style={{ color: '#1c3d32', fontWeight: 600 }}>
+                Código (dev): {sentCodeHint}
+              </p>
+            )}
+
+            <label className="ss-onb-field" htmlFor="reset-code">
+              <span>Código de 6 dígitos</span>
+              <input
+                id="reset-code"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={resetCode}
+                onChange={(event) => setResetCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                required
+                disabled={loading}
+              />
+            </label>
+
+            <label className="ss-onb-field" htmlFor="reset-new-password">
+              <span>Nova senha (mínimo 8 caracteres)</span>
+              <input
+                id="reset-new-password"
+                type="password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                placeholder="Digite a nova senha"
+                autoComplete="new-password"
+                required
+                disabled={loading}
+              />
+            </label>
+
+            <label className="ss-onb-field" htmlFor="reset-confirm-password">
+              <span>Confirmar nova senha</span>
+              <input
+                id="reset-confirm-password"
+                type="password"
+                value={confirmNewPassword}
+                onChange={(event) => setConfirmNewPassword(event.target.value)}
+                placeholder="Repita a nova senha"
+                autoComplete="new-password"
+                required
+                disabled={loading}
+              />
+            </label>
+
+            {errorMessage && <p className="ss-auth-error">{errorMessage}</p>}
+
+            <button
+              type="submit"
+              className="ss-onb-btn-primary ss-onb-btn-full"
+              disabled={resetCode.trim().length !== 6 || newPassword.length < 8 || isLeaving || loading}
+            >
+              {loading ? 'Salvando...' : 'Salvar nova senha e entrar'}
+            </button>
+
+            <p className="ss-signup-foot">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMessage(null)
+                  changeStep('forgot')
+                }}
+              >
+                Reenviar código
               </button>
             </p>
           </form>

@@ -751,6 +751,27 @@ export const api = {
     return res
   },
 
+  async requestPasswordReset(email: string) {
+    return request<{ success: boolean; message: string; debugCode?: string }>('/auth/password-reset/request', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+  },
+
+  async confirmPasswordReset(data: { email: string; code: string; newPassword: string }) {
+    const res = await request<{
+      success: boolean
+      token: string
+      user: UserSummary
+      workspace: WorkspaceSummary
+    }>('/auth/password-reset/confirm', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+    if (res.token) setAuthToken(res.token)
+    return res
+  },
+
   async loginWithGoogle(credential: string, allowSignup = false) {
     const res = await request<{
       success: boolean
