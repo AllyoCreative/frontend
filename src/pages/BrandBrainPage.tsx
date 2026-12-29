@@ -619,31 +619,25 @@ export function BrandBrainPage() {
                     )}
                   </footer>
                 </div>
-                <div className="ss-bb-logo-tile">
-                  <div className="ss-bb-logo-tile__stage is-symbol" style={{ background: p.primaryColor, color: '#ffffff' }}>
-                    {symbolWhite ? (
-                      <img src={symbolWhite} alt={`${kit.name} branco`} />
-                    ) : canAutoWhiteSymbol && symbolPrimary ? (
-                      <img src={symbolPrimary} alt={`${kit.name} branco (sugestão)`} className="is-auto-white" />
-                    ) : la?.symbolHasOwnBackground && symbolPrimary ? (
-                      <img src={symbolPrimary} alt={`${kit.name} sobre cor primária`} />
-                    ) : (
-                      <strong>{kit.initials}</strong>
-                    )}
+                {(symbolWhite || canAutoWhiteSymbol) && (
+                  <div className="ss-bb-logo-tile">
+                    <div className="ss-bb-logo-tile__stage is-symbol" style={{ background: p.primaryColor, color: '#ffffff' }}>
+                      {symbolWhite ? (
+                        <img src={symbolWhite} alt={`${kit.name} branco`} />
+                      ) : (
+                        <img src={symbolPrimary!} alt={`${kit.name} branco (sugestão)`} className="is-auto-white" />
+                      )}
+                    </div>
+                    <footer>
+                      <span>{symbolWhite ? 'Branco' : 'Branco (sugestão)'}</span>
+                      {(symbolWhite || symbolPrimary) && (
+                        <a href={symbolWhite || symbolPrimary!} download={`${kit.name.toLowerCase()}-symbol-white`} title="Baixar símbolo branco">
+                          <Download size={13} />
+                        </a>
+                      )}
+                    </footer>
                   </div>
-                  <footer>
-                    <span>{symbolWhite ? 'Branco' : canAutoWhiteSymbol ? 'Branco (sugestão)' : 'Branco'}</span>
-                    {symbolWhite || symbolPrimary ? (
-                      <a href={symbolWhite || symbolPrimary!} download={`${kit.name.toLowerCase()}-symbol-white`} title="Baixar símbolo">
-                        <Download size={13} />
-                      </a>
-                    ) : (
-                      <button type="button" title="Baixar especificação" onClick={() => downloadMarkdown(`${kit.name}-logo.md`, buildSectionMarkdown(kit, 'logo'))}>
-                        <Download size={13} />
-                      </button>
-                    )}
-                  </footer>
-                </div>
+                )}
               </div>
             </div>
 
