@@ -97,6 +97,28 @@ function relativeUpdated(iso?: string | null) {
   return `Atualizado em ${new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}`
 }
 
+function buildColorScale(hex: string): string[] {
+  const [r, g, b] = hexToRgb(hex)
+  const mix = (tr: number, tg: number, tb: number, t: number) => {
+    const nr = Math.round(r + (tr - r) * t)
+    const ng = Math.round(g + (tg - g) * t)
+    const nb = Math.round(b + (tb - b) * t)
+    return `#${[nr, ng, nb].map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('').toUpperCase()}`
+  }
+  return [
+    mix(255, 255, 255, 0.9),
+    mix(255, 255, 255, 0.74),
+    mix(255, 255, 255, 0.54),
+    mix(255, 255, 255, 0.34),
+    mix(255, 255, 255, 0.16),
+    mix(r, g, b, 0),
+    mix(0, 0, 0, 0.16),
+    mix(0, 0, 0, 0.34),
+    mix(0, 0, 0, 0.54),
+    mix(0, 0, 0, 0.72),
+  ]
+}
+
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '').trim()
   const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '0').slice(0, 6)
@@ -820,36 +842,48 @@ export function BrandBrainPage() {
           false,
           <div className="ss-bb-section-stack">
             {[
-              { label: 'CORES DA MARCA', items: brandPalette.length > 0 ? brandPalette : p.palette },
-              ...(neutralPalette.length > 0 ? [{ label: 'NEUTROS E SUPERFÍCIES', items: neutralPalette }] : []),
-              ...(surfaceAndOtherPalette.length > 0 ? [{ label: 'OUTRAS CORES DO CSS', items: surfaceAndOtherPalette }] : []),
+              { label: 'CORES DA MARCA', isPrimaryGroup: true, items: brandPalette.length > 0 ? brandPalette : p.palette },
+              ...(neutralPalette.length > 0 ? [{ label: 'NEUTROS', isPrimaryGroup: false, items: neutralPalette }] : []),
+              ...(surfaceAndOtherPalette.length > 0 ? [{ label: 'OUTRAS CORES', isPrimaryGroup: false, items: surfaceAndOtherPalette }] : []),
             ].map((group) => (
               <div key={group.label} className="ss-bb-subblock">
                 <span className="ss-bb-upper-label">{group.label}</span>
-                <small className="ss-bb-muted-sub">Clique em qualquer cor para copiar o código HEX</small>
                 <div className="ss-bb-fullbleed-swatches">
-                  {group.items.map((c) => {
+                  {group.items.map((c, idx) => {
                     const fg = autoTextColor(c.hex)
-                    const rgb = hexToRgb(c.hex).join(', ')
+                    const rgb = hexToRgb(c.hex).join(' ')
+                    const showRamp = group.isPrimaryGroup && idx === 0
                     return (
-                      <button
-                        key={c.hex + c.name}
-                        type="button"
-                        className="ss-bb-fullbleed-swatch"
-                        style={{ background: c.hex, color: fg }}
-                        onClick={() => copyHex(c.hex)}
-                      >
-                        <div className="ss-bb-fullbleed-swatch__top">
-                          <span>{c.role}</span>
-                        </div>
-                        <div className="ss-bb-fullbleed-swatch__bot">
-                          <strong>{c.name}</strong>
+                      <div key={c.hex + c.name} className="ss-bb-swatch-cell">
+                        <button
+                          type="button"
+                          className="ss-bb-fullbleed-swatch"
+                          style={{ background: c.hex, color: fg }}
+                          title={`${c.name} (${c.hex.toUpperCase()}) — clique para copiar`}
+                          onClick={() => copyHex(c.hex)}
+                        >
+                          <span className="ss-bb-fullbleed-swatch__name">{c.name}</span>
                           <div className="ss-bb-fullbleed-swatch__codes">
                             <code>{copiedHex === c.hex ? 'Copiado!' : c.hex.toUpperCase()}</code>
                             <small>RGB {rgb}</small>
                           </div>
-                        </div>
-                      </button>
+                        </button>
+                        {showRamp && (
+                          <div className="ss-bb-color-ramp" aria-label={`Escala tonal de ${c.name}`}>
+                            {buildColorScale(c.hex).map((shadeHex, step) => (
+                              <button
+                                key={step}
+                                type="button"
+                                style={{ background: shadeHex, color: autoTextColor(shadeHex) }}
+                                title={`${c.name} ${step} · ${shadeHex}`}
+                                onClick={() => copyHex(shadeHex)}
+                              >
+                                {step}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     )
                   })}
                 </div>
