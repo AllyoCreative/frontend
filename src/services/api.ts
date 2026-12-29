@@ -148,10 +148,12 @@ export interface BrandBrainLogoAssets {
   symbolPrimaryUrl?: string | null
   symbolWhiteKey?: string
   symbolWhiteUrl?: string | null
+  symbolHasOwnBackground?: boolean
   lockupPrimaryKey?: string
   lockupPrimaryUrl?: string | null
   lockupWhiteKey?: string
   lockupWhiteUrl?: string | null
+  lockupHasOwnBackground?: boolean
   appIconKey?: string
   appIconUrl?: string | null
   faviconKey?: string

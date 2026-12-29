@@ -9283,6 +9283,7 @@ div.balance-disclosure {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 20px;
   overflow: hidden;
   color: #ffffff;
 }
@@ -9292,11 +9293,14 @@ div.balance-disclosure {
   aspect-ratio: auto;
   flex-shrink: 0;
   border-radius: 12px;
+  padding: 16px;
 }
 
 .ss-bb-cover__img {
-  max-width: 62%;
-  max-height: 62%;
+  width: auto;
+  height: auto;
+  max-width: 58%;
+  max-height: 58%;
   object-fit: contain;
 }
 

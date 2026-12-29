@@ -441,7 +441,8 @@ export function BrandBrainPage() {
     const la = kit.profile.logoAssets
     const nativeWhite = la?.symbolWhiteUrl || la?.lockupWhiteUrl
     const primarySymbol = la?.symbolPrimaryUrl || la?.appIconUrl || la?.faviconUrl || la?.lockupPrimaryUrl || kit.profile.logoUrl
-    const canInvertToWhite = !nativeWhite && isTransparentFriendlyImage(primarySymbol)
+    const hasOwnBg = Boolean(la?.symbolHasOwnBackground || la?.lockupHasOwnBackground)
+    const canInvertToWhite = !nativeWhite && !hasOwnBg && isTransparentFriendlyImage(primarySymbol)
     const imgSrc = nativeWhite || primarySymbol
     return (
       <div
@@ -531,10 +532,10 @@ export function BrandBrainPage() {
     const la = p.logoAssets
     const symbolPrimary = la?.symbolPrimaryUrl || la?.faviconUrl || p.logoUrl
     const symbolWhite = la?.symbolWhiteUrl
-    const canAutoWhiteSymbol = !symbolWhite && isTransparentFriendlyImage(symbolPrimary)
+    const canAutoWhiteSymbol = !symbolWhite && !la?.symbolHasOwnBackground && isTransparentFriendlyImage(symbolPrimary)
     const lockupPrimary = la?.lockupPrimaryUrl || p.logoUrl
     const lockupWhite = la?.lockupWhiteUrl
-    const canAutoWhiteLockup = !lockupWhite && isTransparentFriendlyImage(lockupPrimary)
+    const canAutoWhiteLockup = !lockupWhite && !la?.lockupHasOwnBackground && isTransparentFriendlyImage(lockupPrimary)
 
     // Palette for WCAG 2.1 contrast matrix (up to 6 core colors)
     const matrixColors = p.palette.slice(0, 6)
@@ -577,6 +578,8 @@ export function BrandBrainPage() {
                       <img src={symbolWhite} alt={`${kit.name} branco`} />
                     ) : canAutoWhiteSymbol && symbolPrimary ? (
                       <img src={symbolPrimary} alt={`${kit.name} branco (sugestão)`} className="is-auto-white" />
+                    ) : la?.symbolHasOwnBackground && symbolPrimary ? (
+                      <img src={symbolPrimary} alt={`${kit.name} sobre cor primária`} />
                     ) : (
                       <strong>{kit.initials}</strong>
                     )}
@@ -623,6 +626,8 @@ export function BrandBrainPage() {
                       <img src={lockupWhite} alt={`${kit.name} lockup escuro`} />
                     ) : canAutoWhiteLockup && lockupPrimary ? (
                       <img src={lockupPrimary} alt={`${kit.name} lockup escuro (sugestão)`} className="is-auto-white" />
+                    ) : la?.lockupHasOwnBackground && lockupPrimary ? (
+                      <img src={lockupPrimary} alt={`${kit.name} sobre fundo escuro`} />
                     ) : (
                       <span className="ss-bb-lockup-word">{kit.name.toLowerCase()}</span>
                     )}
