@@ -635,6 +635,17 @@ export interface WorkspaceLoopItem {
   runs: LoopRunItem[]
 }
 
+export interface DataSourceProviderStatus {
+  provider: string
+  label: string
+  category: 'ads' | 'analytics'
+  group: 'ads' | 'third_party'
+  authType: 'oauth' | 'api_key'
+  configured: boolean
+  callbackUrl?: string
+  missingEnvHint?: string
+}
+
 export interface DataSourceConnectionItem {
   id: string
   provider: string
@@ -642,9 +653,21 @@ export interface DataSourceConnectionItem {
   category: string
   status: string
   mode: string
-  config: string
+  config?: string
   lastSyncAt?: string | null
   updatedAt: string
+  accountEmail?: string
+  selectedAccountId?: string
+  selectedAccountName?: string
+  availableAccounts?: Array<{ id: string; name: string; extra?: string }>
+  metricsSummary?: {
+    periodLabel: string
+    syncedAt: string
+    headline: string
+    kpis: Array<{ label: string; value: string }>
+    topChannels?: Array<{ name: string; sessions: number; sharePct: number }>
+    topPages?: Array<{ path: string; title: string; views: number }>
+  } | null
 }
 
 export interface PerformanceOverviewResponse {
@@ -1386,7 +1409,28 @@ export const api = {
 
   // Account Data Sources & Analytics
   async getDataSourcesOAuthStatus() {
-    return request<{ providers: Array<{ provider: string; label: string; configured: boolean }> }>('/account/data-sources/oauth-status')
+    return request<{ providers: DataSourceProviderStatus[] }>('/account/data-sources/oauth-status')
+  },
+
+  async startDataSourceOAuth(provider: string, returnPath = '/conta?tab=fontes') {
+    return request<{ authUrl: string }>(`/account/data-sources/oauth/${encodeURIComponent(provider)}/start`, {
+      method: 'POST',
+      body: JSON.stringify({ returnPath }),
+    })
+  },
+
+  async connectApiKeyDataSource(data: { provider: 'northbeam' | 'appsflyer'; apiKey: string; clientId?: string }) {
+    return request<DataSourceConnectionItem>('/account/data-sources/api-key', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  async syncDataSource(id: string, accountId?: string) {
+    return request<DataSourceConnectionItem>(`/account/data-sources/${id}/sync`, {
+      method: 'POST',
+      body: JSON.stringify(accountId ? { accountId } : {}),
+    })
   },
 
   async getDataSources() {

@@ -217,6 +217,16 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
 
   // Data & sub-view UI states
   const [dataSources, setDataSources] = useState<DataSourceConnectionItem[]>([])
+  const [oauthProviders, setOauthProviders] = useState<Array<{
+    provider: string
+    label: string
+    category: 'ads' | 'analytics'
+    group: 'ads' | 'third_party'
+    authType: 'oauth' | 'api_key'
+    configured: boolean
+    missingEnvHint?: string
+  }>>([])
+  const [syncingSourceId, setSyncingSourceId] = useState<string | null>(null)
   const [analytics, setAnalytics] = useState<AccountAnalyticsSummary | null>(null)
   const [connectingProvider, setConnectingProvider] = useState<string | null>(null)
 
@@ -326,14 +336,34 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   )
 
   useEffect(() => {
+    const connected = searchParams.get('connected')
+    const oauthErr = searchParams.get('oauth_error')
+    if (connected) {
+      notify(`Fonte ${connected} conectada e sincronizada com sucesso!`)
+      const next = new URLSearchParams(searchParams)
+      next.delete('connected')
+      setSearchParams(next, { replace: true })
+    } else if (oauthErr) {
+      notify(`Erro ao conectar fonte: ${oauthErr}`)
+      const next = new URLSearchParams(searchParams)
+      next.delete('oauth_error')
+      setSearchParams(next, { replace: true })
+    }
+  }, [notify, searchParams, setSearchParams])
+
+  useEffect(() => {
     if (tab !== 'fontes' && tab !== 'integracoes' && tab !== 'analytics' && tab !== 'uso') return
     let active = true
     if (tab === 'fontes' || tab === 'integracoes') {
-      api.getDataSources().then((res) => {
-        if (active) setDataSources(res.connections || [])
-      }).catch(() => {
-        if (active) setDataSources([])
-      })
+      Promise.all([api.getDataSources(), api.getDataSourcesOAuthStatus()])
+        .then(([dsRes, statusRes]) => {
+          if (!active) return
+          setDataSources(dsRes.connections || [])
+          setOauthProviders(statusRes.providers || [])
+        })
+        .catch(() => {
+          if (active) setDataSources([])
+        })
     } else if (tab === 'analytics' || tab === 'uso') {
       api.getAccountAnalytics().then((res) => {
         if (active) setAnalytics(res)
@@ -343,6 +373,53 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
     }
     return () => { active = false }
   }, [tab])
+
+  const handleConnectLiveSource = async (provider: string, label: string, authType: 'oauth' | 'api_key', configured: boolean, missingEnvHint?: string) => {
+    if (authType === 'api_key' && (provider === 'northbeam' || provider === 'appsflyer')) {
+      const apiKey = window.prompt(`Cole a API Key da sua conta ${label}:`)?.trim()
+      if (!apiKey) return
+      const clientId = window.prompt(`ID da conta / App ID ${label} (opcional):`)?.trim() || undefined
+      setConnectingProvider(provider)
+      try {
+        await api.connectApiKeyDataSource({ provider, apiKey, clientId })
+        const res = await api.getDataSources()
+        setDataSources(res.connections || [])
+        notify(`${label} conectado com sucesso.`)
+      } catch (err) {
+        notify(err instanceof Error ? err.message : `Não foi possível conectar ${label}.`)
+      } finally {
+        setConnectingProvider(null)
+      }
+      return
+    }
+
+    if (!configured) {
+      notify(missingEnvHint || `${label} ainda precisa de credenciais OAuth configuradas no backend.`)
+      return
+    }
+
+    setConnectingProvider(provider)
+    try {
+      const { authUrl } = await api.startDataSourceOAuth(provider, '/conta?tab=fontes')
+      window.location.href = authUrl
+    } catch (err) {
+      notify(err instanceof Error ? err.message : `Não foi possível iniciar OAuth de ${label}.`)
+      setConnectingProvider(null)
+    }
+  }
+
+  const handleSyncSource = async (id: string, label: string, accountId?: string) => {
+    setSyncingSourceId(id)
+    try {
+      const updated = await api.syncDataSource(id, accountId)
+      setDataSources((curr) => curr.map((c) => (c.id === id ? updated : c)))
+      notify(`Dados de ${label} atualizados.`)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : `Não foi possível sincronizar ${label}.`)
+    } finally {
+      setSyncingSourceId(null)
+    }
+  }
 
   useEffect(() => {
     if (!hasOpenModal) return
@@ -738,21 +815,54 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
                   <summary className="ui-button primary">
                     Conectar fonte <ChevronDown size={14} />
                   </summary>
-                  <div className="ui-menu">
-                    {[
-                      { provider: 'meta-ads', label: 'Meta Ads', category: 'ads' },
-                      { provider: 'google-ads', label: 'Google Ads', category: 'ads' },
-                      { provider: 'linkedin-ads', label: 'LinkedIn Ads', category: 'ads' },
-                      { provider: 'google-analytics', label: 'Google Analytics', category: 'analytics' },
-                    ].map((src) => (
+                  <div className="ui-menu" style={{ minWidth: 230 }}>
+                    <div style={{ padding: '6px 10px 4px', fontSize: 11, fontWeight: 600, color: '#7d8580', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Contas de anúncios
+                    </div>
+                    {(oauthProviders.length > 0
+                      ? oauthProviders.filter((p) => p.group === 'ads')
+                      : [
+                          { provider: 'meta-ads', label: 'Meta', category: 'ads' as const, group: 'ads' as const, authType: 'oauth' as const, configured: false },
+                          { provider: 'tiktok-ads', label: 'TikTok', category: 'ads' as const, group: 'ads' as const, authType: 'oauth' as const, configured: false },
+                          { provider: 'linkedin-ads', label: 'LinkedIn', category: 'ads' as const, group: 'ads' as const, authType: 'oauth' as const, configured: false },
+                          { provider: 'google-ads', label: 'Google', category: 'ads' as const, group: 'ads' as const, authType: 'oauth' as const, configured: false },
+                          { provider: 'reddit-ads', label: 'Reddit', category: 'ads' as const, group: 'ads' as const, authType: 'oauth' as const, configured: false },
+                        ]
+                    ).map((src) => (
                       <button
                         key={src.provider}
                         type="button"
                         disabled={connectingProvider === src.provider}
-                        onClick={() => void handleConnectSandboxSource(src.provider, src.label, src.category)}
+                        onClick={() => void handleConnectLiveSource(src.provider, src.label, src.authType, src.configured, src.missingEnvHint)}
                       >
                         <span>{src.label}</span>
-                        <Plus size={13} />
+                        <span style={{ fontSize: 11, color: src.configured ? '#0f766e' : '#9ca3af' }}>
+                          {connectingProvider === src.provider ? 'Abrindo...' : src.configured ? 'Conectar' : 'Em breve'}
+                        </span>
+                      </button>
+                    ))}
+                    <div style={{ height: 1, background: '#eceeed', margin: '6px 0' }} />
+                    <div style={{ padding: '4px 10px', fontSize: 11, fontWeight: 600, color: '#7d8580', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Terceiros
+                    </div>
+                    {(oauthProviders.length > 0
+                      ? oauthProviders.filter((p) => p.group === 'third_party')
+                      : [
+                          { provider: 'google-analytics', label: 'Google Analytics', category: 'analytics' as const, group: 'third_party' as const, authType: 'oauth' as const, configured: false },
+                          { provider: 'northbeam', label: 'Northbeam', category: 'analytics' as const, group: 'third_party' as const, authType: 'api_key' as const, configured: true },
+                          { provider: 'appsflyer', label: 'AppsFlyer', category: 'analytics' as const, group: 'third_party' as const, authType: 'api_key' as const, configured: true },
+                        ]
+                    ).map((src) => (
+                      <button
+                        key={src.provider}
+                        type="button"
+                        disabled={connectingProvider === src.provider}
+                        onClick={() => void handleConnectLiveSource(src.provider, src.label, src.authType, src.configured, src.missingEnvHint)}
+                      >
+                        <span>{src.label}</span>
+                        <span style={{ fontSize: 11, color: src.configured ? '#0f766e' : '#9ca3af' }}>
+                          {connectingProvider === src.provider ? 'Abrindo...' : src.configured ? 'Conectar' : 'Configurar'}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -1916,17 +2026,67 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
             ) : (
               <section className="page-card" style={{ padding: '6px 20px' }}>
                 {activeDataSources.map((conn) => (
-                  <div className="settings-row" key={conn.id}>
-                    <div>
-                      <strong>{conn.label}</strong>
-                      <small>{conn.mode === 'sandbox' ? 'Sandbox' : conn.mode} · Conectado</small>
+                  <div className="settings-row" key={conn.id} style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      <div>
+                        <strong>{conn.label}</strong>
+                        <small style={{ display: 'block' }}>
+                          {conn.selectedAccountName || conn.accountEmail || (conn.mode === 'sandbox' ? 'Sandbox' : 'Ao vivo')}
+                          {conn.metricsSummary?.headline ? ` · ${conn.metricsSummary.headline}` : ''}
+                        </small>
+                      </div>
+                      <div className="ui-tools">
+                        {conn.availableAccounts && conn.availableAccounts.length > 1 && (
+                          <select
+                            className="ui-input"
+                            style={{ height: 32, padding: '0 8px', fontSize: 12, maxWidth: 220 }}
+                            value={conn.selectedAccountId || ''}
+                            onChange={(e) => void handleSyncSource(conn.id, conn.label, e.target.value)}
+                          >
+                            {conn.availableAccounts.map((acc) => (
+                              <option key={acc.id} value={acc.id}>
+                                {acc.name}{acc.extra ? ` (${acc.extra})` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <span className="ui-badge ui-badge--green">
+                          {conn.mode === 'live' ? 'Conectado · Ao vivo' : `Conectado (${conn.mode})`}
+                        </span>
+                        {conn.mode === 'live' && (conn.provider === 'google-analytics' || conn.provider === 'meta-ads') && (
+                          <button
+                            type="button"
+                            className="ui-button"
+                            disabled={syncingSourceId === conn.id}
+                            onClick={() => void handleSyncSource(conn.id, conn.label)}
+                          >
+                            {syncingSourceId === conn.id ? 'Sincronizando...' : 'Sincronizar'}
+                          </button>
+                        )}
+                        <button type="button" className="ui-button" onClick={() => void handleDisconnectSource(conn.id, conn.label)}>
+                          Desconectar
+                        </button>
+                      </div>
                     </div>
-                    <div className="ui-tools">
-                      <span className="ui-badge ui-badge--green">Conectado ({conn.mode})</span>
-                      <button type="button" className="ui-button" onClick={() => void handleDisconnectSource(conn.id, conn.label)}>
-                        Desconectar
-                      </button>
-                    </div>
+                    {conn.metricsSummary && conn.metricsSummary.kpis.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                        {conn.metricsSummary.kpis.map((kpi) => (
+                          <div
+                            key={kpi.label}
+                            style={{
+                              padding: '6px 10px',
+                              borderRadius: 8,
+                              background: '#f5f7f6',
+                              border: '1px solid #e6eae8',
+                              fontSize: 12,
+                            }}
+                          >
+                            <span style={{ color: '#6b7280', marginRight: 6 }}>{kpi.label}:</span>
+                            <strong>{kpi.value}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </section>
