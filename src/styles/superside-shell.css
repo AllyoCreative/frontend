@@ -14602,7 +14602,58 @@ div.balance-disclosure {
 }
 
 .perf-canvas {
-  max-width: 960px;
+  width: 100%;
+  max-width: none;
+}
+
+.perf-add-content-menu {
+  left: 0 !important;
+  right: auto !important;
+  min-width: 200px;
+}
+
+.perf-insert-before {
+  position: relative;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.perf-canvas-row:hover .perf-insert-before,
+.perf-insert-before:focus-within {
+  opacity: 1;
+}
+
+.perf-insert-before::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: #c2e0cc;
+}
+
+.perf-insert-before button {
+  position: relative;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid #c2e0cc;
+  background: #ffffff;
+  color: #2a4e45;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.perf-insert-before button:hover {
+  background: #2a4e45;
+  border-color: #2a4e45;
+  color: #ffffff;
 }
 
 .perf-canvas-row {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  AlignLeft,
   ArrowLeft,
   ArrowLeftRight,
   ChevronRight,
@@ -202,7 +203,7 @@ export function PerformancePage() {
     )
   }
 
-  const handleAddTextBlock = () => {
+  const handleAddTextBlock = (insertAtIndex?: number) => {
     if (!activeBoard) return
     const block: BoardBlock = {
       id: `blk-${Date.now()}`,
@@ -212,11 +213,16 @@ export function PerformancePage() {
       createdAt: new Date().toISOString(),
     }
     persistBoards((curr) =>
-      curr.map((b) =>
-        b.id === activeBoard.id
-          ? { ...b, blocks: [...b.blocks, block], updatedAt: new Date().toISOString() }
-          : b,
-      ),
+      curr.map((b) => {
+        if (b.id !== activeBoard.id) return b
+        const nextBlocks = [...b.blocks]
+        if (typeof insertAtIndex === 'number') {
+          nextBlocks.splice(insertAtIndex, 0, block)
+        } else {
+          nextBlocks.push(block)
+        }
+        return { ...b, blocks: nextBlocks, updatedAt: new Date().toISOString() }
+      }),
     )
   }
 
@@ -740,7 +746,7 @@ export function PerformancePage() {
                 <h2>Este board está vazio</h2>
                 <p>Adicione contexto ou relatórios para começar a acompanhar a performance criativa da sua marca.</p>
                 <div className="ui-tools">
-                  <button type="button" className="perf-btn-outline" onClick={handleAddTextBlock}>
+                  <button type="button" className="perf-btn-outline" onClick={() => handleAddTextBlock()}>
                     Adicionar texto
                   </button>
                   <button type="button" className="perf-btn-primary" onClick={() => setShowCreateReportModal(true)}>
@@ -750,8 +756,18 @@ export function PerformancePage() {
               </div>
             ) : (
               <div>
-                {activeBoard.blocks.map((block) => (
+                {activeBoard.blocks.map((block, rowIdx) => (
                   <div key={block.id} className="perf-canvas-row">
+                    <div className="perf-insert-before">
+                      <button
+                        type="button"
+                        title="Adicionar texto acima"
+                        aria-label="Adicionar texto acima"
+                        onClick={() => handleAddTextBlock(rowIdx)}
+                      >
+                        <Plus size={12} />
+                      </button>
+                    </div>
                     <div className="perf-canvas-row__tools">
                       <details className="ds-kebab">
                         <summary aria-label="Ações do bloco" style={{ width: 28, height: 28 }}>
@@ -799,9 +815,14 @@ export function PerformancePage() {
                     {block.kind === 'text' ? (
                       <textarea
                         className="perf-inline-text"
-                        rows={2}
+                        rows={1}
                         placeholder="Escreva algum contexto..."
                         value={block.text || ''}
+                        onInput={(e) => {
+                          const el = e.currentTarget
+                          el.style.height = 'auto'
+                          el.style.height = `${el.scrollHeight}px`
+                        }}
                         onChange={(e) => handleUpdateBlock(block.id, { text: e.target.value })}
                       />
                     ) : (
@@ -832,7 +853,7 @@ export function PerformancePage() {
                     <summary className="perf-add-content-full">
                       <Plus size={14} /> Adicionar conteúdo
                     </summary>
-                    <div className="ui-menu">
+                    <div className="ui-menu perf-add-content-menu">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -840,7 +861,9 @@ export function PerformancePage() {
                           handleAddTextBlock()
                         }}
                       >
-                        <span>Texto</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                          <AlignLeft size={14} /> Texto
+                        </span>
                       </button>
                       <button
                         type="button"
@@ -849,7 +872,9 @@ export function PerformancePage() {
                           setShowCreateReportModal(true)
                         }}
                       >
-                        <span>Relatório</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                          <Presentation size={14} /> Relatório
+                        </span>
                       </button>
                     </div>
                   </details>
