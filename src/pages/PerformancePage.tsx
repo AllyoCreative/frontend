@@ -429,7 +429,7 @@ export function PerformancePage() {
   }
 
   return (
-    <div className="page-split">
+    <div className="page-split perf-page-split">
       <aside className={`section-sidebar${sidebarCollapsed ? ' collapsed' : ''}`} aria-label="Performance">
         <header>
           <button
@@ -740,10 +740,10 @@ export function PerformancePage() {
                 <h2>Este board está vazio</h2>
                 <p>Adicione contexto ou relatórios para começar a acompanhar a performance criativa da sua marca.</p>
                 <div className="ui-tools">
-                  <button type="button" className="ui-button" onClick={handleAddTextBlock}>
+                  <button type="button" className="perf-btn-outline" onClick={handleAddTextBlock}>
                     Adicionar texto
                   </button>
-                  <button type="button" className="ui-button primary" onClick={() => setShowCreateReportModal(true)}>
+                  <button type="button" className="perf-btn-primary" onClick={() => setShowCreateReportModal(true)}>
                     Criar relatório
                   </button>
                 </div>
@@ -828,12 +828,31 @@ export function PerformancePage() {
                 ))}
 
                 <div className="perf-add-content-bar">
-                  <button type="button" className="perf-add-content-btn" onClick={handleAddTextBlock}>
-                    <Plus size={13} /> Adicionar texto
-                  </button>
-                  <button type="button" className="perf-add-content-btn" onClick={() => setShowCreateReportModal(true)}>
-                    <Presentation size={13} /> Adicionar relatório
-                  </button>
+                  <details className="ui-dropdown" style={{ width: '100%' }}>
+                    <summary className="perf-add-content-full">
+                      <Plus size={14} /> Adicionar conteúdo
+                    </summary>
+                    <div className="ui-menu">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.currentTarget.closest('details')?.removeAttribute('open')
+                          handleAddTextBlock()
+                        }}
+                      >
+                        <span>Texto</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.currentTarget.closest('details')?.removeAttribute('open')
+                          setShowCreateReportModal(true)
+                        }}
+                      >
+                        <span>Relatório</span>
+                      </button>
+                    </div>
+                  </details>
                 </div>
               </div>
             )}
@@ -1171,10 +1190,10 @@ export function PerformancePage() {
         document.body,
       )}
 
-      {/* Modal: Criar relatório (3 modelos Superside) */}
+      {/* Modal: Criar relatório (3 modelos Superside — exatamente 800px / 82px cards) */}
       {showCreateReportModal && createPortal(
         <div className="ds-modal-backdrop" onClick={() => setShowCreateReportModal(false)}>
-          <div className="ds-modal" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
+          <div className="perf-report-modal" onClick={(e) => e.stopPropagation()}>
             <div className="ds-modal__head" style={{ justifyContent: 'center', position: 'relative' }}>
               <div style={{ textAlign: 'center' }}>
                 <small style={{ color: '#6b7570', fontSize: 12 }}>Criar relatório</small>
