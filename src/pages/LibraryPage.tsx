@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  FileArchive,
   FileImage,
   FileText,
   FileVideo,
@@ -20,7 +21,9 @@ import {
   List,
   ListFilter,
   MoreVertical,
+  Music,
   PanelLeft,
+  PenTool,
   Plug,
   Search,
   Share2,
@@ -82,10 +85,131 @@ function isImageUrl(url?: string | null, contentType?: string | null, name?: str
 }
 
 function fileExtLabel(name?: string | null, contentType?: string | null) {
-  const m = (name || '').match(/\.([a-z0-9]{2,5})$/i)
+  const m = (name || '').match(/\.([a-z0-9]{2,5})(?:$|[?#])/i)
   if (m) return m[1].toUpperCase()
   if (contentType?.includes('/')) return contentType.split('/')[1].toUpperCase().slice(0, 8)
   return 'ARQUIVO'
+}
+
+type AssetFileKind = 'image' | 'video' | 'font' | 'pdf' | 'archive' | 'design' | 'audio' | 'doc'
+
+function detectAssetFileKind(name?: string | null, url?: string | null, contentType?: string | null): AssetFileKind {
+  const hay = `${name || ''} ${url || ''} ${contentType || ''}`
+  if (/\.(woff2?|ttf|otf|eot)(?:$|[?&\s])|font\//i.test(hay)) return 'font'
+  if (isVideoUrl(url, name) || contentType?.startsWith('video/')) return 'video'
+  if (/\.pdf(?:$|[?&\s])|application\/pdf/i.test(hay)) return 'pdf'
+  if (/\.(zip|rar|7z|tar\.gz|gz)(?:$|[?&\s])/i.test(hay)) return 'archive'
+  if (/\.(fig|ai|psd|eps|sketch|indd|aep|xd|blend|glb|gltf)(?:$|[?&\s])/i.test(hay)) return 'design'
+  if (/\.(mp3|wav|aac|ogg|m4a)(?:$|[?&\s])|audio\//i.test(hay)) return 'audio'
+  if (isImageUrl(url, contentType, name)) return 'image'
+  return 'doc'
+}
+
+function cleanFontDisplayName(fileName: string): string {
+  return fileName
+    .replace(/\.(woff2?|ttf|otf|eot)$/i, '')
+    .replace(/-(latin-ext|latin|cyrillic-ext|cyrillic|greek-ext|greek|vietnamese|variable)$/i, '')
+    .replace(/[-_]+/g, ' ')
+    .trim()
+}
+
+function isLikelyLogoOrIcon(name?: string | null, url?: string | null): boolean {
+  return /\.svg(?:$|[?#])|\b(logo|icon|icone|symbol|simbolo|lockup|wordmark|favicon|mark|badge|emblem|avatar)\b/i.test(
+    `${name || ''} ${url || ''}`,
+  )
+}
+
+function isLikelyWhiteAsset(name?: string | null, url?: string | null): boolean {
+  return /(?:^|[-_\s/.])(white|branco|branca|inverse|negativo|light-on-dark)(?:[-_\s/.]|$)/i.test(
+    `${name || ''} ${url || ''}`,
+  )
+}
+
+function LibraryFileVisual({
+  name,
+  url,
+  thumbnailUrl,
+  contentType,
+  isFinal,
+}: {
+  name: string
+  url?: string | null
+  thumbnailUrl?: string | null
+  contentType?: string | null
+  isFinal?: boolean
+}) {
+  const kind = detectAssetFileKind(name, url, contentType)
+  const ext = fileExtLabel(name, contentType)
+  const imgCandidate = kind === 'image' ? (thumbnailUrl || url || null) : kind === 'video' ? (thumbnailUrl || null) : null
+  const [imgFailed, setImgFailed] = useState(false)
+  const [containMode, setContainMode] = useState(() => isLikelyLogoOrIcon(name, url))
+  const darkStage = isLikelyWhiteAsset(name, url)
+
+  if (kind === 'font') {
+    const fontLabel = cleanFontDisplayName(name)
+    return (
+      <div className="ss-lib-type-tile is-font">
+        {isFinal && <span className="ss-lib-final-pill">Final</span>}
+        <span className="ss-lib-font-glyph" aria-hidden="true">Aa</span>
+        <span className="ss-lib-font-meta">{fontLabel}</span>
+        <span className="ss-lib-ext-pill">{ext}</span>
+      </div>
+    )
+  }
+
+  if (kind === 'image' && imgCandidate && !imgFailed) {
+    return (
+      <div className={`ss-lib-img-stage${containMode ? ' is-contain' : ' is-natural'}${darkStage ? ' is-dark' : ''}`}>
+        <img
+          src={imgCandidate}
+          alt={name}
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+          onLoad={(e) => {
+            const img = e.currentTarget
+            const w = img.naturalWidth
+            const h = img.naturalHeight
+            if (!w || !h) return
+            const ratio = w / h
+            if ((w <= 420 && h <= 420) || ratio > 1.85 || ratio < 0.45) {
+              setContainMode(true)
+            }
+          }}
+        />
+        {isFinal && <span className="ss-lib-final-pill">Final</span>}
+      </div>
+    )
+  }
+
+  if (kind === 'video') {
+    return (
+      <div className="ss-lib-type-tile is-video">
+        {isFinal && <span className="ss-lib-final-pill">Final</span>}
+        {imgCandidate && !imgFailed ? (
+          <img src={imgCandidate} alt={name} loading="lazy" className="ss-lib-video-poster" onError={() => setImgFailed(true)} />
+        ) : url ? (
+          <video src={url} muted playsInline preload="metadata" className="ss-lib-video-poster" />
+        ) : (
+          <FileVideo size={28} strokeWidth={1.5} />
+        )}
+        <span className="ss-lib-ext-pill">{ext}</span>
+      </div>
+    )
+  }
+
+  const iconEl =
+    kind === 'archive' ? <FileArchive size={26} strokeWidth={1.5} /> :
+    kind === 'design' ? <PenTool size={26} strokeWidth={1.5} /> :
+    kind === 'audio' ? <Music size={26} strokeWidth={1.5} /> :
+    <FileText size={26} strokeWidth={1.5} />
+
+  return (
+    <div className={`ss-lib-type-tile is-${kind}`}>
+      {isFinal && <span className="ss-lib-final-pill">Final</span>}
+      <span className="ss-lib-type-icon">{iconEl}</span>
+      <span className="ss-lib-ext-pill">{ext}</span>
+    </div>
+  )
 }
 
 function shortDate(iso?: string | null) {
@@ -529,8 +653,6 @@ export function LibraryPage() {
   const renderAssetCard = (item: GlobalLibraryItem) => {
     const isFinal = /aprovad|final/i.test(item.status || '')
     const isReport = item.type === 'reports'
-    const isVid = isVideoUrl(item.fileUrl, item.title)
-    const imgSrc = !isVid ? (item.thumbnailUrl || item.fileUrl) : item.thumbnailUrl
     const originRoute = itemOriginRoute(item)
     const fav = isFavorite(item)
     const menuOpen = openCardMenuId === item.id
@@ -544,17 +666,14 @@ export function LibraryPage() {
               <strong>{item.title}</strong>
               <span className="ss-lib-ai-pill"><Sparkles size={10} /> IA</span>
             </div>
-          ) : imgSrc ? (
-            <>
-              <img src={imgSrc} alt={item.title} loading="lazy" />
-              {isFinal && <span className="ss-lib-final-pill">Final</span>}
-            </>
           ) : (
-            <div className="ss-lib-unavailable">
-              {isFinal && <span className="ss-lib-final-pill">Final</span>}
-              {isVid ? <FileVideo size={26} strokeWidth={1.5} /> : <FileText size={26} strokeWidth={1.5} />}
-              <span>Prévia indisponível</span>
-            </div>
+            <LibraryFileVisual
+              name={item.title}
+              url={item.fileUrl}
+              thumbnailUrl={item.thumbnailUrl}
+              contentType={item.contentType}
+              isFinal={isFinal}
+            />
           )}
 
           {!isReport && (
@@ -1264,35 +1383,29 @@ export function LibraryPage() {
               </div>
             ) : viewMode === 'grid' ? (
               <div className="ss-lib-grid">
-                {activeFolder.resources.map((res) => {
-                  const isImg = isImageUrl(res.fileUrl, res.contentType, res.name)
-                  return (
-                    <article
-                      key={res.id}
-                      className="ss-lib-card"
-                      onClick={() => setPreviewItem({ name: res.name, url: res.fileUrl, contentType: res.contentType || undefined })}
-                      role="button"
-                      tabIndex={0}
-                    >
-                      <div className="ss-lib-card__media">
-                        {isImg && res.fileUrl ? (
-                          <img src={res.fileUrl} alt={res.name} loading="lazy" />
-                        ) : (
-                          <div className="ss-lib-unavailable">
-                            <FileImage size={24} strokeWidth={1.5} />
-                            <span>{fileExtLabel(res.name, res.contentType)}</span>
-                          </div>
-                        )}
+                {activeFolder.resources.map((res) => (
+                  <article
+                    key={res.id}
+                    className="ss-lib-card"
+                    onClick={() => setPreviewItem({ name: res.name, url: res.fileUrl, contentType: res.contentType || undefined })}
+                    role="button"
+                    tabIndex={0}
+                  >
+                    <div className="ss-lib-card__media">
+                      <LibraryFileVisual
+                        name={res.name}
+                        url={res.fileUrl}
+                        contentType={res.contentType}
+                      />
+                    </div>
+                    <div className="ss-lib-card__foot">
+                      <strong title={res.name}>{res.name}</strong>
+                      <div className="ss-lib-card__origin">
+                        <span>{activeFolder.brandName || defaultBrandName} · {res.meta || 'Asset'}</span>
                       </div>
-                      <div className="ss-lib-card__foot">
-                        <strong title={res.name}>{res.name}</strong>
-                        <div className="ss-lib-card__origin">
-                          <span>{activeFolder.brandName || defaultBrandName} · {res.meta || 'Asset'}</span>
-                        </div>
-                      </div>
-                    </article>
-                  )
-                })}
+                    </div>
+                  </article>
+                ))}
               </div>
             ) : (
               <div className="ss-lib-table">

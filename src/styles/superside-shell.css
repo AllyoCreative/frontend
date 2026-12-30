@@ -9037,10 +9037,18 @@ div.balance-disclosure {
 }
 
 .ss-lib-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 16px;
-  align-items: start;
+  column-count: 5;
+  column-gap: 16px;
+}
+
+@media (max-width: 1480px) {
+  .ss-lib-grid { column-count: 4; }
+}
+@media (max-width: 1120px) {
+  .ss-lib-grid { column-count: 3; }
+}
+@media (max-width: 760px) {
+  .ss-lib-grid { column-count: 2; }
 }
 
 .ss-lib-briefs-grid {
@@ -9051,6 +9059,8 @@ div.balance-disclosure {
 
 /* Brand Folder Card (Print 2) */
 .ss-lib-folder-card {
+  break-inside: avoid;
+  margin-bottom: 16px;
   background: #ffffff;
   border: 1px solid #ecefed;
   border-radius: 14px;
@@ -9125,8 +9135,10 @@ div.balance-disclosure {
   flex-shrink: 0;
 }
 
-/* Asset & Artifact Card (Prints 1, 3, 4, 5, 9) */
+/* Asset & Artifact Card (Bento / Masonry Adaptive) */
 .ss-lib-card {
+  break-inside: avoid;
+  margin-bottom: 16px;
   background: #ffffff;
   border: 1px solid #ecefed;
   border-radius: 14px;
@@ -9144,7 +9156,6 @@ div.balance-disclosure {
   border-radius: 10px;
   overflow: visible;
   background: #f3f4f3;
-  aspect-ratio: 4 / 5;
   cursor: pointer;
 }
 
@@ -9152,9 +9163,133 @@ div.balance-disclosure {
   aspect-ratio: 4 / 3;
 }
 
-.ss-lib-card__media > img {
+.ss-lib-img-stage {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f4f5f4;
+}
+
+.ss-lib-img-stage.is-natural > img {
+  width: 100%;
+  height: auto;
+  max-height: 360px;
+  object-fit: cover;
+  display: block;
+}
+
+.ss-lib-img-stage.is-contain {
+  aspect-ratio: 16 / 11;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.ss-lib-img-stage.is-contain > img {
+  width: auto;
+  height: auto;
+  max-width: 82%;
+  max-height: 78%;
+  object-fit: contain;
+  display: block;
+}
+
+.ss-lib-img-stage.is-dark {
+  background: #161b19;
+}
+
+.ss-lib-type-tile {
+  position: relative;
+  aspect-ratio: 16 / 11;
+  border-radius: 10px;
+  background: #f4f5f3;
+  color: #2c3430;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  overflow: hidden;
+}
+
+.ss-lib-type-tile.is-font {
+  background: linear-gradient(155deg, #f7f8f6 0%, #ecefe9 100%);
+}
+
+.ss-lib-font-glyph {
+  font-family: "Inter Tight", "Plus Jakarta Sans", Inter, sans-serif;
+  font-size: 46px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  color: #1b1d1f;
+}
+
+.ss-lib-font-meta {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #6b7280;
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-lib-type-tile.is-archive {
+  background: #ebe7e0;
+  color: #5e5346;
+}
+
+.ss-lib-type-tile.is-pdf {
+  background: #f6eeee;
+  color: #7f2d2d;
+}
+
+.ss-lib-type-tile.is-design {
+  background: #eef1f7;
+  color: #2b3f6b;
+}
+
+.ss-lib-type-tile.is-video {
+  background: #161b19;
+  color: #ffffff;
+  padding: 0;
+}
+
+.ss-lib-video-poster {
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ss-lib-type-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.78);
+  display: grid;
+  place-items: center;
+}
+
+.ss-lib-ext-pill {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(27, 29, 31, 0.75);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.ss-lib-card__media > img {
+  width: 100%;
+  height: auto;
   object-fit: cover;
   border-radius: 10px;
   display: block;
@@ -9344,6 +9479,8 @@ div.balance-disclosure {
 
 /* Brief Card (Print 10) */
 .ss-lib-brief-card {
+  break-inside: avoid;
+  margin-bottom: 16px;
   background: #ffffff;
   border: 1px solid #ecefed;
   border-radius: 14px;
