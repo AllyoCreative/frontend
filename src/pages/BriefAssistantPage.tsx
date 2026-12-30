@@ -385,13 +385,34 @@ export function BriefAssistantView({
       const deadlineNote = deadlineMode === 'specific' && specificDate
         ? `Prazo solicitado: ${formatPtDateLabel(specificDate)} às ${specificTime}`
         : 'Prazo: O mais rápido possível'
-      const cleanBriefText = buildBriefMarkdown()
+      const cleanOverview = [
+        brief?.scope || initialPrompt,
+        brief?.copyDirection ? `Direção de copy: ${brief.copyDirection}` : '',
+        brief?.references ? `Referências: ${brief.references}` : '',
+        deadlineNote,
+      ].filter(Boolean).join('\n\n')
+      const resolvedQty = Math.max(1, brief?.quantity || matchedProduct?.includedQuantity || 1)
+      const resolvedFormats = [brief?.channels, brief?.dimensions, brief?.editableFormat, brief?.finalFormat]
+        .filter((v): v is string => Boolean(v && v.trim()))
       const created = await addProject({
         name: briefTitle,
         service: matchedProduct?.name || initialServiceName || 'Projeto Criativo',
         catalogCode: matchedProduct?.code,
+        catalogScope: matchedProduct
+          ? {
+              quantity: resolvedQty,
+              taskRepeats: 1,
+              resizeCount: 0,
+              variationCount: 0,
+              characterCount: 0,
+              addons: {},
+            }
+          : undefined,
+        deliverables: brief?.deliverables || [],
+        formats: resolvedFormats,
+        creativeDirection: brief?.creativeDirection ? [brief.creativeDirection] : [],
         description: `${brief?.scope || initialPrompt} · ${deadlineNote}`,
-        overview: `${cleanBriefText}\n\n${deadlineNote}`,
+        overview: cleanOverview,
         objective: brief?.objective || 'Gerar impacto visual alinhado ao Brand Kit.',
         audience: brief?.audience || `Público-alvo de ${brandLabel}`,
         tone: `Alinhado ao Brand Kit ${brandLabel}`,
