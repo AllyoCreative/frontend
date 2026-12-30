@@ -2725,6 +2725,17 @@
   overscroll-behavior: contain;
   justify-content: flex-start !important;
   padding: 16px 24px 24px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.inbox-chat-feed .message-list {
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  width: min(100%, 680px);
 }
 
 .inbox-chat-composer-dock {
