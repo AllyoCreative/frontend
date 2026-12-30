@@ -79,13 +79,22 @@ export function InboxPage() {
   const activeApiFilter = dropdownFilter !== 'all' ? dropdownFilter : tab
 
   useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setActiveBrief(null)
+      setInboxMode('new')
+      setNewConvPanel(null)
+      setSearchParams({}, { replace: true })
+      return
+    }
     const briefPrompt = searchParams.get('briefPrompt')?.trim()
     if (!briefPrompt || briefInitRef.current === briefPrompt) return
     briefInitRef.current = briefPrompt
     const familia = searchParams.get('familia')
+    const servicoNome = searchParams.get('servicoNome')?.trim()
     const fam = BRIEF_FAMILY_TEMPLATES[detectBriefFamily(briefPrompt, familia)]
-    const title = `Briefing · ${fam.label}`
+    const title = servicoNome ? `Briefing · ${servicoNome}` : `Briefing · ${fam.label}`
 
+    setInboxMode('conversation')
     api.createInboxThread({ title, kind: 'briefing', initialMessage: briefPrompt })
       .then((created) => {
         const key = `thread:${created.id}`

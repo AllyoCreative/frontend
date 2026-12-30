@@ -477,7 +477,7 @@ export function HomePage() {
       const modePrefix = composerMode ? `[${composerMode}] ` : ''
       const filesSuffix = attachedFileNames.length > 0 ? ` (Anexos: ${attachedFileNames.join(', ')})` : ''
       const composed = `${modePrefix}${targetPrompt}${filesSuffix}`
-      navigate(`/briefing-ia?prompt=${encodeURIComponent(composed)}`)
+      navigate(`/inbox?briefPrompt=${encodeURIComponent(composed)}`)
     }, 420)
   }
 
@@ -490,17 +490,17 @@ export function HomePage() {
 
   const handleStartCatalogService = (card: ReferenceServiceCard) => {
     setOpenPopover(null)
-    navigate(`/briefing-ia?prompt=${encodeURIComponent(`Crie um briefing para ${card.title}.`)}&servico=${encodeURIComponent(card.allyoCode)}`)
+    navigate(`/inbox?briefPrompt=${encodeURIComponent(`Crie um briefing para ${card.title}.`)}&servicoNome=${encodeURIComponent(card.title)}`)
   }
 
   const handleStartLiveProductInAI = (product: CatalogProduct) => {
     setOpenPopover(null)
-    navigate(`/briefing-ia?prompt=${encodeURIComponent(`Crie um briefing para ${product.name}.`)}&servico=${encodeURIComponent(product.code)}`)
+    navigate(`/inbox?briefPrompt=${encodeURIComponent(`Crie um briefing para ${product.name} (${product.category}).`)}&servicoNome=${encodeURIComponent(product.name)}`)
   }
 
   const handleOpenLiveProductForm = (product: CatalogProduct) => {
     setOpenPopover(null)
-    navigate(`/novo-projeto?servico=${encodeURIComponent(product.code)}`)
+    navigate(`/inbox?briefPrompt=${encodeURIComponent(`Crie um briefing para ${product.name} (${product.category}).`)}&servicoNome=${encodeURIComponent(product.name)}`)
   }
 
   const resolveCredits = (card: ReferenceServiceCard) => {

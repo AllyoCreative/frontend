@@ -485,7 +485,7 @@ export function ProjectsPage() {
             <SsIcon id="search" />
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar projetos" />
           </label>
-          <button type="button" className="ui-button primary" onClick={() => navigate('/briefing-ia')}>
+          <button type="button" className="ui-button primary" onClick={() => navigate('/inbox?new=1')}>
             <SsIcon id="add" /> Criar projeto
           </button>
         </div>
@@ -780,7 +780,7 @@ export function ProjectsPage() {
               Limpar filtros
             </button>
           ) : (
-            <button type="button" className="ui-button primary" onClick={() => navigate('/briefing-ia')}>
+            <button type="button" className="ui-button primary" onClick={() => navigate('/inbox?new=1')}>
               <SsIcon id="add" /> Criar primeiro projeto
             </button>
           )}
