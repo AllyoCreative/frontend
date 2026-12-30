@@ -63,6 +63,77 @@ function formatPtDateLabel(iso: string): string {
   return `${String(d).padStart(2, '0')} ${shortMonth} ${y}`
 }
 
+function isBusinessDay(date: Date): boolean {
+  const day = date.getDay()
+  return day !== 0 && day !== 6
+}
+
+function nextBusinessMorning(date: Date): Date {
+  const next = new Date(date)
+  next.setDate(next.getDate() + 1)
+  next.setHours(9, 0, 0, 0)
+  while (!isBusinessDay(next)) {
+    next.setDate(next.getDate() + 1)
+  }
+  return next
+}
+
+function normalizeBusinessStart(from: Date): Date {
+  const d = new Date(from)
+  if (!isBusinessDay(d)) return nextBusinessMorning(d)
+  const h = d.getHours() + d.getMinutes() / 60
+  if (h < 9) {
+    d.setHours(9, 0, 0, 0)
+    return d
+  }
+  if (h >= 16) return nextBusinessMorning(d)
+  return d
+}
+
+function addBusinessHours(from: Date, hours: number): Date {
+  let cursor = normalizeBusinessStart(from)
+  let remainingMinutes = Math.max(0, Math.round(hours * 60))
+  while (remainingMinutes > 0) {
+    const endOfDay = new Date(cursor)
+    endOfDay.setHours(18, 0, 0, 0)
+    const availMinutes = Math.max(0, Math.round((endOfDay.getTime() - cursor.getTime()) / 60_000))
+    if (remainingMinutes <= availMinutes) {
+      cursor = new Date(cursor.getTime() + remainingMinutes * 60_000)
+      remainingMinutes = 0
+    } else {
+      remainingMinutes -= availMinutes
+      cursor = nextBusinessMorning(cursor)
+    }
+  }
+  return cursor
+}
+
+function businessHoursBetween(from: Date, target: Date): number {
+  let cursor = normalizeBusinessStart(from)
+  if (target.getTime() <= cursor.getTime()) return 0
+  let totalMinutes = 0
+  let guard = 0
+  while (cursor.getTime() < target.getTime() && guard < 180) {
+    guard += 1
+    const endOfDay = new Date(cursor)
+    endOfDay.setHours(18, 0, 0, 0)
+    const limit = target.getTime() < endOfDay.getTime() ? target : endOfDay
+    if (limit.getTime() > cursor.getTime()) {
+      totalMinutes += Math.round((limit.getTime() - cursor.getTime()) / 60_000)
+    }
+    if (target.getTime() <= endOfDay.getTime()) break
+    cursor = nextBusinessMorning(cursor)
+  }
+  return totalMinutes / 60
+}
+
+function formatPtDateTime(d: Date): string {
+  const shortMonth = MONTHS_PT[d.getMonth()]?.slice(0, 3).toLowerCase() || ''
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${String(d.getDate()).padStart(2, '0')} ${shortMonth}, ${hh}:${mm}`
+}
+
 function buildCalendarCells(year: number, month: number) {
   const firstDay = new Date(year, month, 1).getDay()
   const daysInMonth = new Date(year, month + 1, 0).getDate()
@@ -372,6 +443,45 @@ export function BriefAssistantView({
     return lines.join('\n')
   }
 
+  const standardSlaHours = matchedProduct
+    ? Math.max(4, Math.ceil(Math.max(0.01, estimatedCredits)) * Math.max(1, matchedProduct.slaHours))
+    : 24
+  const standardDeliveryDate = useMemo(
+    () => addBusinessHours(new Date(), standardSlaHours),
+    [standardSlaHours],
+  )
+  const boosterCalc = useMemo(() => {
+    if (deadlineMode !== 'specific' || !specificDate) {
+      return {
+        boosters: 0,
+        boosterCredits: 0,
+        effectiveSlaHours: standardSlaHours,
+        isTooShort: false,
+      }
+    }
+    const [y, m, d] = specificDate.split('-').map(Number)
+    const [hh, mm] = (specificTime || '18:00').split(':').map(Number)
+    if (!y || !m || !d) {
+      return { boosters: 0, boosterCredits: 0, effectiveSlaHours: standardSlaHours, isTooShort: false }
+    }
+    const target = new Date(y, m - 1, d, Number.isFinite(hh) ? hh : 18, Number.isFinite(mm) ? mm : 0, 0, 0)
+    const availHours = businessHoursBetween(new Date(), target)
+    if (availHours >= standardSlaHours) {
+      return { boosters: 0, boosterCredits: 0, effectiveSlaHours: standardSlaHours, isTooShort: false }
+    }
+    const maxUseful = standardSlaHours > 4 ? Math.ceil((standardSlaHours - 4) / 24) : 0
+    const needed = Math.ceil((standardSlaHours - Math.max(4, availHours)) / 24)
+    const boosters = Math.min(Math.max(1, needed), maxUseful)
+    return {
+      boosters,
+      boosterCredits: boosters,
+      effectiveSlaHours: Math.max(4, standardSlaHours - boosters * 24),
+      isTooShort: availHours < 4,
+    }
+  }, [deadlineMode, specificDate, specificTime, standardSlaHours])
+
+  const totalSubmitCredits = Math.round((estimatedCredits + boosterCalc.boosterCredits) * 100) / 100
+
   const handleSubmitBrief = async (asDraft = false) => {
     if (asDraft) {
       setShowSubmitModal(false)
@@ -383,8 +493,12 @@ export function BriefAssistantView({
     setSubmitError(null)
     try {
       const deadlineNote = deadlineMode === 'specific' && specificDate
-        ? `Prazo solicitado: ${formatPtDateLabel(specificDate)} às ${specificTime}`
-        : 'Prazo: O mais rápido possível'
+        ? `Prazo solicitado: ${formatPtDateLabel(specificDate)} às ${specificTime}${
+            boosterCalc.boosters > 0
+              ? ` · Booster de urgência (${boosterCalc.boosters}× −24h): +${boosterCalc.boosterCredits} cr (separado dos ${estimatedCredits} cr da tarefa)`
+              : ''
+          }`
+        : `Prazo: O mais rápido possível (SLA padrão ${standardSlaHours}h úteis · previsão ${formatPtDateTime(standardDeliveryDate)})`
       const cleanOverview = [
         brief?.scope || initialPrompt,
         brief?.copyDirection ? `Direção de copy: ${brief.copyDirection}` : '',
@@ -406,6 +520,7 @@ export function BriefAssistantView({
               variationCount: 0,
               characterCount: 0,
               addons: {},
+              boosters: boosterCalc.boosters,
             }
           : undefined,
         deliverables: brief?.deliverables || [],
@@ -416,7 +531,7 @@ export function BriefAssistantView({
         objective: brief?.objective || 'Gerar impacto visual alinhado ao Brand Kit.',
         audience: brief?.audience || `Público-alvo de ${brandLabel}`,
         tone: `Alinhado ao Brand Kit ${brandLabel}`,
-        creditsEstimated: estimatedCredits,
+        creditsEstimated: totalSubmitCredits,
       } as Parameters<typeof addProject>[0])
       setShowSubmitModal(false)
       if (created?.id) setSubmittedProjectId(created.id)
@@ -1014,10 +1129,45 @@ export function BriefAssistantView({
                   <Info size={16} />
                   <span>
                     {matchedProduct
-                      ? `SLA estimado do catálogo: ${matchedProduct.slaHours}h úteis (${matchedProduct.specialistRole}).`
+                      ? `SLA padrão: ${standardSlaHours}h úteis · Previsão de entrega: ${formatPtDateTime(standardDeliveryDate)} (${matchedProduct.specialistRole}).`
                       : 'Avisaremos assim que a entrega estiver pronta.'}
                   </span>
                 </div>
+              )}
+
+              {deadlineMode === 'specific' && (
+                boosterCalc.boosters > 0 ? (
+                  <div
+                    className="brief-submit-info"
+                    style={{
+                      marginTop: 10,
+                      background: '#fef9eb',
+                      border: '1px solid #f3dc9b',
+                      color: '#6b4c08',
+                      alignItems: 'flex-start',
+                    }}
+                  >
+                    <Info size={16} style={{ marginTop: 2, flexShrink: 0 }} />
+                    <span>
+                      <strong>Booster de urgência ({boosterCalc.boosters}× −24h): +{boosterCalc.boosterCredits} cr</strong>
+                      <br />
+                      A data selecionada antecipa o prazo padrão de {standardSlaHours}h úteis ({formatPtDateTime(standardDeliveryDate)}). Serão usados créditos do seu saldo especificamente para antecipação — sem alterar o escopo da tarefa.
+                      {boosterCalc.isTooShort && (
+                        <>
+                          <br />
+                          <em>Atenção: o piso mínimo operacional é de 4h úteis a partir da aprovação.</em>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="brief-submit-info" style={{ marginTop: 10 }}>
+                    <Info size={16} />
+                    <span>
+                      Dentro do prazo padrão ({standardSlaHours}h úteis · previsão {formatPtDateTime(standardDeliveryDate)}) — sem créditos extras de Booster.
+                    </span>
+                  </div>
+                )
               )}
             </div>
 
@@ -1031,13 +1181,30 @@ export function BriefAssistantView({
                 </div>
                 <strong style={{ fontSize: 15 }}>{estimatedCredits} cr</strong>
               </div>
+              {boosterCalc.boosters > 0 && (
+                <div className="brief-submit-row" style={{ marginTop: 8 }}>
+                  <div>
+                    <strong style={{ color: '#8a5d07' }}>
+                      Booster de urgência ({boosterCalc.boosters}× −24h)
+                    </strong>
+                    <small>Crédito de antecipação de prazo (separado da tarefa)</small>
+                  </div>
+                  <strong style={{ fontSize: 15, color: '#8a5d07' }}>+{boosterCalc.boosterCredits} cr</strong>
+                </div>
+              )}
               <div className="brief-submit-divider" />
               <div className="brief-submit-row">
                 <div>
-                  <strong style={{ fontSize: 16 }}>Créditos estimados</strong>
-                  <small>Calculado pelas regras oficiais do Catálogo Allyo.</small>
+                  <strong style={{ fontSize: 16 }}>
+                    {boosterCalc.boosters > 0 ? 'Total para aprovação' : 'Créditos estimados'}
+                  </strong>
+                  <small>
+                    {boosterCalc.boosters > 0
+                      ? `${estimatedCredits} cr da tarefa + ${boosterCalc.boosterCredits} cr de Booster de urgência.`
+                      : 'Calculado pelas regras oficiais do Catálogo Allyo.'}
+                  </small>
                 </div>
-                <strong style={{ fontSize: 22 }}>{estimatedCredits} cr</strong>
+                <strong style={{ fontSize: 22 }}>{totalSubmitCredits} cr</strong>
               </div>
             </div>
 

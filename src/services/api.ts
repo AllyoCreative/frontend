@@ -356,14 +356,19 @@ export interface CatalogScope {
   addons: Record<string, number>
   creativePath?: 'new-direction' | 'new-concept' | 'follow-references'
   hasConceptVisual?: boolean
+  boosters?: number
 }
 
 export interface CatalogQuote {
   catalogCode: string
   productName: string
   scope: CatalogScope
+  taskCredits?: number
   totalCredits: number
   slaHours: number
+  standardSlaHours?: number
+  estimatedDeliveryAt?: string
+  standardDeliveryAt?: string
   breakdown: {
     base: number
     additional: number
@@ -372,6 +377,9 @@ export interface CatalogQuote {
     characters: number
     addons: number
     conceptVisual?: number
+    boosters?: number
+    boosterCredits?: number
+    boosterHoursSaved?: number
     taskRepeats: number
     addonItems: Array<{ code: string; name: string; quantity: number; credits: number }>
   }
