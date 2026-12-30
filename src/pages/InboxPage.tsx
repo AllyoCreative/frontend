@@ -47,7 +47,7 @@ export function InboxPage() {
   useEffect(() => {
     try { window.localStorage.setItem('allyo-sidebar-collapsed:inbox', sidebarCollapsed ? '1' : '0') } catch {}
   }, [sidebarCollapsed])
-  const [activeBrief, setActiveBrief] = useState<{ threadKey: string; prompt: string; family?: string | null } | null>(null)
+  const [activeBrief, setActiveBrief] = useState<{ threadKey: string; prompt: string; family?: string | null; serviceName?: string | null } | null>(null)
   const briefInitRef = useRef<string>('')
   const [inboxMode, setInboxMode] = useState<'conversation' | 'new' | 'account_team'>('conversation')
   const [newConvPrompt, setNewConvPrompt] = useState('')
@@ -99,7 +99,7 @@ export function InboxPage() {
       .then((created) => {
         const key = `thread:${created.id}`
         setSelectedId(key)
-        setActiveBrief({ threadKey: key, prompt: briefPrompt, family: familia })
+        setActiveBrief({ threadKey: key, prompt: briefPrompt, family: familia, serviceName: servicoNome || null })
         setSearchParams({}, { replace: true })
         void api.getInbox({ search: '', filter: 'all' }).then((res) => {
           setItems(res.items)
@@ -107,7 +107,7 @@ export function InboxPage() {
         })
       })
       .catch(() => {
-        setActiveBrief({ threadKey: 'local-brief', prompt: briefPrompt, family: familia })
+        setActiveBrief({ threadKey: 'local-brief', prompt: briefPrompt, family: familia, serviceName: servicoNome || null })
         setSearchParams({}, { replace: true })
       })
   }, [searchParams, setSearchParams])
@@ -1012,12 +1012,16 @@ export function InboxPage() {
             || selectedItem?.lastMessageText
             || selectedItem?.title
             || 'Crie um briefing para um pacote de posts sociais.'
+          const resolvedServiceName =
+            (activeBrief && activeBrief.threadKey === resolvedKey ? activeBrief.serviceName : null)
+            || (selectedItem?.title.startsWith('Briefing · ') ? selectedItem.title.replace(/^Briefing ·\s*/, '') : null)
           return (
             <BriefAssistantView
               key={resolvedKey}
               threadKey={resolvedKey}
               initialPrompt={resolvedPrompt}
               initialFamily={activeBrief?.threadKey === resolvedKey ? activeBrief.family : null}
+              initialServiceName={resolvedServiceName}
               embedded
               defaultDraftOpen={Boolean(activeBrief && activeBrief.threadKey === resolvedKey)}
               leadingControls={renderCollapsedInboxControls()}

@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowUp,
@@ -15,6 +15,7 @@ import {
   Link2,
   List,
   ListOrdered,
+  Loader2,
   Maximize2,
   Minimize2,
   Paperclip,
@@ -26,30 +27,30 @@ import {
 } from 'lucide-react'
 import { useApp } from '../AppContext'
 import {
-  BRIEF_FAMILY_TEMPLATES,
-  detectBriefFamily,
-  prefillFromPrompt,
-} from '../config/briefTemplates'
+  api,
+  type BriefAssistantMessage,
+  type BriefAssistantResponse,
+  type BriefDocumentState,
+  type BriefQuestionItem,
+  type MatchedCatalogRule,
+} from '../services/api'
 
 const LETTERS = ['A', 'B', 'C', 'D']
 
-const FAMILY_CREDITS: Record<string, number> = {
-  social: 4,
-  video: 8,
-  web: 10,
-  deck: 6,
-  brand: 6,
-}
-
-interface ChatLogRound {
-  id: string
-  pairs: Array<{ question: string; answer: string }>
+interface SavedBriefSession {
+  messages: BriefAssistantMessage[]
+  brief: BriefDocumentState | null
+  questions: BriefQuestionItem[]
+  matchedProduct: MatchedCatalogRule | null
+  selectedBrandName: string | null
+  estimatedCredits: number
+  submittedProjectId: string | null
 }
 
 export function BriefAssistantView({
   threadKey = 'default',
   initialPrompt,
-  initialFamily,
+  initialServiceName,
   embedded = false,
   defaultDraftOpen = true,
   leadingControls,
@@ -59,6 +60,7 @@ export function BriefAssistantView({
   threadKey?: string
   initialPrompt: string
   initialFamily?: string | null
+  initialServiceName?: string | null
   embedded?: boolean
   defaultDraftOpen?: boolean
   leadingControls?: ReactNode
@@ -66,25 +68,31 @@ export function BriefAssistantView({
   onProjectCreated?: (projectId: string) => void
 }) {
   const navigate = useNavigate()
-  const { workspace, currentUser, brands, projects, addProject, notify } = useApp()
+  const { workspace, currentUser, brands, addProject, notify } = useApp()
 
-  const storageKey = `allyo-brief-draft:${threadKey}`
-  const savedDraft = useMemo(() => {
+  const storageKey = `allyo-brief-ai-v2:${threadKey}`
+  const savedSession = useMemo<SavedBriefSession | null>(() => {
     try {
       const raw = window.localStorage.getItem(storageKey)
-      return raw ? (JSON.parse(raw) as { answers?: Record<string, string>; skippedIds?: string[]; submittedRounds?: ChatLogRound[]; promptHistory?: string[]; submittedProjectId?: string }) : null
+      return raw ? (JSON.parse(raw) as SavedBriefSession) : null
     } catch {
       return null
     }
   }, [storageKey])
 
-  const familyId = detectBriefFamily(initialPrompt, initialFamily)
-  const template = BRIEF_FAMILY_TEMPLATES[familyId]
+  const [messages, setMessages] = useState<BriefAssistantMessage[]>(() =>
+    savedSession?.messages?.length ? savedSession.messages : [{ role: 'user', text: initialPrompt }],
+  )
+  const [brief, setBrief] = useState<BriefDocumentState | null>(() => savedSession?.brief ?? null)
+  const [questions, setQuestions] = useState<BriefQuestionItem[]>(() => savedSession?.questions ?? [])
+  const [matchedProduct, setMatchedProduct] = useState<MatchedCatalogRule | null>(() => savedSession?.matchedProduct ?? null)
+  const [selectedBrandName, setSelectedBrandName] = useState<string | null>(() => savedSession?.selectedBrandName ?? null)
+  const [estimatedCredits, setEstimatedCredits] = useState<number>(() => savedSession?.estimatedCredits ?? 4)
+  const [submittedProjectId, setSubmittedProjectId] = useState<string | null>(() => savedSession?.submittedProjectId ?? null)
 
-  const [promptHistory, setPromptHistory] = useState<string[]>(() => savedDraft?.promptHistory?.length ? savedDraft.promptHistory : [initialPrompt])
-  const [answers, setAnswers] = useState<Record<string, string>>(() => savedDraft?.answers ?? prefillFromPrompt(initialPrompt))
-  const [skippedIds, setSkippedIds] = useState<string[]>(() => savedDraft?.skippedIds ?? [])
-  const [submittedRounds, setSubmittedRounds] = useState<ChatLogRound[]>(() => savedDraft?.submittedRounds ?? [])
+  const [aiThinking, setAiThinking] = useState(false)
+  const [thinkingLabel, setThinkingLabel] = useState('Analisando Brand Brain e regras do catálogo...')
+  const [pendingAnswers, setPendingAnswers] = useState<Array<{ question: string; answer: string }>>([])
   const [currentIdx, setCurrentIdx] = useState(0)
   const [customDraft, setCustomDraft] = useState('')
   const [selectedChoice, setSelectedChoice] = useState('')
@@ -96,17 +104,27 @@ export function BriefAssistantView({
   const [specificDate, setSpecificDate] = useState('')
   const [submittingProject, setSubmittingProject] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [submittedProjectId, setSubmittedProjectId] = useState<string | null>(() => savedDraft?.submittedProjectId ?? null)
   const [lastSavedLabel, setLastSavedLabel] = useState('Salvo automaticamente')
   const editorRef = useRef<HTMLDivElement>(null)
+  const scrollEndRef = useRef<HTMLDivElement>(null)
+  const bootCalledRef = useRef(false)
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ answers, skippedIds, submittedRounds, promptHistory, submittedProjectId }))
+      const payload: SavedBriefSession = {
+        messages,
+        brief,
+        questions,
+        matchedProduct,
+        selectedBrandName,
+        estimatedCredits,
+        submittedProjectId,
+      }
+      window.localStorage.setItem(storageKey, JSON.stringify(payload))
     } catch {
       // ignore quota errors
     }
-  }, [storageKey, answers, skippedIds, submittedRounds, promptHistory, submittedProjectId])
+  }, [storageKey, messages, brief, questions, matchedProduct, selectedBrandName, estimatedCredits, submittedProjectId])
 
   const onDraftOpenChangeRef = useRef(onDraftOpenChange)
   useEffect(() => {
@@ -117,48 +135,73 @@ export function BriefAssistantView({
     onDraftOpenChangeRef.current?.(showDraftPane)
   }, [showDraftPane])
 
+  useEffect(() => {
+    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messages.length, aiThinking, questions.length])
+
+  const invokeAi = useCallback(
+    async (nextMessages: BriefAssistantMessage[], currentBriefSnapshot: BriefDocumentState | null, label: string) => {
+      setAiThinking(true)
+      setThinkingLabel(label)
+      try {
+        const res: BriefAssistantResponse = await api.runBriefAssistant({
+          messages: nextMessages,
+          catalogCode: matchedProduct?.code,
+          serviceName: initialServiceName || matchedProduct?.name || undefined,
+          currentBrief: currentBriefSnapshot,
+        })
+        setBrief(res.brief)
+        setQuestions(res.questions || [])
+        if (res.matchedProduct) setMatchedProduct(res.matchedProduct)
+        if (res.selectedBrandName) setSelectedBrandName(res.selectedBrandName)
+        if (typeof res.estimatedCredits === 'number') setEstimatedCredits(res.estimatedCredits)
+        setMessages([...nextMessages, { role: 'assistant', text: res.assistantReply }])
+        setPendingAnswers([])
+        setCurrentIdx(0)
+        setSelectedChoice('')
+        setCustomDraft('')
+        setLastSavedLabel('Atualizado pela IA')
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Não foi possível consultar a IA agora.')
+      } finally {
+        setAiThinking(false)
+      }
+    },
+    [initialServiceName, matchedProduct?.code, matchedProduct?.name, notify],
+  )
+
+  // First turn: automatically call real Gemini Brief Assistant if not yet initialized
+  useEffect(() => {
+    if (bootCalledRef.current) return
+    if (brief && messages.some((m) => m.role === 'assistant')) return
+    bootCalledRef.current = true
+    void invokeAi(
+      [{ role: 'user', text: initialPrompt }],
+      null,
+      'Analisando Brand Brain e regras do catálogo...',
+    )
+  }, [brief, initialPrompt, invokeAi, messages])
+
   const execFormat = (command: string) => {
     editorRef.current?.focus()
     document.execCommand(command)
     setLastSavedLabel('Editado agora')
   }
 
-  const pendingQuestions = useMemo(
-    () => template.questions.filter((q) => !answers[q.id] && !skippedIds.includes(q.id)),
-    [template.questions, answers, skippedIds]
-  )
+  const safeIdx = Math.min(currentIdx, Math.max(0, questions.length - 1))
+  const activeQuestion = questions[safeIdx] || null
+  const openGapsCount = brief?.gaps?.length ?? 0
 
-  // Show at most 4 questions per round, just like Superside (1 of 4 -> next round 1 of 3)
-  const roundQuestions = useMemo(() => pendingQuestions.slice(0, 4), [pendingQuestions])
-  const safeIdx = Math.min(currentIdx, Math.max(0, roundQuestions.length - 1))
-  const activeQuestion = roundQuestions[safeIdx] || null
+  const brandLabel = selectedBrandName || brands[0]?.name || workspace?.name || 'Sua marca'
+  const briefTitle = brief?.title || (initialServiceName ? `Briefing · ${initialServiceName}` : 'Novo Briefing')
 
-  const openGapsCount = useMemo(
-    () => template.questions.filter((q) => !answers[q.id]).length,
-    [template.questions, answers]
-  )
-
-  const activeBrand = brands[0]
-  const brandLabel = activeBrand?.name || workspace?.name || 'Sua marca'
-  const briefTitle = useMemo(() => {
-    const channelPrefix = answers.channel ? `${answers.channel.split(' ')[0]} · ` : ''
-    return `${channelPrefix}${template.label}`
-  }, [answers.channel, template.label])
-
-  const commitAnswer = (questionId: string, questionText: string, value: string) => {
-    const clean = value.trim()
-    if (!clean) return
-    setAnswers((curr) => ({ ...curr, [questionId]: clean }))
-    setSubmittedRounds((curr) => {
-      const last = curr[curr.length - 1]
-      if (last && last.pairs.length < 4) {
-        return [...curr.slice(0, -1), { ...last, pairs: [...last.pairs, { question: questionText, answer: clean }] }]
-      }
-      return [...curr, { id: `round-${curr.length + 1}`, pairs: [{ question: questionText, answer: clean }] }]
-    })
-    setSelectedChoice('')
-    setCustomDraft('')
-    setCurrentIdx(0)
+  const sendAnswersBatchToAi = (batch: Array<{ question: string; answer: string }>) => {
+    if (batch.length === 0) return
+    const summaryText = batch.map((p) => `${p.question}\nResposta: ${p.answer}`).join('\n\n')
+    const nextMessages: BriefAssistantMessage[] = [...messages, { role: 'user', text: summaryText }]
+    setMessages(nextMessages)
+    setQuestions([])
+    void invokeAi(nextMessages, brief, 'Atualizando briefing com suas respostas...')
   }
 
   const handleNextQuestion = () => {
@@ -166,67 +209,87 @@ export function BriefAssistantView({
     const val = activeQuestion.kind === 'choice'
       ? (selectedChoice === '__custom__' ? customDraft : selectedChoice)
       : customDraft
-    if (!val.trim()) {
-      handleSkipQuestion()
-      return
+
+    const clean = val.trim()
+    const nextBatch = clean
+      ? [...pendingAnswers, { question: activeQuestion.question, answer: clean }]
+      : pendingAnswers
+
+    setSelectedChoice('')
+    setCustomDraft('')
+
+    if (safeIdx < questions.length - 1) {
+      setPendingAnswers(nextBatch)
+      setCurrentIdx(safeIdx + 1)
+    } else if (nextBatch.length > 0) {
+      sendAnswersBatchToAi(nextBatch)
+    } else {
+      setQuestions([])
     }
-    commitAnswer(activeQuestion.id, activeQuestion.question, val)
   }
 
   const handleSkipQuestion = () => {
     if (!activeQuestion) return
-    setSkippedIds((curr) => (curr.includes(activeQuestion.id) ? curr : [...curr, activeQuestion.id]))
     setSelectedChoice('')
     setCustomDraft('')
-    setCurrentIdx(0)
+    if (safeIdx < questions.length - 1) {
+      setCurrentIdx(safeIdx + 1)
+    } else if (pendingAnswers.length > 0) {
+      sendAnswersBatchToAi(pendingAnswers)
+    } else {
+      setQuestions([])
+    }
   }
 
   const handleChatSubmit = (event: FormEvent) => {
     event.preventDefault()
-    if (!chatInput.trim()) return
     const text = chatInput.trim()
-    setPromptHistory((curr) => [...curr, text])
-    const detected = prefillFromPrompt(text)
-    if (Object.keys(detected).length > 0) {
-      setAnswers((curr) => ({ ...curr, ...detected }))
-    } else if (activeQuestion) {
-      commitAnswer(activeQuestion.id, activeQuestion.question, text)
-    }
+    if (!text || aiThinking) return
     setChatInput('')
+    const nextMessages: BriefAssistantMessage[] = [...messages, { role: 'user', text }]
+    setMessages(nextMessages)
+    void invokeAi(nextMessages, brief, 'Processando seu ajuste no briefing...')
   }
 
   const buildBriefMarkdown = () => {
+    if (!brief) return initialPrompt
     const lines = [
-      `# ${briefTitle}`,
+      `# ${brief.title}`,
+      '',
+      `## Serviço e Regras`,
+      matchedProduct
+        ? `${matchedProduct.name} (${matchedProduct.category}) · ${estimatedCredits} cr · SLA ${matchedProduct.slaHours}h úteis · ${matchedProduct.specialistRole}`
+        : `Marca: ${brandLabel}`,
       '',
       `## Escopo`,
-      `${promptHistory[0]}`,
+      brief.scope,
       '',
       `## Entregáveis`,
-      `- ${template.defaultDeliverable}`,
-      ...template.questions
-        .filter((q) => q.section === 'open' && answers[q.id])
-        .map((q) => `- ${q.summaryPrefix}: ${answers[q.id]}`),
+      ...brief.deliverables.map((d) => `- ${d}`),
+      ...(brief.channels ? [`- Canais: ${brief.channels}`] : []),
+      ...(brief.dimensions ? [`- Dimensões/Proporções: ${brief.dimensions}`] : []),
+      ...(brief.editableFormat ? [`- Arquivo editável: ${brief.editableFormat}`] : []),
       '',
       `## Entrega técnica`,
-      answers.exports || 'A confirmar',
+      brief.finalFormat || matchedProduct?.formatsFinal?.join(', ') || 'A confirmar',
       '',
-      `## Referências`,
-      answers.references || 'Seguir Brand Kit oficial',
+      `## Ativos de referência`,
+      brief.references || `Seguir Brand Kit oficial de ${brandLabel}`,
       '',
       `## Objetivo e estratégia`,
-      template.defaultObjective,
+      brief.objective,
+      '',
+      `## Público-alvo`,
+      brief.audience,
       '',
       `## Direção criativa`,
-      `${template.defaultCreativeDirection}${answers.layout ? ` Layout: ${answers.layout}` : ''}`,
+      brief.creativeDirection,
       '',
       `## Direção de copy`,
-      answers.copy || 'Sem copy definida no momento',
+      brief.copyDirection || 'Sem copy definida no momento',
     ]
     return lines.join('\n')
   }
-
-  const estimatedCredits = FAMILY_CREDITS[familyId] ?? 4
 
   const handleSubmitBrief = async (asDraft = false) => {
     if (asDraft) {
@@ -241,21 +304,21 @@ export function BriefAssistantView({
       const deadlineNote = deadlineMode === 'specific' && specificDate
         ? `Prazo solicitado: ${specificDate}`
         : 'Prazo: O mais rápido possível'
-      // Usa o markdown limpo estruturado (evita copiar badges numéricos e chips de GAP do DOM)
       const cleanBriefText = buildBriefMarkdown()
       const created = await addProject({
         name: briefTitle,
-        service: template.serviceName,
-        description: `${promptHistory[0]} · ${deadlineNote}`,
+        service: matchedProduct?.name || initialServiceName || 'Projeto Criativo',
+        catalogCode: matchedProduct?.code,
+        description: `${brief?.scope || initialPrompt} · ${deadlineNote}`,
         overview: `${cleanBriefText}\n\n${deadlineNote}`,
-        objective: template.defaultObjective,
-        audience: `Público-alvo de ${brandLabel}`,
-        tone: 'Alinhado ao Brand Kit',
+        objective: brief?.objective || 'Gerar impacto visual alinhado ao Brand Kit.',
+        audience: brief?.audience || `Público-alvo de ${brandLabel}`,
+        tone: `Alinhado ao Brand Kit ${brandLabel}`,
         creditsEstimated: estimatedCredits,
       } as Parameters<typeof addProject>[0])
       setShowSubmitModal(false)
       if (created?.id) setSubmittedProjectId(created.id)
-      notify('Briefing enviado e projeto criado com sucesso!')
+      notify('Briefing enviado e projeto criado com tarefas reais!')
       if (created?.id) {
         if (onProjectCreated) {
           onProjectCreated(created.id)
@@ -277,9 +340,11 @@ export function BriefAssistantView({
   const userInitials = currentUser?.avatarInitials || (currentUser?.name || 'VC').slice(0, 2).toUpperCase()
   const userName = currentUser?.name || 'Você'
 
+  const gapsBySection = (section: string) => (brief?.gaps || []).filter((g) => g.section === section)
+
   return (
     <div className={`brief-ai-shell${showDraftPane ? '' : ' is-single'}${embedded ? ' is-embedded' : ''}${isFullscreen ? ' is-fullscreen' : ''}`}>
-      {/* LEFT PANE: CONVERSATION + STEP QUESTIONS */}
+      {/* LEFT PANE: REAL AI CONVERSATION + DYNAMIC STEP QUESTIONS */}
       {!isFullscreen && (
         <section className="brief-ai-chat">
           <header className="brief-ai-topbar">
@@ -301,178 +366,167 @@ export function BriefAssistantView({
             )}
           </header>
 
-        <div className="brief-ai-scroll">
-          <div className="brief-ai-thread">
-            <div className="brief-ai-user-bubble">{promptHistory[0]}</div>
-
-            <div className="brief-ai-status-line">
-              <CheckCircle2 size={15} strokeWidth={1.8} />
-              <strong>Abordagem pronta</strong>
-            </div>
-
-            <p className="brief-ai-prose">
-              Estou montando o briefing de <strong>{template.label}</strong> para <strong>{brandLabel}</strong>. O Brand Brain já trouxe o contexto da marca e o rascunho está aberto ao lado para revisão ao vivo.
-            </p>
-
-            <div className="brief-ai-status-line">
-              <CheckCircle2 size={15} strokeWidth={1.8} />
-              <strong>Briefing iniciado</strong>
-              <ChevronRight size={14} />
-            </div>
-
-            <button
-              type="button"
-              className="brief-ai-doc-pill"
-              onClick={() => (submittedProjectId ? navigate(`/projetos/${submittedProjectId}`) : setShowDraftPane(true))}
-            >
-              <span className="brief-ai-doc-icon"><FileText size={16} /></span>
-              <span>
-                <strong>
-                  {briefTitle}{' '}
-                  <span className={`ui-badge${submittedProjectId ? ' ui-badge--green' : ''}`}>
-                    {submittedProjectId ? 'Enviado' : 'Rascunho'}
-                  </span>
-                </strong>
-                <small>
-                  {submittedProjectId
-                    ? 'PROJETO CRIADO · Clique para abrir o projeto'
-                    : `BRIEFING · ${openGapsCount === 0 ? 'Completo' : `${openGapsCount} gap(s) em aberto`}`}
-                </small>
-              </span>
-              <ChevronRight size={15} style={{ marginLeft: 'auto', color: 'var(--muted)' }} />
-            </button>
-
-            <p className="brief-ai-prose" style={{ color: 'var(--muted)', fontSize: 13 }}>
-              {openGapsCount > 0
-                ? 'O briefing vai sendo preenchido automaticamente enquanto coletamos os detalhes abaixo.'
-                : 'Todos os pontos essenciais foram coletados! Revise o rascunho ao lado e clique em "Enviar briefing do projeto".'}
-            </p>
-
-            {submittedRounds.map((round) => (
-              <div key={round.id} className="brief-ai-round-wrap">
-                <div className="brief-ai-answers-bubble">
-                  {round.pairs.map((pair, idx) => (
-                    <div key={idx} className="brief-ai-answer-pair">
-                      <small>{pair.question}</small>
-                      <strong>{pair.answer}</strong>
-                    </div>
-                  ))}
-                </div>
-                <div className="brief-ai-status-line" style={{ marginTop: 10 }}>
-                  <CheckCircle2 size={14} strokeWidth={1.8} />
-                  <span>Respostas aplicadas no briefing</span>
-                </div>
-              </div>
-            ))}
-
-            {activeQuestion && (
-              <div className="brief-ai-qcard">
-                <div className="brief-ai-qcard__head">
-                  <span>Perguntas sobre seu briefing</span>
-                  <span className="brief-ai-qcard__pager">
-                    <button
-                      type="button"
-                      className="ui-icon"
-                      disabled={safeIdx === 0}
-                      onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-                      aria-label="Pergunta anterior"
-                    >
-                      <ChevronLeft size={14} />
-                    </button>
-                    <span>{safeIdx + 1} de {roundQuestions.length}</span>
-                    <button
-                      type="button"
-                      className="ui-icon"
-                      disabled={safeIdx >= roundQuestions.length - 1}
-                      onClick={() => setCurrentIdx((i) => Math.min(roundQuestions.length - 1, i + 1))}
-                      aria-label="Próxima pergunta"
-                    >
-                      <ChevronRight size={14} />
-                    </button>
-                  </span>
-                </div>
-
-                <h3>{activeQuestion.question}</h3>
-
-                {activeQuestion.kind === 'choice' && activeQuestion.options ? (
-                  <div className="brief-ai-options">
-                    {activeQuestion.options.map((opt, idx) => (
-                      <button
-                        key={opt}
-                        type="button"
-                        className={`brief-ai-opt${selectedChoice === opt ? ' is-selected' : ''}`}
-                        onClick={() => {
-                          setSelectedChoice(opt)
-                          setCustomDraft('')
-                        }}
-                      >
-                        <span className="brief-ai-opt__key">{LETTERS[idx]}</span>
-                        <span>{opt}</span>
-                      </button>
-                    ))}
-                    <div
-                      className={`brief-ai-opt brief-ai-opt--input${selectedChoice === '__custom__' ? ' is-selected' : ''}`}
-                      onClick={() => setSelectedChoice('__custom__')}
-                    >
-                      <span className="brief-ai-opt__key">{LETTERS[activeQuestion.options.length] || 'D'}</span>
-                      <input
-                        value={customDraft}
-                        onFocus={() => setSelectedChoice('__custom__')}
-                        onChange={(e) => {
-                          setSelectedChoice('__custom__')
-                          setCustomDraft(e.target.value)
-                        }}
-                        placeholder="Digite sua resposta"
-                      />
-                    </div>
+          <div className="brief-ai-scroll">
+            <div className="brief-ai-thread">
+              {messages.map((msg, idx) =>
+                msg.role === 'user' ? (
+                  <div key={`msg-${idx}`} className="brief-ai-user-bubble" style={{ whiteSpace: 'pre-line' }}>
+                    {msg.text}
                   </div>
                 ) : (
-                  <textarea
-                    className="brief-ai-textarea"
-                    rows={3}
-                    value={customDraft}
-                    onChange={(e) => setCustomDraft(e.target.value)}
-                    placeholder={activeQuestion.placeholder || 'Digite sua resposta'}
-                  />
-                )}
+                  <div key={`msg-${idx}`} className="brief-ai-round-wrap">
+                    <div className="brief-ai-status-line">
+                      <CheckCircle2 size={15} strokeWidth={1.8} />
+                      <strong>{idx === 1 ? 'Abordagem pronta' : 'Briefing atualizado pela IA'}</strong>
+                    </div>
+                    <p className="brief-ai-prose" style={{ whiteSpace: 'pre-line' }}>{msg.text}</p>
+                    {idx === 1 && brief && (
+                      <button
+                        type="button"
+                        className="brief-ai-doc-pill"
+                        onClick={() => (submittedProjectId ? navigate(`/projetos/${submittedProjectId}`) : setShowDraftPane(true))}
+                      >
+                        <span className="brief-ai-doc-icon"><FileText size={16} /></span>
+                        <span>
+                          <strong>
+                            {briefTitle}{' '}
+                            <span className={`ui-badge${submittedProjectId ? ' ui-badge--green' : ''}`}>
+                              {submittedProjectId ? 'Enviado' : 'Rascunho'}
+                            </span>
+                          </strong>
+                          <small>
+                            {submittedProjectId
+                              ? 'PROJETO CRIADO · Clique para abrir o projeto'
+                              : `${matchedProduct ? `${matchedProduct.name} · ${estimatedCredits} cr · ` : ''}${
+                                  openGapsCount === 0 ? 'Completo' : `${openGapsCount} gap(s) em aberto`
+                                }`}
+                          </small>
+                        </span>
+                        <ChevronRight size={15} style={{ marginLeft: 'auto', color: 'var(--muted)' }} />
+                      </button>
+                    )}
+                  </div>
+                ),
+              )}
 
-                <div className="brief-ai-qcard__foot">
-                  <button type="button" className="brief-ai-skip" onClick={handleSkipQuestion}>
-                    Pular
-                  </button>
-                  <button type="button" className="ui-button primary" onClick={handleNextQuestion}>
-                    {safeIdx === roundQuestions.length - 1 ? 'Continuar' : 'Próxima'}
-                  </button>
+              {aiThinking && (
+                <div className="brief-ai-status-line" style={{ color: 'var(--accent)' }}>
+                  <Loader2 size={15} className="is-spinning" />
+                  <strong>{thinkingLabel}</strong>
                 </div>
-              </div>
-            )}
-          </div>
-        </div>
+              )}
 
-        <form className="brief-ai-composer-wrap" onSubmit={handleChatSubmit}>
-          <div className="brief-ai-composer">
-            <input
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Digite um ajuste ou detalhe extra para o briefing..."
-            />
-            <button type="submit" className="brief-ai-send" disabled={!chatInput.trim()} aria-label="Enviar">
-              <ArrowUp size={15} />
-            </button>
+              {!aiThinking && activeQuestion && !submittedProjectId && (
+                <div className="brief-ai-qcard">
+                  <div className="brief-ai-qcard__head">
+                    <span>Perguntas da IA sobre seu briefing</span>
+                    <span className="brief-ai-qcard__pager">
+                      <button
+                        type="button"
+                        className="ui-icon"
+                        disabled={safeIdx === 0}
+                        onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                        aria-label="Pergunta anterior"
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span>{safeIdx + 1} de {questions.length}</span>
+                      <button
+                        type="button"
+                        className="ui-icon"
+                        disabled={safeIdx >= questions.length - 1}
+                        onClick={() => setCurrentIdx((i) => Math.min(questions.length - 1, i + 1))}
+                        aria-label="Próxima pergunta"
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </span>
+                  </div>
+
+                  <h3>{activeQuestion.question}</h3>
+
+                  {activeQuestion.kind === 'choice' && activeQuestion.options && activeQuestion.options.length > 0 ? (
+                    <div className="brief-ai-options">
+                      {activeQuestion.options.map((opt, idx) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          className={`brief-ai-opt${selectedChoice === opt ? ' is-selected' : ''}`}
+                          onClick={() => {
+                            setSelectedChoice(opt)
+                            setCustomDraft('')
+                          }}
+                        >
+                          <span className="brief-ai-opt__key">{LETTERS[idx] || String(idx + 1)}</span>
+                          <span>{opt}</span>
+                        </button>
+                      ))}
+                      <div
+                        className={`brief-ai-opt brief-ai-opt--input${selectedChoice === '__custom__' ? ' is-selected' : ''}`}
+                        onClick={() => setSelectedChoice('__custom__')}
+                      >
+                        <span className="brief-ai-opt__key">{LETTERS[activeQuestion.options.length] || 'D'}</span>
+                        <input
+                          value={customDraft}
+                          onFocus={() => setSelectedChoice('__custom__')}
+                          onChange={(e) => {
+                            setSelectedChoice('__custom__')
+                            setCustomDraft(e.target.value)
+                          }}
+                          placeholder="Digite outra resposta..."
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <textarea
+                      className="brief-ai-textarea"
+                      rows={3}
+                      value={customDraft}
+                      onChange={(e) => setCustomDraft(e.target.value)}
+                      placeholder={activeQuestion.placeholder || 'Digite sua resposta'}
+                    />
+                  )}
+
+                  <div className="brief-ai-qcard__foot">
+                    <button type="button" className="brief-ai-skip" onClick={handleSkipQuestion}>
+                      Pular
+                    </button>
+                    <button type="button" className="ui-button primary" onClick={handleNextQuestion}>
+                      {safeIdx === questions.length - 1 ? 'Aplicar no briefing' : 'Próxima'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div ref={scrollEndRef} />
+            </div>
           </div>
-          <small>A IA preenche os gaps automaticamente. Revise o rascunho antes de enviar.</small>
-        </form>
-      </section>
+
+          <form className="brief-ai-composer-wrap" onSubmit={handleChatSubmit}>
+            <div className="brief-ai-composer">
+              <input
+                value={chatInput}
+                disabled={aiThinking}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Converse com a IA para ajustar escopo, marca, quantidade ou copy..."
+              />
+              <button type="submit" className="brief-ai-send" disabled={!chatInput.trim() || aiThinking} aria-label="Enviar">
+                <ArrowUp size={15} />
+              </button>
+            </div>
+            <small>IA conectada ao Brand Brain e às regras do Catálogo Allyo. Revise o rascunho antes de enviar.</small>
+          </form>
+        </section>
       )}
 
-      {/* RIGHT PANE: EDITABLE BRIEF DRAFT WITH RED GAP TAGS */}
+      {/* RIGHT PANE: LIVE AI-GENERATED EDITABLE BRIEF DRAFT */}
       {showDraftPane && (
         <aside className="brief-ai-draft" aria-label="Rascunho do briefing">
           <header className="brief-ai-draft__head">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               <Sparkles size={15} strokeWidth={1.8} />
               <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{briefTitle}</strong>
-              <span className="ui-badge">Rascunho</span>
+              <span className="ui-badge">{submittedProjectId ? 'Enviado' : 'Rascunho'}</span>
               <small style={{ color: 'var(--muted)', fontSize: 12, whiteSpace: 'nowrap' }}>{lastSavedLabel}</small>
             </div>
             <div className="ui-tools" style={{ gap: 6 }}>
@@ -534,99 +588,95 @@ export function BriefAssistantView({
             spellCheck
             onInput={() => setLastSavedLabel('Editado agora')}
           >
-            <h1>{template.label}</h1>
-
-            <section>
-              <h2>Escopo</h2>
-              <p>
-                {promptHistory[0]} <span className="brief-ai-cite">1</span>{' '}
-                {projects.length > 0
-                  ? `Com base nos ${projects.length} projeto(s) anteriores de ${brandLabel}, trata-se de uma nova criação.`
-                  : `Nova criação alinhada às diretrizes de ${brandLabel}.`}{' '}
-                <span className="brief-ai-cite">2</span>
-              </p>
-            </section>
-
-            <section>
-              <h2>Entregáveis</h2>
-              <ul>
-                <li>{template.defaultDeliverable}. <span className="brief-ai-cite">3</span></li>
-              </ul>
-
-              <h3 className="brief-ai-sub">Itens em aberto:</h3>
-              <div className="brief-ai-gaps-stack">
-                {template.questions
-                  .filter((q) => q.section === 'open')
-                  .map((q) =>
-                    answers[q.id] ? (
-                      <p key={q.id} className="brief-ai-filled">
-                        <strong>{q.summaryPrefix}:</strong> {answers[q.id]}
-                      </p>
-                    ) : (
-                      <div key={q.id} className="brief-ai-gap-tag">{q.gapLabel}</div>
-                    )
-                  )}
+            {!brief ? (
+              <div style={{ padding: '32px 0', color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Loader2 size={16} className="is-spinning" />
+                <span>A IA está estruturando seu briefing com as regras do catálogo e Brand Brain...</span>
               </div>
-            </section>
+            ) : (
+              <>
+                <h1>{brief.title}</h1>
 
-            <section>
-              <h2>Entrega técnica</h2>
-              {template.questions
-                .filter((q) => q.section === 'technical')
-                .map((q) =>
-                  answers[q.id] ? (
-                    <p key={q.id} className="brief-ai-filled">{answers[q.id]}</p>
-                  ) : (
-                    <div key={q.id} className="brief-ai-gap-tag">{q.gapLabel}</div>
-                  )
-                )}
-            </section>
-
-            <section>
-              <h2>Ativos de referência</h2>
-              {template.questions
-                .filter((q) => q.section === 'reference')
-                .map((q) =>
-                  answers[q.id] ? (
-                    <p key={q.id} className="brief-ai-filled">{answers[q.id]}</p>
-                  ) : (
-                    <div key={q.id} className="brief-ai-gap-tag">{q.gapLabel}</div>
-                  )
-                )}
-            </section>
-
-            <section>
-              <h2>Briefing</h2>
-              <h3 className="brief-ai-sub">Objetivo e estratégia</h3>
-              <p>
-                {template.defaultObjective} <span className="brief-ai-cite">4</span>
-              </p>
-
-              <h3 className="brief-ai-sub">Direção criativa</h3>
-              <p>
-                {template.defaultCreativeDirection} <span className="brief-ai-cite">5</span>
-              </p>
-              {template.questions
-                .filter((q) => q.section === 'layout')
-                .map((q) =>
-                  answers[q.id] ? (
-                    <p key={q.id} className="brief-ai-filled"><strong>Direção de layout:</strong> {answers[q.id]}</p>
-                  ) : (
-                    <div key={q.id} className="brief-ai-gap-tag">{q.gapLabel}</div>
-                  )
+                {matchedProduct && (
+                  <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: -6, marginBottom: 18 }}>
+                    Serviço: <strong>{matchedProduct.name}</strong> ({matchedProduct.category}) ·{' '}
+                    <strong>{estimatedCredits} cr</strong> · SLA {matchedProduct.slaHours}h úteis · {matchedProduct.specialistRole}
+                  </p>
                 )}
 
-              <h3 className="brief-ai-sub">Direção de copy</h3>
-              {template.questions
-                .filter((q) => q.section === 'copy')
-                .map((q) =>
-                  answers[q.id] ? (
-                    <p key={q.id} className="brief-ai-filled">{answers[q.id]}</p>
-                  ) : (
-                    <div key={q.id} className="brief-ai-gap-tag">{q.gapLabel}</div>
-                  )
-                )}
-            </section>
+                <section>
+                  <h2>Escopo</h2>
+                  <p>{brief.scope}</p>
+                </section>
+
+                <section>
+                  <h2>Entregáveis</h2>
+                  <ul>
+                    {brief.deliverables.map((d, i) => (
+                      <li key={i}>{d}</li>
+                    ))}
+                  </ul>
+
+                  <div className="brief-ai-gaps-stack">
+                    {brief.channels && (
+                      <p className="brief-ai-filled"><strong>Canais:</strong> {brief.channels}</p>
+                    )}
+                    {brief.dimensions && (
+                      <p className="brief-ai-filled"><strong>Dimensões / Proporções:</strong> {brief.dimensions}</p>
+                    )}
+                    {brief.editableFormat && (
+                      <p className="brief-ai-filled"><strong>Arquivo editável:</strong> {brief.editableFormat}</p>
+                    )}
+                    {gapsBySection('open').map((g) => (
+                      <div key={g.id} className="brief-ai-gap-tag">{g.label}</div>
+                    ))}
+                  </div>
+                </section>
+
+                <section>
+                  <h2>Entrega técnica</h2>
+                  {brief.finalFormat ? (
+                    <p className="brief-ai-filled">{brief.finalFormat}</p>
+                  ) : null}
+                  {gapsBySection('technical').map((g) => (
+                    <div key={g.id} className="brief-ai-gap-tag">{g.label}</div>
+                  ))}
+                </section>
+
+                <section>
+                  <h2>Ativos de referência</h2>
+                  {brief.references ? (
+                    <p className="brief-ai-filled">{brief.references}</p>
+                  ) : null}
+                  {gapsBySection('reference').map((g) => (
+                    <div key={g.id} className="brief-ai-gap-tag">{g.label}</div>
+                  ))}
+                </section>
+
+                <section>
+                  <h2>Briefing</h2>
+                  <h3 className="brief-ai-sub">Objetivo e estratégia</h3>
+                  <p>{brief.objective}</p>
+
+                  <h3 className="brief-ai-sub">Público-alvo</h3>
+                  <p>{brief.audience}</p>
+
+                  <h3 className="brief-ai-sub">Direção criativa</h3>
+                  <p>{brief.creativeDirection}</p>
+                  {gapsBySection('layout').map((g) => (
+                    <div key={g.id} className="brief-ai-gap-tag">{g.label}</div>
+                  ))}
+
+                  <h3 className="brief-ai-sub">Direção de copy</h3>
+                  {brief.copyDirection ? (
+                    <p className="brief-ai-filled">{brief.copyDirection}</p>
+                  ) : null}
+                  {gapsBySection('copy').map((g) => (
+                    <div key={g.id} className="brief-ai-gap-tag">{g.label}</div>
+                  ))}
+                </section>
+              </>
+            )}
           </div>
 
           <footer className="brief-ai-draft__foot">
@@ -670,7 +720,7 @@ export function BriefAssistantView({
               <button
                 type="button"
                 className="ui-button primary"
-                disabled={submittingProject}
+                disabled={submittingProject || !brief || aiThinking}
                 onClick={() => setShowSubmitModal(true)}
               >
                 {submittingProject ? 'Enviando...' : 'Enviar briefing do projeto'}
@@ -728,7 +778,11 @@ export function BriefAssistantView({
               ) : (
                 <div className="brief-submit-info">
                   <Info size={16} />
-                  <span>Avisaremos assim que a entrega estiver pronta.</span>
+                  <span>
+                    {matchedProduct
+                      ? `SLA estimado do catálogo: ${matchedProduct.slaHours}h úteis (${matchedProduct.specialistRole}).`
+                      : 'Avisaremos assim que a entrega estiver pronta.'}
+                  </span>
                 </div>
               )}
             </div>
@@ -736,9 +790,9 @@ export function BriefAssistantView({
             <div className="brief-submit-summary">
               <div className="brief-submit-row">
                 <div>
-                  <strong>{template.label} × 1</strong>
+                  <strong>{matchedProduct?.name || briefTitle} × {brief?.quantity || 1}</strong>
                   <small>
-                    {[answers.channel, answers.dimensions].filter(Boolean).join(' · ') || template.defaultDeliverable}
+                    {[brief?.channels, brief?.dimensions].filter(Boolean).join(' · ') || brief?.deliverables?.[0] || 'Entrega conforme catálogo'}
                   </small>
                 </div>
                 <strong style={{ fontSize: 15 }}>{estimatedCredits} cr</strong>
@@ -747,7 +801,7 @@ export function BriefAssistantView({
               <div className="brief-submit-row">
                 <div>
                   <strong style={{ fontSize: 16 }}>Créditos estimados</strong>
-                  <small>Valor fixo do seu plano, com duas rodadas de revisão inclusas.</small>
+                  <small>Calculado pelas regras oficiais do Catálogo Allyo.</small>
                 </div>
                 <strong style={{ fontSize: 22 }}>{estimatedCredits} cr</strong>
               </div>
@@ -779,7 +833,7 @@ export function BriefAssistantView({
             </footer>
           </div>
         </div>,
-        document.body
+        document.body,
       )}
     </div>
   )
@@ -790,10 +844,12 @@ export function BriefAssistantPage() {
   const [searchParams] = useSearchParams()
 
   useEffect(() => {
-    const prompt = searchParams.get('prompt')?.trim() || 'Crie um briefing para um pacote de 6 posts sociais.'
+    const prompt = searchParams.get('prompt')?.trim() || 'Crie um briefing para um pacote de posts sociais.'
     const familia = searchParams.get('familia')
+    const servicoNome = searchParams.get('servicoNome')
     const qs = new URLSearchParams({ briefPrompt: prompt })
     if (familia) qs.set('familia', familia)
+    if (servicoNome) qs.set('servicoNome', servicoNome)
     navigate(`/inbox?${qs.toString()}`, { replace: true })
   }, [navigate, searchParams])
 

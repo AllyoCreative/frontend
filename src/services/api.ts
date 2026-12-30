@@ -788,6 +788,69 @@ export interface WorkspaceNotificationItem {
   createdAt: string
 }
 
+export interface BriefAssistantMessage {
+  role: 'user' | 'assistant'
+  text: string
+}
+
+export interface BriefGapItem {
+  id: string
+  section: 'open' | 'technical' | 'reference' | 'layout' | 'copy'
+  label: string
+}
+
+export interface BriefQuestionItem {
+  id: string
+  question: string
+  kind: 'choice' | 'text'
+  options?: string[]
+  placeholder?: string
+}
+
+export interface BriefDocumentState {
+  title: string
+  scope: string
+  deliverables: string[]
+  channels: string | null
+  dimensions: string | null
+  quantity: number
+  editableFormat: string | null
+  finalFormat: string | null
+  references: string | null
+  objective: string
+  audience: string
+  creativeDirection: string
+  copyDirection: string | null
+  gaps: BriefGapItem[]
+}
+
+export interface MatchedCatalogRule {
+  code: string
+  name: string
+  category: string
+  subcategory: string | null
+  specialistRole: string
+  slaHours: number
+  creditsOriginal: number
+  creditsAdditional: number
+  billingLabel: string
+  includedQuantity: number
+  maxQuantity: number | null
+  formatsEditable: string[]
+  formatsFinal: string[]
+  sizesAndRatios: string[]
+  channels: string[]
+}
+
+export interface BriefAssistantResponse {
+  assistantReply: string
+  selectedBrandName: string | null
+  matchedProduct: MatchedCatalogRule | null
+  estimatedCredits: number
+  brief: BriefDocumentState
+  questions: BriefQuestionItem[]
+}
+
 export interface AccountAnalyticsSummary {
   creditsAvailable: number
   creditAllowance: number
@@ -1535,5 +1598,17 @@ export const api = {
 
   async getAccountAnalytics() {
     return request<AccountAnalyticsSummary>('/account/analytics')
+  },
+
+  async runBriefAssistant(data: {
+    messages: BriefAssistantMessage[]
+    catalogCode?: string
+    serviceName?: string
+    currentBrief?: Partial<BriefDocumentState> | null
+  }) {
+    return request<BriefAssistantResponse>('/inbox/brief-assistant', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
   },
 }
