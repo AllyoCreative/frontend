@@ -165,6 +165,7 @@ export function InspirationPage() {
 
   // Modals & Popovers
   const [selectedAd, setSelectedAd] = useState<MarketCreativeItem | null>(null)
+  const [carouselIdx, setCarouselIdx] = useState(0)
   const [cardCollectionMenuAdId, setCardCollectionMenuAdId] = useState<string | null>(null)
   const [modalCollectionMenuOpen, setModalCollectionMenuOpen] = useState(false)
   const [createColModalOpen, setCreateColModalOpen] = useState(false)
@@ -1152,7 +1153,7 @@ export function InspirationPage() {
                           style={{
                             background: `linear-gradient(155deg, ${ad.palette[0]} 0%, ${ad.palette[1]} 65%, ${ad.palette[2]} 100%)`,
                           }}
-                          onClick={() => setSelectedAd(ad)}
+                          onClick={() => { setSelectedAd(ad); setCarouselIdx(0) }}
                           role="button"
                           tabIndex={0}
                         >
@@ -1168,11 +1169,13 @@ export function InspirationPage() {
                             />
                           )}
 
-                          <div className={`ss-insp-ad-visual${hasRealImage ? ' is-overlay' : ''}`}>
-                            <span className="ss-insp-ad-eyebrow">{ad.eyebrow}</span>
-                            <strong className="ss-insp-ad-headline">{ad.headline}</strong>
-                            <span className="ss-insp-ad-cta-preview">{ad.ctaLabel}</span>
-                          </div>
+                          {!(hasRealImage && ad.sourceEngine !== 'gemini_market') && (
+                            <div className={`ss-insp-ad-visual${hasRealImage ? ' is-overlay' : ''}`}>
+                              <span className="ss-insp-ad-eyebrow">{ad.eyebrow}</span>
+                              <strong className="ss-insp-ad-headline">{ad.headline}</strong>
+                              <span className="ss-insp-ad-cta-preview">{ad.ctaLabel}</span>
+                            </div>
+                          )}
 
                           {/* Non-overlapping format badge (top-right, hidden on hover bar overlap) */}
                           {ad.format === 'Vídeo' && (
@@ -1320,39 +1323,79 @@ export function InspirationPage() {
               {/* Left Column: Media Preview + Bottom Bar */}
               <div className="ss-insp-detail-left">
                 <div className="ss-insp-detail-stage">
-                  <div
-                    className={`ss-insp-detail-creative is-${selectedAd.aspect}${
-                      selectedAd.mediaUrl && !failedMediaIds[selectedAd.id] ? ' has-photo' : ''
-                    }`}
-                    style={{
-                      background: `linear-gradient(155deg, ${selectedAd.palette[0]} 0%, ${selectedAd.palette[1]} 65%, ${selectedAd.palette[2]} 100%)`,
-                    }}
-                  >
-                    {selectedAd.mediaUrl && !failedMediaIds[selectedAd.id] && (
+                  {selectedAd.videoUrl ? (
+                    <video
+                      src={selectedAd.videoUrl}
+                      poster={selectedAd.mediaUrl || undefined}
+                      controls
+                      autoPlay
+                      playsInline
+                      className="ss-insp-detail-video"
+                    />
+                  ) : selectedAd.carouselImages && selectedAd.carouselImages.length > 1 ? (
+                    <div className="ss-insp-detail-carousel">
                       <img
-                        src={selectedAd.mediaUrl}
+                        src={selectedAd.carouselImages[carouselIdx % selectedAd.carouselImages.length]}
                         alt={selectedAd.headline}
-                        className="ss-insp-ad-photo"
-                        onError={() =>
-                          setFailedMediaIds((prev) => ({ ...prev, [selectedAd.id]: true }))
-                        }
+                        className="ss-insp-detail-carousel__img"
                       />
-                    )}
-                    <div
-                      className={`ss-insp-ad-visual${
-                        selectedAd.mediaUrl && !failedMediaIds[selectedAd.id] ? ' is-overlay' : ''
-                      }`}
-                    >
-                      <span className="ss-insp-ad-eyebrow">{selectedAd.eyebrow}</span>
-                      <strong className="ss-insp-ad-headline">{selectedAd.headline}</strong>
-                      <span className="ss-insp-ad-cta-preview">{selectedAd.ctaLabel}</span>
+                      <div className="ss-insp-detail-carousel__nav">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCarouselIdx((i) => (i - 1 + selectedAd.carouselImages!.length) % selectedAd.carouselImages!.length)
+                          }
+                        >
+                          ‹
+                        </button>
+                        <span>
+                          {(carouselIdx % selectedAd.carouselImages.length) + 1} / {selectedAd.carouselImages.length}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setCarouselIdx((i) => (i + 1) % selectedAd.carouselImages!.length)}
+                        >
+                          ›
+                        </button>
+                      </div>
                     </div>
-                    {selectedAd.format === 'Vídeo' && (
-                      <span className="ss-insp-format-pill">
-                        <Play size={11} fill="currentColor" /> Vídeo
-                      </span>
-                    )}
-                  </div>
+                  ) : (
+                    <div
+                      className={`ss-insp-detail-creative is-${selectedAd.aspect}${
+                        selectedAd.mediaUrl && !failedMediaIds[selectedAd.id] ? ' has-photo' : ''
+                      }`}
+                      style={{
+                        background: `linear-gradient(155deg, ${selectedAd.palette[0]} 0%, ${selectedAd.palette[1]} 65%, ${selectedAd.palette[2]} 100%)`,
+                      }}
+                    >
+                      {selectedAd.mediaUrl && !failedMediaIds[selectedAd.id] && (
+                        <img
+                          src={selectedAd.mediaUrl}
+                          alt={selectedAd.headline}
+                          className="ss-insp-ad-photo"
+                          onError={() =>
+                            setFailedMediaIds((prev) => ({ ...prev, [selectedAd.id]: true }))
+                          }
+                        />
+                      )}
+                      {!(selectedAd.mediaUrl && !failedMediaIds[selectedAd.id] && selectedAd.sourceEngine !== 'gemini_market') && (
+                        <div
+                          className={`ss-insp-ad-visual${
+                            selectedAd.mediaUrl && !failedMediaIds[selectedAd.id] ? ' is-overlay' : ''
+                          }`}
+                        >
+                          <span className="ss-insp-ad-eyebrow">{selectedAd.eyebrow}</span>
+                          <strong className="ss-insp-ad-headline">{selectedAd.headline}</strong>
+                          <span className="ss-insp-ad-cta-preview">{selectedAd.ctaLabel}</span>
+                        </div>
+                      )}
+                      {selectedAd.format === 'Vídeo' && (
+                        <span className="ss-insp-format-pill">
+                          <Play size={11} fill="currentColor" /> Vídeo
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="ss-insp-detail-left-bar">
                   <button

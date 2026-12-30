@@ -759,6 +759,8 @@ export interface MarketCreativeItem {
   aspect: 'portrait' | 'tall' | 'square'
   palette: [string, string, string]
   mediaUrl?: string | null
+  videoUrl?: string | null
+  carouselImages?: string[]
   metaAdId?: string | null
   metaAdUrl: string
   eyebrow: string
