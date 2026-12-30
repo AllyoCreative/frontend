@@ -6302,8 +6302,32 @@ div.balance-disclosure {
   color: #1b1d1f;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
+  user-select: none;
+}
+
+.ss-project-rail .ss-rail-card > summary::after {
+  content: "";
+  display: inline-block;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 4.5px solid #484a4d;
+  transition: transform 160ms ease;
+}
+
+.ss-project-rail .ss-rail-card:not([open]) > summary::after {
+  transform: rotate(-90deg);
+}
+
+.ss-rail-empty-copy {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: #6b7280;
 }
 
 .ss-prop-list {
@@ -6471,6 +6495,7 @@ div.balance-disclosure {
 .ss-rail-files {
   display: grid;
   gap: 6px;
+  margin-top: 12px;
 }
 
 .ss-rail-file-chip {
@@ -6498,21 +6523,30 @@ div.balance-disclosure {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin-bottom: 10px;
+  margin: 12px 0 10px;
 }
 
 .ss-rail-design-thumb,
 .ss-rail-design-more {
   position: relative;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 3 / 3.9;
   border-radius: 10px;
-  border: 1px solid #eaECEA;
+  border: 0;
   padding: 0;
   overflow: hidden;
-  background: #f4f5f3;
+  background: #e9e4de;
+  color: #5e5346;
+  font-size: 13px;
+  font-weight: 500;
   display: grid;
   place-items: center;
   cursor: pointer;
+  transition: opacity 0.14s ease;
+}
+
+.ss-rail-design-thumb:hover,
+.ss-rail-design-more:hover {
+  opacity: 0.92;
 }
 
 .ss-rail-design-thumb img {
@@ -6523,39 +6557,41 @@ div.balance-disclosure {
 
 .ss-rail-ai-chip {
   position: absolute;
-  left: 6px;
-  bottom: 6px;
+  left: 8px;
+  bottom: 8px;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 7px;
+  gap: 4px;
+  padding: 3px 8px;
   border-radius: 999px;
-  background: #141917cc;
+  background: rgba(27, 29, 31, 0.78);
   color: #fff;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 
 .ss-rail-design-more {
-  font-size: 14px;
+  background: #f2f3f2;
+  font-size: 15px;
   font-weight: 600;
-  color: #464b48;
+  color: #484a4d;
 }
 
 .ss-rail-view-all {
   width: 100%;
-  min-height: 34px;
-  border: 0;
+  height: 32px;
+  border: 1px solid rgba(29, 30, 29, 0.1);
   border-radius: 999px;
-  background: #eff1ef;
-  color: var(--ink);
-  font-size: 12.5px;
+  background: #ffffff;
+  color: #1b1d1f;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+  transition: background-color 0.14s ease;
 }
 
 .ss-rail-view-all:hover {
-  background: #e4e7e4;
+  background: #f5f6f5;
 }
 
 /* Plan Editorial Brief + Project Chat + 6-col Designs Grid */

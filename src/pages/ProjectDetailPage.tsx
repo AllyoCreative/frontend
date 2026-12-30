@@ -1165,7 +1165,7 @@ export function ProjectDetailPage() {
           {projectFiles.length > 0 && <button type="button" className="ui-icon" aria-label="Baixar todos os recursos" title="Baixar todos os recursos" disabled={bulkDownload} onClick={() => void downloadProjectResources()}><Download size={15} /></button>}
         </div>
         {projectFiles.length === 0 ? (
-          <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0 }}>
+          <p className="ss-rail-empty-copy">
             Adicione os arquivos e links que a equipe deve usar como referência.
           </p>
         ) : (
@@ -1184,7 +1184,7 @@ export function ProjectDetailPage() {
           <div className="project-section-actions"><button type="button" className="ui-icon" aria-label="Baixar todos os designs" title="Baixar todos os designs" disabled={bulkDownload} onClick={() => void downloadProjectDesigns()}><Download size={15} /></button></div>
         )}
         {designList.length === 0 ? (
-          <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0 }}>
+          <p className="ss-rail-empty-copy">
             Os designs aparecem aqui assim que a equipe realizar as entregas.
           </p>
         ) : (
@@ -1220,7 +1220,7 @@ export function ProjectDetailPage() {
               className="ss-rail-view-all"
               onClick={() => navigate(`/projetos/${project.id}/entregas`)}
             >
-              Ver todos os {designList.length} →
+              Ver todos os {designList.length}
             </button>
           </>
         )}

@@ -72,9 +72,29 @@
 }
 
 .project-section-card { position: relative; }
-.project-section-card > summary { display: flex; justify-content: space-between; padding-right: 0; min-height: 36px; }
-.project-section-actions { position: absolute; display: flex; justify-content: flex-end; gap: 4px; top: 10px; right: 35px; }
-.project-section-actions .ui-icon { width: 30px; height: 30px; }
+.project-section-card > summary { display: inline-flex; align-items: center; gap: 6px; padding: 0; min-height: 24px; }
+.project-section-actions { position: absolute; display: flex; align-items: center; justify-content: flex-end; gap: 4px; top: 16px; right: 14px; }
+.project-section-actions .ui-icon,
+.project-section-actions .project-action-menu > summary {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #484a4d;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.project-section-actions .ui-icon:hover,
+.project-section-actions .project-action-menu > summary:hover {
+  background: rgba(29, 30, 29, 0.06);
+  color: #1b1d1f;
+}
 .ss-rail-files .ss-rail-file-chip { text-decoration: none; }
 .project-chat-context, .project-chat-file { display: flex; align-items: center; gap: 8px; color: #17372f; }
 .project-chat-context { justify-content: space-between; border-top: 1px solid #dfe7e0; padding: 5px 10px; background: #f1f6f2; }
