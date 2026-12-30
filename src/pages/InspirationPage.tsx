@@ -52,8 +52,8 @@ function formatDurationCompact(days: number) {
   return `${days}d`
 }
 
-function formatDurationLong(days: number, status: AdStatus) {
-  const prefix = status === 'Ativo' ? 'Ativo há' : 'Veiculado por'
+function formatDurationLong(days: number, status: AdStatus, kind: 'ad' | 'post' = 'ad') {
+  const prefix = kind === 'post' ? 'Publicado há' : status === 'Ativo' ? 'Ativo há' : 'Veiculado por'
   if (days === 1) return `${prefix} 1 dia`
   return `${prefix} ${days} dias`
 }
@@ -1416,7 +1416,7 @@ export function InspirationPage() {
                     target="_blank"
                     rel="noreferrer"
                     className="ss-bb-icon-plain"
-                    title="Abrir na Biblioteca de Anúncios da Meta"
+                    title={selectedAd.kind === 'post' ? 'Abrir no Instagram' : 'Abrir na Biblioteca de Anúncios da Meta'}
                   >
                     <ExternalLink size={16} />
                   </a>
@@ -1427,7 +1427,7 @@ export function InspirationPage() {
               <div className="ss-insp-detail-right">
                 <h2 className="ss-insp-detail-status">
                   <i className={selectedAd.status === 'Ativo' ? 'is-active' : 'is-inactive'} />
-                  {formatDurationLong(selectedAd.daysActive, selectedAd.status)}
+                  {formatDurationLong(selectedAd.daysActive, selectedAd.status, selectedAd.kind)}
                 </h2>
 
                 <button
