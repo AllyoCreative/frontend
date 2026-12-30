@@ -7523,6 +7523,188 @@ div.balance-disclosure {
   background: #1f3a34;
 }
 
+/* Custom Aurora Date & Time Picker (Submit Brief Modal) */
+.brief-dt-picker {
+  position: relative;
+  margin-top: 12px;
+}
+
+.brief-dt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px;
+  gap: 8px;
+}
+
+.brief-dt-trigger,
+.brief-dt-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid rgba(29, 30, 29, 0.14);
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1b1d1f;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.brief-dt-trigger:hover,
+.brief-dt-time:hover {
+  border-color: rgba(42, 78, 69, 0.45);
+}
+
+.brief-dt-trigger.is-open,
+.brief-dt-time:focus-within {
+  border-color: #2a4e45;
+  box-shadow: 0 0 0 3px rgba(42, 78, 69, 0.12);
+}
+
+.brief-dt-trigger svg,
+.brief-dt-time svg {
+  color: #5b6560;
+  flex-shrink: 0;
+}
+
+.brief-dt-time select {
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: #1b1d1f;
+  width: 100%;
+  cursor: pointer;
+}
+
+.brief-cal-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 288px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(29, 30, 29, 0.1);
+  background: #ffffff;
+  box-shadow: 0 16px 40px rgba(15, 24, 20, 0.14);
+  z-index: 40;
+}
+
+.brief-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.brief-cal-head strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1b1d1f;
+}
+
+.brief-cal-nav {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.brief-cal-nav button {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #484a4d;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.brief-cal-nav button:hover {
+  background: #f0f2f0;
+  color: #1b1d1f;
+}
+
+.brief-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #7c8681;
+  margin-bottom: 6px;
+}
+
+.brief-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.brief-cal-day {
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #1b1d1f;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.brief-cal-day:hover:not(:disabled) {
+  background: #eef4f1;
+}
+
+.brief-cal-day.is-outside {
+  color: #b4bcb7;
+}
+
+.brief-cal-day:disabled {
+  color: #d0d5d2;
+  cursor: not-allowed;
+}
+
+.brief-cal-day.is-today:not(.is-selected) {
+  box-shadow: inset 0 0 0 1px #2a4e45;
+  color: #2a4e45;
+  font-weight: 600;
+}
+
+.brief-cal-day.is-selected {
+  background: #2a4e45;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.brief-cal-presets {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(29, 30, 29, 0.08);
+}
+
+.brief-cal-presets button {
+  flex: 1;
+  height: 28px;
+  border: 1px solid rgba(29, 30, 29, 0.1);
+  border-radius: 999px;
+  background: #f8f9f8;
+  color: #2a4e45;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.brief-cal-presets button:hover {
+  background: #eef4f1;
+  border-color: #2a4e45;
+}
+
 .brief-ai-composer-wrap {
   flex-shrink: 0;
   padding: 12px 28px 16px;

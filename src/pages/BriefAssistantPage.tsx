@@ -4,9 +4,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowUp,
   Bold,
+  Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Copy,
   Download,
   FileText,
@@ -38,6 +40,48 @@ import {
 } from '../services/api'
 
 const LETTERS = ['A', 'B', 'C', 'D']
+
+const TIME_SLOTS = ['09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00']
+const WEEKDAYS_PT = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
+const MONTHS_PT = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+]
+
+function toIsoDate(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function formatPtDateLabel(iso: string): string {
+  if (!iso) return 'Selecionar data'
+  const [y, m, d] = iso.split('-').map(Number)
+  if (!y || !m || !d) return iso
+  const shortMonth = MONTHS_PT[m - 1]?.slice(0, 3).toLowerCase() || ''
+  return `${String(d).padStart(2, '0')} ${shortMonth} ${y}`
+}
+
+function buildCalendarCells(year: number, month: number) {
+  const firstDay = new Date(year, month, 1).getDay()
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const cells: Array<{ date: Date; iso: string; inMonth: boolean }> = []
+  for (let i = firstDay - 1; i >= 0; i -= 1) {
+    const d = new Date(year, month, -i)
+    cells.push({ date: d, iso: toIsoDate(d), inMonth: false })
+  }
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const d = new Date(year, month, day)
+    cells.push({ date: d, iso: toIsoDate(d), inMonth: true })
+  }
+  while (cells.length % 7 !== 0) {
+    const nextDay = cells.length - firstDay - daysInMonth + 1
+    const d = new Date(year, month + 1, nextDay)
+    cells.push({ date: d, iso: toIsoDate(d), inMonth: false })
+  }
+  return cells
+}
 
 interface SavedBriefSession {
   messages: BriefAssistantMessage[]
@@ -105,7 +149,17 @@ export function BriefAssistantView({
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [showSubmitModal, setShowSubmitModal] = useState(false)
   const [deadlineMode, setDeadlineMode] = useState<'asap' | 'specific'>('asap')
-  const [specificDate, setSpecificDate] = useState('')
+  const [specificDate, setSpecificDate] = useState(() => {
+    const d = new Date()
+    d.setDate(d.getDate() + 2)
+    return toIsoDate(d)
+  })
+  const [specificTime, setSpecificTime] = useState('18:00')
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const [calView, setCalView] = useState(() => {
+    const now = new Date()
+    return { year: now.getFullYear(), month: now.getMonth() }
+  })
   const [submittingProject, setSubmittingProject] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [lastSavedLabel, setLastSavedLabel] = useState('Salvo automaticamente')
@@ -329,7 +383,7 @@ export function BriefAssistantView({
     setSubmitError(null)
     try {
       const deadlineNote = deadlineMode === 'specific' && specificDate
-        ? `Prazo solicitado: ${specificDate}`
+        ? `Prazo solicitado: ${formatPtDateLabel(specificDate)} às ${specificTime}`
         : 'Prazo: O mais rápido possível'
       const cleanBriefText = buildBriefMarkdown()
       const created = await addProject({
@@ -835,12 +889,104 @@ export function BriefAssistantView({
               </div>
 
               {deadlineMode === 'specific' ? (
-                <div className="acc-field" style={{ marginTop: 12 }}>
-                  <input
-                    type="date"
-                    value={specificDate}
-                    onChange={(e) => setSpecificDate(e.target.value)}
-                  />
+                <div className="brief-dt-picker">
+                  <div className="brief-dt-row">
+                    <button
+                      type="button"
+                      className={`brief-dt-trigger${calendarOpen ? ' is-open' : ''}`}
+                      onClick={() => setCalendarOpen((o) => !o)}
+                    >
+                      <Calendar size={15} />
+                      <span>{formatPtDateLabel(specificDate)}</span>
+                    </button>
+                    <label className="brief-dt-time">
+                      <Clock size={15} />
+                      <select
+                        value={specificTime}
+                        onChange={(e) => setSpecificTime(e.target.value)}
+                        aria-label="Horário de entrega"
+                      >
+                        {TIME_SLOTS.map((slot) => (
+                          <option key={slot} value={slot}>{slot}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  {calendarOpen && (() => {
+                    const todayIso = toIsoDate(new Date())
+                    const cells = buildCalendarCells(calView.year, calView.month)
+                    const applyOffsetDays = (days: number) => {
+                      const d = new Date()
+                      d.setDate(d.getDate() + days)
+                      setSpecificDate(toIsoDate(d))
+                      setCalView({ year: d.getFullYear(), month: d.getMonth() })
+                      setCalendarOpen(false)
+                    }
+                    return (
+                      <div className="brief-cal-pop">
+                        <div className="brief-cal-head">
+                          <strong>{MONTHS_PT[calView.month]} {calView.year}</strong>
+                          <div className="brief-cal-nav">
+                            <button
+                              type="button"
+                              aria-label="Mês anterior"
+                              onClick={() =>
+                                setCalView((v) =>
+                                  v.month === 0 ? { year: v.year - 1, month: 11 } : { year: v.year, month: v.month - 1 },
+                                )
+                              }
+                            >
+                              <ChevronLeft size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Próximo mês"
+                              onClick={() =>
+                                setCalView((v) =>
+                                  v.month === 11 ? { year: v.year + 1, month: 0 } : { year: v.year, month: v.month + 1 },
+                                )
+                              }
+                            >
+                              <ChevronRight size={14} />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="brief-cal-weekdays">
+                          {WEEKDAYS_PT.map((w, i) => <span key={i}>{w}</span>)}
+                        </div>
+
+                        <div className="brief-cal-grid">
+                          {cells.map((cell) => {
+                            const isPast = cell.iso < todayIso
+                            const isSelected = cell.iso === specificDate
+                            const isToday = cell.iso === todayIso
+                            return (
+                              <button
+                                key={cell.iso}
+                                type="button"
+                                disabled={isPast}
+                                className={`brief-cal-day${cell.inMonth ? '' : ' is-outside'}${isSelected ? ' is-selected' : ''}${isToday ? ' is-today' : ''}`}
+                                onClick={() => {
+                                  setSpecificDate(cell.iso)
+                                  setCalendarOpen(false)
+                                }}
+                              >
+                                {cell.date.getDate()}
+                              </button>
+                            )
+                          })}
+                        </div>
+
+                        <div className="brief-cal-presets">
+                          <button type="button" onClick={() => applyOffsetDays(1)}>Amanhã</button>
+                          <button type="button" onClick={() => applyOffsetDays(3)}>+3 dias</button>
+                          <button type="button" onClick={() => applyOffsetDays(7)}>+7 dias</button>
+                        </div>
+                      </div>
+                    )
+                  })()}
                 </div>
               ) : (
                 <div className="brief-submit-info">
