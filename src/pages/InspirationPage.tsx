@@ -145,7 +145,6 @@ export function InspirationPage() {
   const [creatives, setCreatives] = useState<MarketCreativeItem[]>([])
   const [collections, setCollections] = useState<InspirationCollectionSummary[]>([])
   const [savedMap, setSavedMap] = useState<Record<string, string | null>>({})
-  const [liveConnector, setLiveConnector] = useState<'scrapecreators' | 'meta_api' | 'gemini_market'>('gemini_market')
   const [loadingMarket, setLoadingMarket] = useState(true)
   const [refreshingMarket, setRefreshingMarket] = useState(false)
   const [failedMediaIds, setFailedMediaIds] = useState<Record<string, boolean>>({})
@@ -192,7 +191,6 @@ export function InspirationPage() {
       setBrands(res.competitors || [])
       setCreatives(res.creatives || [])
       setCollections(res.collections || [])
-      setLiveConnector(res.liveConnector || 'gemini_market')
       const nextSaved: Record<string, string | null> = {}
       for (const bm of res.bookmarks || []) {
         nextSaved[bm.itemId] = bm.collectionId || null
@@ -641,9 +639,6 @@ export function InspirationPage() {
             ) : (
               <div className="ss-insp-title-wrap">
                 <h1>{activeBrandKit ? `Inspiração · ${activeBrandKit.name}` : 'Inspiração'}</h1>
-                {liveConnector !== 'gemini_market' && (
-                  <span className="ss-insp-live-badge">Meta Ad Library Live</span>
-                )}
               </div>
             )}
           </div>
