@@ -1044,6 +1044,13 @@ export const api = {
     })
   },
 
+  async updateProjectGroup(id: string, groupName: string | null) {
+    return request<{ id: string; groupName: string | null }>(`/projects/${id}/group`, {
+      method: 'PATCH',
+      body: JSON.stringify({ groupName }),
+    })
+  },
+
   // Messages
   async getMessages(projectId: string) {
     return request<Array<{

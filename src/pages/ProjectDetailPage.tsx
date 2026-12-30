@@ -444,7 +444,7 @@ export function ProjectDetailPage() {
   const { id = '', tab = 'visao-geral' } = useParams()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { projects, currentUser, workspace, members, allyoTeam, notify, toggleProjectFavorite, isLoading } = useApp()
+  const { projects, currentUser, workspace, members, allyoTeam, notify, toggleProjectFavorite, setProjectGroup, isLoading } = useApp()
   const project = useMemo(() => projects.find((item) => item.id === id), [id, projects])
   const [messageList, setMessageList] = useState<ChatMessage[]>([])
   const [designList, setDesignList] = useState<DesignSummary[]>([])
@@ -554,6 +554,19 @@ export function ProjectDetailPage() {
     return Array.from(new Set(raw.map((n) => n.trim()).filter(Boolean)))
   }, [project?.team, projectTasks])
   const [teamPopoverOpen, setTeamPopoverOpen] = useState(false)
+  const [groupModalOpen, setGroupModalOpen] = useState(false)
+  const [groupDraft, setGroupDraft] = useState('')
+  const [savingGroup, setSavingGroup] = useState(false)
+  const workspaceGroups = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const p of projects) {
+      const g = p.groupName?.trim()
+      if (g) counts.set(g, (counts.get(g) || 0) + 1)
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  }, [projects])
 
   useEffect(() => {
     if (!project) return
@@ -1138,6 +1151,19 @@ export function ProjectDetailPage() {
             <Users size={16} strokeWidth={1.7} />
             <span>{project.service || 'Allyo Space'}</span>
           </li>
+          <li>
+            <FolderPlus size={16} strokeWidth={1.7} />
+            <button
+              type="button"
+              className={`ss-prop-group-btn${project.groupName ? ' has-group' : ''}`}
+              onClick={() => {
+                setGroupDraft(project.groupName || '')
+                setGroupModalOpen(true)
+              }}
+            >
+              {project.groupName || 'Adicionar a um grupo'}
+            </button>
+          </li>
           {requesterName && (
             <li>
               <span className="ss-prop-initials" aria-hidden="true">{requesterInitials}</span>
@@ -1547,6 +1573,85 @@ export function ProjectDetailPage() {
 
       {showRightRail && narrow && !resourceLink && !filePreview && <ProjectDialog title="Detalhes do projeto" drawer onClose={() => setDetailsOpen(false)}>{detailsPanel}</ProjectDialog>}
       {inviteOpen && <ProjectInvite members={members || []} projectName={project.name} projectUrl={projectUrl} onCopy={() => void copyLink(projectUrl)} onClose={() => setInviteOpen(false)} />}
+      {groupModalOpen && (
+        <ProjectDialog title="Adicionar projeto a um grupo" onClose={() => { if (!savingGroup) setGroupModalOpen(false) }}>
+          <form
+            className="project-dialog-form"
+            onSubmit={async (event) => {
+              event.preventDefault()
+              const clean = groupDraft.trim()
+              if (!clean) return
+              setSavingGroup(true)
+              try {
+                await setProjectGroup(project.id, clean)
+                setGroupModalOpen(false)
+              } finally {
+                setSavingGroup(false)
+              }
+            }}
+          >
+            <p style={{ fontSize: 13, color: '#6b7280', marginBottom: 4 }}>
+              Agrupe projetos relacionados sob uma mesma campanha ou iniciativa (ex.: Lançamento Q1, Black Friday).
+            </p>
+            <label>
+              <span>Nome do grupo (existente ou novo)</span>
+              <input
+                autoFocus
+                value={groupDraft}
+                maxLength={80}
+                onChange={(e) => setGroupDraft(e.target.value)}
+                placeholder="Ex.: Campanha Lançamento Q1"
+                required
+              />
+            </label>
+            {workspaceGroups.length > 0 && (
+              <div className="ss-group-picker-list">
+                <span className="ss-group-picker-label">Grupos existentes</span>
+                <div className="ss-group-picker-chips">
+                  {workspaceGroups.map((g) => (
+                    <button
+                      key={g.name}
+                      type="button"
+                      className={`ss-group-picker-chip${groupDraft.trim() === g.name ? ' is-selected' : ''}`}
+                      onClick={() => setGroupDraft(g.name)}
+                    >
+                      <span>{g.name}</span>
+                      <small>{g.count}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <footer>
+              {project.groupName && (
+                <button
+                  type="button"
+                  className="ui-button"
+                  style={{ marginRight: 'auto' }}
+                  disabled={savingGroup}
+                  onClick={async () => {
+                    setSavingGroup(true)
+                    try {
+                      await setProjectGroup(project.id, null)
+                      setGroupModalOpen(false)
+                    } finally {
+                      setSavingGroup(false)
+                    }
+                  }}
+                >
+                  Remover do grupo
+                </button>
+              )}
+              <button type="button" className="ui-button" onClick={() => setGroupModalOpen(false)} disabled={savingGroup}>
+                Cancelar
+              </button>
+              <button type="submit" className="ui-button primary" disabled={savingGroup || !groupDraft.trim()}>
+                {savingGroup ? 'Salvando...' : 'Salvar'}
+              </button>
+            </footer>
+          </form>
+        </ProjectDialog>
+      )}
       {resourceLink && (
         <ProjectDialog title="Adicionar link" onClose={() => { if (!savingResource) setResourceLink(null) }}>
           <form className="project-dialog-form" onSubmit={saveResourceLink}>

@@ -74,6 +74,7 @@ export interface Project {
   team: string[]
   description: string
   favorite?: boolean
+  groupName?: string | null
   requestedBy?: string | null
   tasksList?: ProjectTask[]
   createdAt?: string

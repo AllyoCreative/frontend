@@ -37,6 +37,7 @@ interface AppContextValue {
   createTask: (projectId: string, title: string, team?: string) => Promise<ProjectTask>
   toggleTaskStatus: (projectId: string, taskId: string, currentStatus: string) => Promise<ProjectTask>
   toggleProjectFavorite: (projectId: string) => Promise<boolean>
+  setProjectGroup: (projectId: string, groupName: string | null) => Promise<string | null>
   logout: () => void
 }
 
@@ -379,6 +380,18 @@ export function AppProvider({ children, onLogout }: { children: ReactNode; onLog
     }
   }, [notify])
 
+  const setProjectGroup = useCallback(async (projectId: string, groupName: string | null) => {
+    try {
+      const updated = await api.updateProjectGroup(projectId, groupName)
+      setProjects((current) => current.map((project) => project.id === projectId ? { ...project, groupName: updated.groupName } : project))
+      notify(updated.groupName ? `Projeto adicionado ao grupo "${updated.groupName}"` : 'Projeto removido do grupo')
+      return updated.groupName
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : 'Não foi possível atualizar o grupo do projeto')
+      throw error
+    }
+  }, [notify])
+
 
   const value = useMemo(() => ({
     projects,
@@ -403,6 +416,7 @@ export function AppProvider({ children, onLogout }: { children: ReactNode; onLog
     createTask,
     toggleTaskStatus,
     toggleProjectFavorite,
+    setProjectGroup,
     logout,
   }), [
     projects,
@@ -427,6 +441,7 @@ export function AppProvider({ children, onLogout }: { children: ReactNode; onLog
     createTask,
     toggleTaskStatus,
     toggleProjectFavorite,
+    setProjectGroup,
     logout,
   ])
 

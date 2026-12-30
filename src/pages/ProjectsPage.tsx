@@ -227,7 +227,14 @@ function ProjectTableRow({ project }: {
         </span>
         <span className="ss-proj-list-title">
           <strong>{project.name}</strong>
-          <small>{project.service}</small>
+          <small>
+            {project.service}
+            {project.groupName && (
+              <span className="ss-proj-group-pill">
+                <Folder size={10} strokeWidth={2} /> {project.groupName}
+              </span>
+            )}
+          </small>
         </span>
       </div>
 
@@ -336,6 +343,18 @@ export function ProjectsPage() {
     [projects],
   )
 
+  const [selectedGroupFilter, setSelectedGroupFilter] = useState<string>('')
+  const projectGroups = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const p of displayProjects) {
+      const g = p.groupName?.trim()
+      if (g) counts.set(g, (counts.get(g) || 0) + 1)
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  }, [displayProjects])
+
   const teamOptions = useMemo(() => extractProjectTeams(displayProjects), [displayProjects])
 
   const activeFilterCount = useMemo(
@@ -350,8 +369,8 @@ export function ProjectsPage() {
     [actionRequiredOnly, deadlineFilter, favoritesOnly, statusFilters, teamFilters, unreadOnly],
   )
 
-  const visible = useMemo(
-    () => filterAndSortProjects(displayProjects, {
+  const visible = useMemo(() => {
+    const base = filterAndSortProjects(displayProjects, {
       query,
       statuses: statusFilters,
       deadline: deadlineFilter,
@@ -360,9 +379,11 @@ export function ProjectsPage() {
       favoritesOnly,
       teams: teamFilters,
       sortBy,
-    }),
-    [actionRequiredOnly, deadlineFilter, displayProjects, favoritesOnly, query, sortBy, statusFilters, teamFilters, unreadOnly],
-  )
+    })
+    return selectedGroupFilter
+      ? base.filter((p) => (p.groupName?.trim() || '') === selectedGroupFilter)
+      : base
+  }, [actionRequiredOnly, deadlineFilter, displayProjects, favoritesOnly, query, selectedGroupFilter, sortBy, statusFilters, teamFilters, unreadOnly])
 
   const statusGroups = useMemo(() => {
     const preferredOrder: ProjectStatus[] = ['Em revisão', 'Em andamento', 'Rascunho', 'Concluído']
@@ -382,6 +403,7 @@ export function ProjectsPage() {
     setUnreadOnly(false)
     setFavoritesOnly(false)
     setTeamFilters([])
+    setSelectedGroupFilter('')
     setFilterSearch('')
   }
 
@@ -754,6 +776,30 @@ export function ProjectsPage() {
           </button>
         </div>
       </div>
+
+      {projectGroups.length > 0 && (
+        <div className="ss-projects-groups-bar" role="group" aria-label="Grupos de projetos">
+          <button
+            type="button"
+            className={`ss-projects-group-chip${selectedGroupFilter === '' ? ' is-active' : ''}`}
+            onClick={() => setSelectedGroupFilter('')}
+          >
+            Todos os grupos
+          </button>
+          {projectGroups.map((g) => (
+            <button
+              key={g.name}
+              type="button"
+              className={`ss-projects-group-chip${selectedGroupFilter === g.name ? ' is-active' : ''}`}
+              onClick={() => setSelectedGroupFilter((curr) => (curr === g.name ? '' : g.name))}
+            >
+              <Folder size={13} strokeWidth={1.8} />
+              <span>{g.name}</span>
+              <small>{g.count}</small>
+            </button>
+          ))}
+        </div>
+      )}
 
       {view === 'calendar' ? (
         <ProjectsCalendar
