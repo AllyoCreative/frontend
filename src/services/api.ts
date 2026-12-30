@@ -725,6 +725,58 @@ export interface InspirationCollectionSummary {
   _count?: { bookmarks: number }
 }
 
+export interface MarketCompetitorBrand {
+  id: string
+  brandKitId: string
+  brandKitName: string
+  name: string
+  domain: string
+  instagramHandle?: string
+  logoUrl?: string | null
+  color: string
+  initials: string
+  metaQuery: string
+  nicheReason?: string
+  adsCount: number
+}
+
+export interface MarketCreativeItem {
+  id: string
+  brandId: string
+  brandKitId: string
+  brandKitName: string
+  brandName: string
+  brandLogoUrl?: string | null
+  kind: 'ad' | 'post'
+  platform: 'Meta' | 'Instagram' | 'TikTok' | 'LinkedIn'
+  platformsList: string[]
+  format: 'Imagem' | 'Vídeo' | 'Carrossel'
+  slidesCount?: number
+  status: 'Ativo' | 'Inativo'
+  daysActive: number
+  startedAtLabel: string
+  styles: string[]
+  aspect: 'portrait' | 'tall' | 'square'
+  palette: [string, string, string]
+  mediaUrl?: string | null
+  metaAdId?: string | null
+  metaAdUrl: string
+  eyebrow: string
+  headline: string
+  copy: string
+  ctaLabel: string
+  sourceEngine: 'scrapecreators' | 'meta_api' | 'gemini_market'
+}
+
+export interface InspirationMarketResponse {
+  brandKits: Array<{ id: string; name: string; color: string }>
+  competitors: MarketCompetitorBrand[]
+  creatives: MarketCreativeItem[]
+  collections: InspirationCollectionSummary[]
+  bookmarks: Array<{ itemId: string; collectionId: string | null }>
+  liveConnector: 'scrapecreators' | 'meta_api' | 'gemini_market'
+}
+
 export interface WorkspaceNotificationItem {
   id: string
   title: string
@@ -1392,6 +1444,28 @@ export const api = {
   async deleteInspirationCollection(id: string) {
     return request<{ deleted: boolean }>(`/inspiration/collections/${id}`, {
       method: 'DELETE',
+    })
+  },
+
+  async getInspirationMarket(params?: { brandId?: string; refresh?: boolean }) {
+    const qs = new URLSearchParams()
+    if (params?.brandId) qs.set('brandId', params.brandId)
+    if (params?.refresh) qs.set('refresh', '1')
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request<InspirationMarketResponse>(`/inspiration/market${suffix}`)
+  },
+
+  async followMarketCompetitor(data: { brandKitId: string; competitorName: string; competitorDomain?: string }) {
+    return request<{ ok: boolean; competitorsCount: number }>('/inspiration/market/follow', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  async unfollowMarketCompetitor(data: { brandKitId: string; competitorId: string; unfollow?: boolean }) {
+    return request<{ ok: boolean }>('/inspiration/market/unfollow', {
+      method: 'POST',
+      body: JSON.stringify(data),
     })
   },
 
