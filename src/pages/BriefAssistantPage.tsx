@@ -169,6 +169,9 @@ export function BriefAssistantView({
           currentBrief: currentBriefSnapshot,
         })
         setBrief(res.brief)
+        if (!currentBriefSnapshot && res.brief) {
+          setShowDraftPane(true)
+        }
         setQuestions(res.questions || [])
         if (res.matchedProduct) setMatchedProduct(res.matchedProduct)
         if (res.selectedBrandName) setSelectedBrandName(res.selectedBrandName)
