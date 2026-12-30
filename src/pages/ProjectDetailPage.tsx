@@ -9,6 +9,7 @@ import {
   X,
   Bookmark,
   Calendar,
+  CalendarCheck,
   CheckCircle2,
   ChevronRight,
   Circle,
@@ -32,6 +33,7 @@ import {
   Send,
   Sparkles,
   Users,
+  Zap,
 } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { figmaAsset } from '../assets/figma'
@@ -939,7 +941,32 @@ export function ProjectDetailPage() {
   })
   const railDesigns = designList.slice(0, 3)
   const extraDesignsCount = Math.max(0, designList.length - 3)
-  const shortProjectId = /^[a-f\d]{8}-[a-f\d-]{27}$/i.test(project.id) ? project.id.slice(0, 8).toUpperCase() : project.id
+  const shortProjectId = (() => {
+    const digitsOnly = project.id.replace(/\D/g, '')
+    if (/^\d{6}$/.test(project.id)) return project.id
+    let hash = 2166136261
+    for (let i = 0; i < project.id.length; i += 1) {
+      hash ^= project.id.charCodeAt(i)
+      hash = Math.imul(hash, 16777619)
+    }
+    const num = 100000 + (Math.abs(hash) % 900000)
+    return String(digitsOnly.length === 6 ? digitsOnly : num)
+  })()
+  const startedShortDate = (() => {
+    const raw = project.createdAt
+    if (!raw) return 'Hoje'
+    const dt = new Date(raw)
+    if (Number.isNaN(dt.getTime())) return 'Hoje'
+    const formatted = dt.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')
+    return formatted
+  })()
+  const requesterInitials = (requesterName || 'VC')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
 
   const targetDelivery = loadedAssetsFor === id ? designList.find((item) => item.id === reviewing) : undefined
   if (targetDelivery) {
@@ -998,37 +1025,57 @@ export function ProjectDetailPage() {
 
   const detailsPanel = (
     <aside className="detail-rail ss-project-rail" aria-label="Propriedades do projeto">
-      <details className="page-card" open>
+      <details className="page-card ss-rail-card" open>
         <summary>Propriedades</summary>
         <ul className="ss-prop-list">
           <li className="project-property-status">
             {projectStatusTone === 'active' ? <span className="project-in-progress-icon" aria-hidden="true" />
-              : projectStatusTone === 'done' ? <CheckCircle2 size={14} aria-hidden="true" />
-                : projectStatusTone === 'review' ? <CircleDot size={14} aria-hidden="true" />
-                  : <Circle size={14} aria-hidden="true" />}
+              : projectStatusTone === 'done' ? <CheckCircle2 size={16} strokeWidth={1.7} aria-hidden="true" />
+                : projectStatusTone === 'review' ? <CircleDot size={16} strokeWidth={1.7} aria-hidden="true" />
+                  : <Circle size={16} strokeWidth={1.7} aria-hidden="true" />}
             <span>{projectStatus}</span>
           </li>
           <li>
-            <ResponsibleAvatarStack names={projectAssignees} members={allyoTeam} label="Equipe responsável" showEmpty />
-            <span>{projectAssignees[0] || 'Equipe Allyo'}</span>
+            <Zap size={16} strokeWidth={1.7} />
+            <span>Entrega: {briefing?.estimatedHours ? `${briefing.estimatedHours}h úteis` : '48+ horas'}</span>
           </li>
           <li>
-            <Calendar size={14} strokeWidth={1.7} />
+            <ResponsibleAvatarStack names={projectAssignees} members={allyoTeam} label="Equipe responsável" showEmpty />
+            <span>
+              {projectAssignees[0] || 'Equipe Allyo'}
+              {projectAssignees.length > 1 ? ` +${projectAssignees.length - 1}` : ''}
+            </span>
+          </li>
+          <li>
+            <Calendar size={16} strokeWidth={1.7} />
+            <span>Iniciado em {startedShortDate}</span>
+          </li>
+          <li>
+            <CalendarCheck size={16} strokeWidth={1.7} />
             <span>Prazo: {formatProjectDeadline(project.deadline)}</span>
           </li>
           <li>
-            <Users size={14} strokeWidth={1.7} />
+            <Users size={16} strokeWidth={1.7} />
             <span>{project.service || 'Allyo Space'}</span>
           </li>
-          {requesterName && <li><Send size={14} strokeWidth={1.7} /><span>Solicitado por {requesterName}</span></li>}
+          {requesterName && (
+            <li>
+              <span className="ss-prop-initials" aria-hidden="true">{requesterInitials}</span>
+              <span>Solicitado por {requesterName}</span>
+            </li>
+          )}
           <li>
-            <Hash size={14} strokeWidth={1.7} />
+            <Send size={16} strokeWidth={1.7} />
+            <span>Enviado em {startedShortDate}</span>
+          </li>
+          <li>
+            <Hash size={16} strokeWidth={1.7} />
             <span title={project.id}>ID {shortProjectId}</span>
           </li>
         </ul>
       </details>
 
-      <details className="page-card project-section-card" open>
+      <details className="page-card project-section-card ss-rail-card" open>
         <summary>Recursos</summary>
         <div className="project-section-actions">
           <ProjectMenu label="Adicionar recurso" trigger={<Plus size={16} />}>
@@ -1051,7 +1098,7 @@ export function ProjectDetailPage() {
         )}
       </details>
 
-      <details className="page-card project-section-card" open>
+      <details className="page-card project-section-card ss-rail-card" open>
         <summary>Designs</summary>
         {designList.some((design) => design.fileUrl || design.textContent) && (
           <div className="project-section-actions"><button type="button" className="ui-icon" aria-label="Baixar todos os designs" title="Baixar todos os designs" disabled={bulkDownload} onClick={() => void downloadProjectDesigns()}><Download size={15} /></button></div>
