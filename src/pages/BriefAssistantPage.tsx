@@ -106,7 +106,7 @@ export function BriefAssistantView({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [lastSavedLabel, setLastSavedLabel] = useState('Salvo automaticamente')
   const editorRef = useRef<HTMLDivElement>(null)
-  const scrollEndRef = useRef<HTMLDivElement>(null)
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
   const bootCalledRef = useRef(false)
 
   useEffect(() => {
@@ -136,7 +136,9 @@ export function BriefAssistantView({
   }, [showDraftPane])
 
   useEffect(() => {
-    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    const el = scrollContainerRef.current
+    if (!el) return
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }, [messages.length, aiThinking, questions.length])
 
   const invokeAi = useCallback(
@@ -366,7 +368,7 @@ export function BriefAssistantView({
             )}
           </header>
 
-          <div className="brief-ai-scroll">
+          <div className="brief-ai-scroll" ref={scrollContainerRef}>
             <div className="brief-ai-thread">
               {messages.map((msg, idx) =>
                 msg.role === 'user' ? (
@@ -498,7 +500,6 @@ export function BriefAssistantView({
                 </div>
               )}
 
-              <div ref={scrollEndRef} />
             </div>
           </div>
 

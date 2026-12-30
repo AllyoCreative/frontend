@@ -5407,9 +5407,14 @@ div.balance-disclosure {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.95fr);
   height: calc(100svh - 24px);
-  min-height: 640px;
+  min-height: 0;
   background: #fff;
   overflow: hidden;
+}
+
+.brief-ai-shell.is-embedded {
+  height: calc(100svh - 18px);
+  min-height: 0;
 }
 
 .brief-ai-shell.is-single,
@@ -7109,11 +7114,14 @@ div.balance-disclosure {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
   height: 100%;
+  overflow: hidden;
   background: #fff;
 }
 
 .brief-ai-topbar {
+  flex-shrink: 0;
   min-height: 54px;
   padding: 8px 20px;
   border-bottom: 1px solid #eff0ee;
@@ -7121,6 +7129,8 @@ div.balance-disclosure {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  background: #fff;
+  z-index: 2;
 }
 
 .brief-ai-topbar strong {
@@ -7141,9 +7151,11 @@ div.balance-disclosure {
 }
 
 .brief-ai-scroll {
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
-  padding: 24px 28px 18px;
+  overscroll-behavior: contain;
+  padding: 24px 28px 28px;
 }
 
 .brief-ai-thread {
@@ -7377,8 +7389,10 @@ div.balance-disclosure {
 }
 
 .brief-ai-composer-wrap {
-  padding: 10px 28px 14px;
+  flex-shrink: 0;
+  padding: 12px 28px 16px;
   border-top: 1px solid #f0f1ef;
+  background: #fff;
   text-align: center;
 }
 
@@ -7430,6 +7444,8 @@ div.balance-disclosure {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
   border-left: 1px solid var(--line);
   background: #fff;
   min-width: 0;
@@ -7485,8 +7501,10 @@ div.balance-disclosure {
 }
 
 .brief-ai-draft__body {
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px 26px 32px;
 }
 
