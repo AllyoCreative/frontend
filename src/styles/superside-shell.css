@@ -6269,8 +6269,10 @@ div.balance-disclosure {
 }
 
 .ss-project-rail {
-  width: 340px;
-  flex: 0 0 340px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   background: transparent;
   border-left: 1px solid rgba(29, 30, 29, 0.08);
   padding: 12px 12px 24px 12px;
@@ -6278,6 +6280,7 @@ div.balance-disclosure {
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-width: thin;
 }
 
@@ -6353,8 +6356,9 @@ div.balance-disclosure {
 
 .ss-prop-team-wrap {
   position: relative;
-  display: inline-flex;
-  max-width: 100%;
+  display: flex;
+  width: 100%;
+  min-width: 0;
 }
 
 .ss-prop-team-btn {
@@ -6362,6 +6366,7 @@ div.balance-disclosure {
   align-items: center;
   gap: 8px;
   max-width: 100%;
+  min-width: 0;
   padding: 2px 8px 2px 2px;
   margin: -2px 0 -2px -2px;
   border: 0;

@@ -5,7 +5,7 @@
 .ss-project-page .page-breadcrumb :is(button, .project-action-menu) { flex-shrink: 0; }
 .ss-project-page .page-breadcrumb strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-project-page .page-breadcrumb .ui-tools { flex: none; gap: 4px; }
-.ss-project-page .detail-layout:not(.wide) { grid-template-columns: minmax(0, 1fr) minmax(264px, 308px); }
+.ss-project-page .detail-layout:not(.wide) { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
 .ss-project-page .ss-project-main { min-width: 0; }
 .ss-project-page .overview-timeline-card { padding: 18px 0; }
 .ss-project-page .project-briefing-card { margin-top: 20px; min-height: 0; }
