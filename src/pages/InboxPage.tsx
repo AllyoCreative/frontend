@@ -5,12 +5,14 @@ import {
   ArrowUp,
   BarChart3,
   CheckCircle2,
-  ExternalLink,
+  Download,
   FileText,
   FileVideo,
   Folder,
   Hand,
+  Layers,
   Lightbulb,
+  Link2,
   ListFilter,
   Lock,
   Mail,
@@ -26,11 +28,12 @@ import {
 } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { LoopReportFullscreen, LoopReportMessage, extractLoopReport } from '../components/LoopReportViewer'
+import { ProjectInvite } from '../components/ProjectControls'
 import { SsIcon } from '../components/SupersideIcons'
 import { BRIEF_FAMILY_TEMPLATES, detectBriefFamily } from '../config/briefTemplates'
 import { BriefAssistantView } from './BriefAssistantPage'
 import { BRIEF_CAROUSEL_SERVICES } from './HomePage'
-import { api, type InboxConversationItem, type InboxThreadMessage, type LoopReportAttachment } from '../services/api'
+import { api, type InboxConversationItem, type InboxThreadMessage, type LoopReportAttachment, type ProjectFileSummary } from '../services/api'
 import { socket } from '../services/socket'
 
 type InboxTab = 'all' | 'account' | 'projects'
@@ -68,6 +71,9 @@ export function InboxPage() {
   const [messages, setMessages] = useState<InboxThreadMessage[]>([])
   const [projectMessages, setProjectMessages] = useState<Array<{ id: number; person: string; role: string; text: string; time: string; mine?: boolean }>>([])
   const [projectDesigns, setProjectDesigns] = useState<Array<{ id: number; title: string; format: string; version: string; approved: boolean; fileUrl?: string | null; updatedAt?: string }>>([])
+  const [projectResources, setProjectResources] = useState<ProjectFileSummary[]>([])
+  const [outputsOpen, setOutputsOpen] = useState(false)
+  const [inviteProjectOpen, setInviteProjectOpen] = useState(false)
   const [approvingDesignId, setApprovingDesignId] = useState<number | null>(null)
   const [messageDraft, setMessageDraft] = useState('')
   const [sending, setSending] = useState(false)
@@ -185,6 +191,8 @@ export function InboxPage() {
         if (!active) return
         setMessages(res.messages)
         setProjectMessages([])
+        setProjectDesigns([])
+        setProjectResources([])
       }).catch(() => {
         if (active) setMessages([])
       })
@@ -210,6 +218,12 @@ export function InboxPage() {
         })))
       }).catch(() => {
         if (active) setProjectDesigns([])
+      })
+      api.getProjectFiles(selectedItem.projectId).then((files) => {
+        if (!active) return
+        setProjectResources(files.filter((f) => f.category !== 'design'))
+      }).catch(() => {
+        if (active) setProjectResources([])
       })
       if (selectedItem.unreadCount > 0) {
         void api.markInboxProjectRead(selectedItem.projectId).then(() => {
@@ -1035,44 +1049,106 @@ export function InboxPage() {
               }}
             />
           )
-        })() || (selectedItem ? (
-          <>
-            <header className="page-breadcrumb">
-              <div style={{ display: 'inline-flex', alignItems: 'center' }}>
+        })() || (selectedItem ? (() => {
+          const isProjectChat = selectedItem.sourceType === 'project' && Boolean(selectedItem.projectId)
+          const avatarPalette = [
+            { bg: '#dce9df', fg: '#16382c' },
+            { bg: '#e3e8f8', fg: '#243b6b' },
+            { bg: '#f6e7d8', fg: '#6b421c' },
+            { bg: '#e8e2f4', fg: '#3f2a6d' },
+          ]
+          const projectTeamAvatars = [
+            ...allyoTeam.slice(0, 3).map((person) => ({
+              id: `allyo-${person.id}`,
+              name: person.name,
+              initials: person.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase(),
+              avatarUrl: person.avatarUrl || '',
+            })),
+            ...(currentUser?.name
+              ? [{
+                  id: `user-${currentUser.id || 'me'}`,
+                  name: currentUser.name,
+                  initials: initials,
+                  avatarUrl: '',
+                }]
+              : []),
+          ].slice(0, 4)
+
+          return (
+          <div className="inbox-chat-shell">
+            <header className="inbox-proj-topbar">
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                 {renderCollapsedInboxControls()}
-                {selectedItem.sourceType === 'project' && selectedItem.projectId ? (
+                {isProjectChat ? (
                   <button
                     type="button"
-                    className="breadcrumb-link"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 500 }}
+                    className="inbox-proj-link"
                     onClick={() => navigate(`/projetos/${selectedItem.projectId}`)}
                     title="Abrir página completa do projeto"
                   >
-                    <Folder size={15} strokeWidth={1.8} />
-                    <strong>{selectedItem.title}</strong>
+                    <span className="inbox-proj-folder-badge" aria-hidden="true">
+                      <Folder size={13} strokeWidth={2} />
+                    </span>
+                    <span>{selectedItem.title}</span>
                   </button>
                 ) : (
-                  <>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                     <button type="button" className="breadcrumb-link" onClick={() => setSelectedId('')}>
                       Inbox
                     </button>
                     <span aria-hidden="true">›</span>
-                    <strong>{selectedItem.title}</strong>
-                  </>
+                    <strong style={{ fontSize: 13.5, fontWeight: 500, color: '#1b1d1f' }}>{selectedItem.title}</strong>
+                    {selectedItem.subtitle && <span className="ui-badge">{selectedItem.subtitle}</span>}
+                  </div>
                 )}
-                {selectedItem.subtitle && <span className="ui-badge">{selectedItem.subtitle}</span>}
               </div>
-              <div className="ui-tools">
-                {selectedItem.projectRoute && (
-                  <button
-                    type="button"
-                    className="ui-button"
-                    onClick={() => navigate(selectedItem.projectRoute!)}
-                  >
-                    <ExternalLink size={14} /> Abrir projeto
-                  </button>
-                )}
-                {selectedItem.sourceType === 'thread' && (
+
+              <div className="inbox-proj-topbar__right">
+                {isProjectChat ? (
+                  <>
+                    {projectTeamAvatars.length > 0 && (
+                      <div
+                        className="inbox-proj-avatars"
+                        title={`Equipe no projeto: ${projectTeamAvatars.map((p) => p.name).join(', ')}`}
+                      >
+                        {projectTeamAvatars.map((person, idx) => {
+                          const tone = avatarPalette[idx % avatarPalette.length]
+                          return (
+                            <span
+                              key={person.id}
+                              className="inbox-proj-avatar"
+                              style={{ background: tone.bg, color: tone.fg }}
+                              title={person.name}
+                            >
+                              {person.avatarUrl ? (
+                                <img src={person.avatarUrl} alt={person.name} />
+                              ) : (
+                                person.initials
+                              )}
+                            </span>
+                          )
+                        })}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="inbox-proj-invite-btn"
+                      onClick={() => setInviteProjectOpen(true)}
+                    >
+                      Convidar
+                    </button>
+                    <button
+                      type="button"
+                      className={`inbox-proj-outputs-toggle${outputsOpen ? ' is-active' : ''}`}
+                      onClick={() => setOutputsOpen((prev) => !prev)}
+                      aria-expanded={outputsOpen}
+                      aria-label="Plano, recursos e designs"
+                      title="Plano, recursos e designs"
+                    >
+                      <Layers size={16} strokeWidth={1.8} />
+                    </button>
+                  </>
+                ) : (
                   <details className="ui-dropdown">
                     <summary className="ui-icon" aria-label="Ações da conversa">
                       <SsIcon id="more" />
@@ -1103,7 +1179,9 @@ export function InboxPage() {
               </div>
             </header>
 
-            <div className="conversation">
+            <div className="inbox-chat-workspace">
+              <div className="inbox-chat-col">
+                <div className="conversation inbox-chat-feed">
               <div className="message-list">
                 {selectedItem.sourceType === 'thread' && messages.length === 0 && (
                   <article className="message">
@@ -1237,26 +1315,146 @@ export function InboxPage() {
                     </>
                   )}
               </div>
+              </div>
 
-              <form className="local-compose" onSubmit={handleSendMessage}>
-                <input
-                  value={messageDraft}
-                  onChange={(e) => setMessageDraft(e.target.value)}
-                  placeholder="Escreva uma mensagem..."
-                  aria-label="Escreva uma mensagem"
-                />
-                <button
-                  type="submit"
-                  className="ui-icon primary"
-                  disabled={!messageDraft.trim() || sending}
-                  aria-label="Enviar mensagem"
-                >
-                  <SsIcon id="send" />
-                </button>
-              </form>
+              <div className="inbox-chat-composer-dock">
+                <form className="inbox-proj-composer" onSubmit={handleSendMessage}>
+                  <button
+                    type="button"
+                    className="inbox-proj-composer__icon"
+                    aria-label="Adicionar arquivo ou referência"
+                    title="Adicionar arquivo ou referência"
+                    onClick={() => {
+                      if (selectedItem.projectId) {
+                        navigate(`/projetos/${selectedItem.projectId}`)
+                      } else {
+                        notify('Envie links ou referências diretamente na mensagem.')
+                      }
+                    }}
+                  >
+                    <Plus size={16} />
+                  </button>
+                  <input
+                    value={messageDraft}
+                    onChange={(e) => setMessageDraft(e.target.value)}
+                    placeholder="Digite sua resposta..."
+                    aria-label="Digite sua resposta"
+                  />
+                  <button
+                    type="button"
+                    className="inbox-proj-composer__icon"
+                    aria-label="Mensagem de voz"
+                    title="Mensagem de voz em breve"
+                    onClick={() => notify('Transcrição por voz em breve neste canal.')}
+                  >
+                    <Mic size={15} />
+                  </button>
+                  <button
+                    type="submit"
+                    className="ui-icon primary"
+                    disabled={!messageDraft.trim() || sending}
+                    aria-label="Enviar mensagem"
+                  >
+                    <ArrowUp size={15} />
+                  </button>
+                </form>
+              </div>
+              </div>
+
+              {isProjectChat && outputsOpen && (
+                <aside className="inbox-outputs-rail" aria-label="Plano, recursos e designs">
+                  <div className="inbox-outputs-card">
+                    <details className="inbox-outputs-section" open>
+                      <summary>Plano do projeto</summary>
+                      <button
+                        type="button"
+                        className="inbox-outputs-plan-row"
+                        onClick={() => navigate(`/projetos/${selectedItem.projectId}`)}
+                      >
+                        <span className="inbox-proj-folder-badge" aria-hidden="true">
+                          <Folder size={13} strokeWidth={2} />
+                        </span>
+                        <span>{selectedItem.title}</span>
+                      </button>
+                    </details>
+
+                    <details className="inbox-outputs-section" open>
+                      <summary>Recursos</summary>
+                      {projectResources.length === 0 ? (
+                        <p className="inbox-outputs-empty">Nenhum recurso adicionado</p>
+                      ) : (
+                        <div className="inbox-outputs-res-list">
+                          {projectResources.map((res) => (
+                            <a
+                              key={res.id}
+                              href={res.fileUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inbox-outputs-res-item"
+                            >
+                              {res.category === 'link' ? <Link2 size={14} /> : <FileText size={14} />}
+                              <span>{res.name}</span>
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </details>
+
+                    <details className="inbox-outputs-section" open>
+                      <summary>
+                        <span>Designs</span>
+                        {projectDesigns.length > 0 && (
+                          <button
+                            type="button"
+                            className="inbox-outputs-dl-btn"
+                            title="Abrir galeria de designs"
+                            aria-label="Abrir galeria de designs"
+                            onClick={(e) => {
+                              e.preventDefault()
+                              navigate(`/projetos/${selectedItem.projectId}/designs`)
+                            }}
+                          >
+                            <Download size={14} />
+                          </button>
+                        )}
+                      </summary>
+                      {projectDesigns.length === 0 ? (
+                        <p className="inbox-outputs-empty">Nenhum design entregue ainda</p>
+                      ) : (
+                        <div className="inbox-outputs-designs-grid">
+                          {projectDesigns.map((design) => {
+                            const isVideoFile = /\.(mp4|webm|mov|m4v)(?:$|[?&\s])/i.test(`${design.title} ${design.fileUrl || ''}`)
+                            return (
+                              <button
+                                key={design.id}
+                                type="button"
+                                className="inbox-outputs-design-tile"
+                                title={design.title}
+                                onClick={() => navigate(`/projetos/${selectedItem.projectId}/designs`)}
+                              >
+                                {!design.approved && (
+                                  <span className="inbox-outputs-review-dot" title="Aguardando aprovação" />
+                                )}
+                                {design.fileUrl && !isVideoFile ? (
+                                  <img src={design.fileUrl} alt={design.title} />
+                                ) : isVideoFile ? (
+                                  <FileVideo size={18} strokeWidth={1.6} />
+                                ) : (
+                                  <span>{design.format}</span>
+                                )}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </details>
+                  </div>
+                </aside>
+              )}
             </div>
-          </>
-        ) : (
+          </div>
+          )
+        })() : (
           <div className="ui-empty" style={{ minHeight: '70svh' }}>
             <div className="empty-icon"><SsIcon id="inbox" /></div>
             <h2>Selecione ou inicie uma conversa</h2>
@@ -1298,6 +1496,18 @@ export function InboxPage() {
             </footer>
           </form>
         </div>
+      )}
+      {inviteProjectOpen && selectedItem?.projectId && (
+        <ProjectInvite
+          members={members}
+          projectName={selectedItem.title}
+          projectUrl={`${window.location.origin}/projetos/${selectedItem.projectId}`}
+          onCopy={() => {
+            void navigator.clipboard?.writeText(`${window.location.origin}/projetos/${selectedItem.projectId}`)
+            notify('Link do projeto copiado.')
+          }}
+          onClose={() => setInviteProjectOpen(false)}
+        />
       )}
       {openReport && selectedItem && (
         <LoopReportFullscreen
