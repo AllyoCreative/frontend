@@ -11146,9 +11146,13 @@ div.balance-disclosure {
   color: #16211c;
 }
 
+.ss-insp-collections .ss-insp-bk-dot,
 .ss-insp-bk-dot {
+  flex: 0 0 9px;
   width: 9px;
   height: 9px;
+  min-width: 9px;
+  max-width: 9px;
   border-radius: 999px;
   flex-shrink: 0;
   border: 1px solid rgba(0, 0, 0, 0.08);
