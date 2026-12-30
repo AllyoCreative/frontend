@@ -72,7 +72,7 @@ export function BriefAssistantView({
   const savedDraft = useMemo(() => {
     try {
       const raw = window.localStorage.getItem(storageKey)
-      return raw ? (JSON.parse(raw) as { answers?: Record<string, string>; skippedIds?: string[]; submittedRounds?: ChatLogRound[]; promptHistory?: string[] }) : null
+      return raw ? (JSON.parse(raw) as { answers?: Record<string, string>; skippedIds?: string[]; submittedRounds?: ChatLogRound[]; promptHistory?: string[]; submittedProjectId?: string }) : null
     } catch {
       return null
     }
@@ -95,16 +95,18 @@ export function BriefAssistantView({
   const [deadlineMode, setDeadlineMode] = useState<'asap' | 'specific'>('asap')
   const [specificDate, setSpecificDate] = useState('')
   const [submittingProject, setSubmittingProject] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [submittedProjectId, setSubmittedProjectId] = useState<string | null>(() => savedDraft?.submittedProjectId ?? null)
   const [lastSavedLabel, setLastSavedLabel] = useState('Salvo automaticamente')
   const editorRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ answers, skippedIds, submittedRounds, promptHistory }))
+      window.localStorage.setItem(storageKey, JSON.stringify({ answers, skippedIds, submittedRounds, promptHistory, submittedProjectId }))
     } catch {
       // ignore quota errors
     }
-  }, [storageKey, answers, skippedIds, submittedRounds, promptHistory])
+  }, [storageKey, answers, skippedIds, submittedRounds, promptHistory, submittedProjectId])
 
   const onDraftOpenChangeRef = useRef(onDraftOpenChange)
   useEffect(() => {
@@ -234,21 +236,25 @@ export function BriefAssistantView({
       return
     }
     setSubmittingProject(true)
+    setSubmitError(null)
     try {
-      const editedText = editorRef.current?.innerText?.trim()
       const deadlineNote = deadlineMode === 'specific' && specificDate
         ? `Prazo solicitado: ${specificDate}`
         : 'Prazo: O mais rápido possível'
+      // Usa o markdown limpo estruturado (evita copiar badges numéricos e chips de GAP do DOM)
+      const cleanBriefText = buildBriefMarkdown()
       const created = await addProject({
         name: briefTitle,
         service: template.serviceName,
         description: `${promptHistory[0]} · ${deadlineNote}`,
-        overview: `${editedText || buildBriefMarkdown()}\n\n${deadlineNote}`,
+        overview: `${cleanBriefText}\n\n${deadlineNote}`,
         objective: template.defaultObjective,
         audience: `Público-alvo de ${brandLabel}`,
         tone: 'Alinhado ao Brand Kit',
-      })
+        creditsEstimated: estimatedCredits,
+      } as Parameters<typeof addProject>[0])
       setShowSubmitModal(false)
+      if (created?.id) setSubmittedProjectId(created.id)
       notify('Briefing enviado e projeto criado com sucesso!')
       if (created?.id) {
         if (onProjectCreated) {
@@ -260,7 +266,9 @@ export function BriefAssistantView({
         navigate('/projetos')
       }
     } catch (error: unknown) {
-      notify(error instanceof Error ? error.message : 'Não foi possível criar o projeto agora.')
+      const msg = error instanceof Error ? error.message : 'Não foi possível criar o projeto agora. Tente novamente.'
+      setSubmitError(msg)
+      notify(msg)
     } finally {
       setSubmittingProject(false)
     }
@@ -312,11 +320,24 @@ export function BriefAssistantView({
               <ChevronRight size={14} />
             </div>
 
-            <button type="button" className="brief-ai-doc-pill" onClick={() => setShowDraftPane(true)}>
+            <button
+              type="button"
+              className="brief-ai-doc-pill"
+              onClick={() => (submittedProjectId ? navigate(`/projetos/${submittedProjectId}`) : setShowDraftPane(true))}
+            >
               <span className="brief-ai-doc-icon"><FileText size={16} /></span>
               <span>
-                <strong>{briefTitle} <span className="ui-badge">Rascunho</span></strong>
-                <small>BRIEFING · {openGapsCount === 0 ? 'Completo' : `${openGapsCount} gap(s) em aberto`}</small>
+                <strong>
+                  {briefTitle}{' '}
+                  <span className={`ui-badge${submittedProjectId ? ' ui-badge--green' : ''}`}>
+                    {submittedProjectId ? 'Enviado' : 'Rascunho'}
+                  </span>
+                </strong>
+                <small>
+                  {submittedProjectId
+                    ? 'PROJETO CRIADO · Clique para abrir o projeto'
+                    : `BRIEFING · ${openGapsCount === 0 ? 'Completo' : `${openGapsCount} gap(s) em aberto`}`}
+                </small>
               </span>
               <ChevronRight size={15} style={{ marginLeft: 'auto', color: 'var(--muted)' }} />
             </button>
@@ -731,6 +752,12 @@ export function BriefAssistantView({
                 <strong style={{ fontSize: 22 }}>{estimatedCredits} cr</strong>
               </div>
             </div>
+
+            {submitError && (
+              <div style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 13 }}>
+                {submitError}
+              </div>
+            )}
 
             <footer className="brief-submit-modal__foot">
               <button type="button" className="brief-ai-skip" onClick={() => setShowSubmitModal(false)}>

@@ -191,8 +191,22 @@ function ProjectTableRow({ project }: {
   const status = effectiveProjectStatus(project)
   const teamNames = project.team?.length ? project.team.slice(0, 4) : ['AL']
   const needsHighlight = project.unread > 0 || projectRequiresAction(project)
-  const designsCount = project.tasksList?.length || 0
+  const designsCount = (project as { designs?: unknown[] }).designs?.length || 0
   const isOverdue = isProjectOverdue(project)
+  const updatedLabel = (() => {
+    const raw = (project as { updatedAt?: string; createdAt?: string }).updatedAt || (project as { createdAt?: string }).createdAt
+    if (!raw) return 'Hoje'
+    const dt = new Date(raw)
+    if (Number.isNaN(dt.getTime())) return 'Hoje'
+    const startToday = new Date()
+    startToday.setHours(0, 0, 0, 0)
+    const startTarget = new Date(dt)
+    startTarget.setHours(0, 0, 0, 0)
+    const diffDays = Math.round((startToday.getTime() - startTarget.getTime()) / 86_400_000)
+    if (diffDays <= 0) return 'Hoje'
+    if (diffDays === 1) return 'Ontem'
+    return `Há ${diffDays} dias`
+  })()
 
   return (
     <div
@@ -223,7 +237,7 @@ function ProjectTableRow({ project }: {
       </span>
 
       <span className="ss-proj-list-updates">
-        <small>{project.unread > 0 ? 'Hoje' : 'Ontem'}</small>
+        <small>{updatedLabel}</small>
         {project.unread > 0 && (
           <span className="ss-proj-new-badge">{project.unread} nova{project.unread > 1 ? 's' : ''}</span>
         )}

@@ -273,14 +273,14 @@ function ProjectBriefing({
       <header>
         <div>
           <h2>Briefing do projeto</h2>
-          <p>{briefing.deliveryDate || project.deadline} <b>•</b> {briefing.creditsEstimated} créditos estimados <b>•</b> {briefing.estimatedHours} horas úteis</p>
+          <p>{formatProjectDeadline(briefing.deliveryDate || project.deadline)} <b>•</b> {briefing.creditsEstimated} créditos estimados <b>•</b> {briefing.estimatedHours} horas úteis</p>
         </div>
         <button onClick={onDuplicate}>Duplicar briefing</button>
       </header>
       <img className="project-briefing-divider" src={figmaAsset('overview.imgLine29')} alt="" />
       <section>
         <h3>Visão geral do projeto</h3>
-        <p>{briefing.overview || project.description}</p>
+        <p style={{ whiteSpace: 'pre-line', lineHeight: 1.65 }}>{briefing.overview || project.description}</p>
       </section>
       <section><h3>Pedido</h3><p>{briefing.objective}</p>{briefing.audience && <p><strong>Público:</strong> {briefing.audience}</p>}{briefing.tone && <p><strong>Tom:</strong> {briefing.tone}</p>}</section>
       {briefing.deliverables?.length > 0 && <section><h3>Entregáveis</h3><ol>{briefing.deliverables.map((item) => <li key={item}>{item}</li>)}</ol></section>}

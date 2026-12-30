@@ -15167,3 +15167,38 @@ div.balance-disclosure {
   flex-shrink: 0;
   margin-top: 6px;
 }
+
+
+/* ─── Inbox Hover Pin Action (Superside parity) ─── */
+.ss-inbox-row {
+  position: relative;
+  cursor: pointer;
+}
+
+.ss-inbox-pin {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #686c68;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.ss-inbox-row:hover .ss-inbox-pin,
+.ss-inbox-pin.is-pinned {
+  opacity: 1;
+}
+
+.ss-inbox-pin:hover,
+.ss-inbox-pin.is-pinned {
+  background: rgba(29, 30, 29, 0.08);
+  color: #2a4e45;
+}

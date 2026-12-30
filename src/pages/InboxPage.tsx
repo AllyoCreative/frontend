@@ -5,7 +5,6 @@ import {
   ArrowUp,
   BarChart3,
   CheckCircle2,
-  Circle,
   ExternalLink,
   FileText,
   FileVideo,
@@ -18,6 +17,7 @@ import {
   MessageCircle,
   Mic,
   PanelLeft,
+  Pin,
   Plus,
   RotateCcw,
   Sparkles,
@@ -633,10 +633,11 @@ export function InboxPage() {
                 <>
                   <small className="nav-caption">Hoje</small>
                   {todaySidebarItems.map((item) => (
-                    <button
+                    <div
                       key={item.id}
-                      type="button"
-                      className={`side-link${inboxMode === 'conversation' && selectedItem?.id === item.id ? ' is-active' : ''}`}
+                      role="button"
+                      tabIndex={0}
+                      className={`side-link ss-inbox-row${inboxMode === 'conversation' && selectedItem?.id === item.id ? ' is-active' : ''}`}
                       aria-current={inboxMode === 'conversation' && selectedItem?.id === item.id ? 'page' : undefined}
                       onClick={() => {
                         setInboxMode('conversation')
@@ -645,15 +646,36 @@ export function InboxPage() {
                           setActiveBrief(null)
                         }
                       }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          setInboxMode('conversation')
+                          setSelectedId(item.id)
+                        }
+                      }}
                     >
                       {item.sourceType === 'project' ? (
                         <Folder size={15} strokeWidth={1.7} />
                       ) : (
-                        <Circle size={13} strokeWidth={1.7} />
+                        <MessageCircle size={14} strokeWidth={1.7} />
                       )}
-                      <span>{item.pinned ? '📌 ' : ''}{item.title}</span>
+                      <span>{item.title}</span>
                       {item.unreadCount > 0 && <small>{item.unreadCount}</small>}
-                    </button>
+                      {item.sourceType === 'thread' && (
+                        <button
+                          type="button"
+                          className={`ss-inbox-pin${item.pinned ? ' is-pinned' : ''}`}
+                          aria-label={item.pinned ? 'Desafixar' : 'Fixar'}
+                          title={item.pinned ? 'Desafixar' : 'Fixar'}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void handleTogglePin(item)
+                          }}
+                        >
+                          <Pin size={12} strokeWidth={1.8} />
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </>
               )}
@@ -661,10 +683,11 @@ export function InboxPage() {
                 <>
                   <small className="nav-caption">Anteriores</small>
                   {earlierSidebarItems.map((item) => (
-                    <button
+                    <div
                       key={item.id}
-                      type="button"
-                      className={`side-link${inboxMode === 'conversation' && selectedItem?.id === item.id ? ' is-active' : ''}`}
+                      role="button"
+                      tabIndex={0}
+                      className={`side-link ss-inbox-row${inboxMode === 'conversation' && selectedItem?.id === item.id ? ' is-active' : ''}`}
                       aria-current={inboxMode === 'conversation' && selectedItem?.id === item.id ? 'page' : undefined}
                       onClick={() => {
                         setInboxMode('conversation')
@@ -673,15 +696,36 @@ export function InboxPage() {
                           setActiveBrief(null)
                         }
                       }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          setInboxMode('conversation')
+                          setSelectedId(item.id)
+                        }
+                      }}
                     >
                       {item.sourceType === 'project' ? (
                         <Folder size={15} strokeWidth={1.7} />
                       ) : (
-                        <Circle size={13} strokeWidth={1.7} />
+                        <MessageCircle size={14} strokeWidth={1.7} />
                       )}
-                      <span>{item.pinned ? '📌 ' : ''}{item.title}</span>
+                      <span>{item.title}</span>
                       {item.unreadCount > 0 && <small>{item.unreadCount}</small>}
-                    </button>
+                      {item.sourceType === 'thread' && (
+                        <button
+                          type="button"
+                          className={`ss-inbox-pin${item.pinned ? ' is-pinned' : ''}`}
+                          aria-label={item.pinned ? 'Desafixar' : 'Fixar'}
+                          title={item.pinned ? 'Desafixar' : 'Fixar'}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void handleTogglePin(item)
+                          }}
+                        >
+                          <Pin size={12} strokeWidth={1.8} />
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </>
               )}
