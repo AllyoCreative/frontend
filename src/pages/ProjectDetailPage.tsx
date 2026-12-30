@@ -41,7 +41,6 @@ import { DesignReviewPage, type ReviewCollectionItem } from '../components/Desig
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
 import { ProjectPlanApprovalCard } from '../components/ProjectPlanApprovalCard'
 import { ProjectDialog, ProjectInvite, ProjectMenu } from '../components/ProjectControls'
-import { ResponsibleAvatarStack } from '../components/ResponsibleAvatarStack'
 import { statusToneFor } from '../components/StatusPill'
 import { api, resolveStorageUrl, type BrandKitFolder, type DesignSummary, type ProjectBriefingSummary, type ProjectFileSummary } from '../services/api'
 import { socket, type SocketEventPayload } from '../services/socket'
@@ -551,8 +550,10 @@ export function ProjectDetailPage() {
   }, [expandedTaskId])
   const projectAssignees = useMemo(() => {
     const taskAssignees = projectTasks.flatMap((task) => task.members?.map((member) => member.name) || [task.assigneeName || task.assignee]).filter((name): name is string => Boolean(name))
-    return taskAssignees.length > 0 ? taskAssignees : project?.team || []
+    const raw = taskAssignees.length > 0 ? taskAssignees : project?.team || []
+    return Array.from(new Set(raw.map((n) => n.trim()).filter(Boolean)))
   }, [project?.team, projectTasks])
+  const [teamPopoverOpen, setTeamPopoverOpen] = useState(false)
 
   useEffect(() => {
     if (!project) return
@@ -1039,12 +1040,91 @@ export function ProjectDetailPage() {
             <Zap size={16} strokeWidth={1.7} />
             <span>Entrega: {briefing?.estimatedHours ? `${briefing.estimatedHours}h úteis` : '48+ horas'}</span>
           </li>
-          <li>
-            <ResponsibleAvatarStack names={projectAssignees} members={allyoTeam} label="Equipe responsável" showEmpty />
-            <span>
-              {projectAssignees[0] || 'Equipe Allyo'}
-              {projectAssignees.length > 1 ? ` +${projectAssignees.length - 1}` : ''}
-            </span>
+          <li className="ss-prop-team-row">
+            {(() => {
+              const resolvedMembers = projectAssignees.map((name) => {
+                const norm = name.toLocaleLowerCase('pt-BR')
+                const found = allyoTeam.find(
+                  (m) =>
+                    m.name.toLocaleLowerCase('pt-BR') === norm ||
+                    m.avatarInitials?.toLocaleLowerCase('pt-BR') === norm,
+                )
+                const displayName = found?.name || name
+                const initials =
+                  found?.avatarInitials ||
+                  displayName
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .map((p) => p[0])
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase()
+                return {
+                  name: displayName,
+                  jobTitle: found?.jobTitle || 'Equipe criativa Allyo',
+                  avatarUrl: found?.avatarUrl || null,
+                  avatarColor: found?.avatarColor || '#d7e7df',
+                  initials,
+                }
+              })
+              const lead = resolvedMembers[0] || {
+                name: 'Equipe Allyo',
+                jobTitle: 'Especialistas designados',
+                avatarUrl: null,
+                avatarColor: '#2a4e45',
+                initials: 'AL',
+              }
+              const extraCount = Math.max(0, resolvedMembers.length - 1)
+              return (
+                <div
+                  className="ss-prop-team-wrap"
+                  onMouseEnter={() => setTeamPopoverOpen(true)}
+                  onMouseLeave={() => setTeamPopoverOpen(false)}
+                >
+                  <button
+                    type="button"
+                    className="ss-prop-team-btn"
+                    onClick={() => setTeamPopoverOpen((o) => !o)}
+                    aria-expanded={teamPopoverOpen}
+                  >
+                    <span
+                      className="ss-prop-avatar"
+                      style={{
+                        background: lead.avatarUrl ? '#f0f2f0' : lead.avatarColor,
+                        color: lead.avatarColor === '#2a4e45' ? '#d8ff85' : '#1b1d1f',
+                      }}
+                    >
+                      {lead.avatarUrl ? <img src={resolveStorageUrl(lead.avatarUrl)} alt={lead.name} /> : lead.initials}
+                    </span>
+                    <span className="ss-prop-team-name">{lead.name}</span>
+                    {extraCount > 0 && <span className="ss-prop-team-more">+{extraCount}</span>}
+                  </button>
+
+                  {teamPopoverOpen && (
+                    <div className="ss-prop-team-popover" role="tooltip">
+                      <span className="ss-prop-team-popover__title">Equipe do projeto</span>
+                      {(resolvedMembers.length > 0 ? resolvedMembers : [lead]).map((m) => (
+                        <div key={m.name} className="ss-prop-team-popover__item">
+                          <span
+                            className="ss-prop-avatar is-md"
+                            style={{
+                              background: m.avatarUrl ? '#f0f2f0' : m.avatarColor,
+                              color: m.avatarColor === '#2a4e45' ? '#d8ff85' : '#1b1d1f',
+                            }}
+                          >
+                            {m.avatarUrl ? <img src={resolveStorageUrl(m.avatarUrl)} alt={m.name} /> : m.initials}
+                          </span>
+                          <div>
+                            <strong>{m.name}</strong>
+                            <small>{m.jobTitle}</small>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
           </li>
           <li>
             <Calendar size={16} strokeWidth={1.7} />
