@@ -5,13 +5,11 @@ import {
   Calendar,
   CalendarDays,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Circle,
   CircleDashed,
-  Contrast,
+  CircleDot,
   Folder,
   List,
   ListFilter,
@@ -39,11 +37,29 @@ import {
   type ProjectSortBy,
 } from '../utils/projectFilters'
 
+function toSixDigitProjectId(rawId: string): string {
+  const digitsOnly = rawId.replace(/\D/g, '')
+  if (/^\d{6}$/.test(rawId)) return rawId
+  let hash = 2166136261
+  for (let i = 0; i < rawId.length; i += 1) {
+    hash ^= rawId.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  const num = 100000 + (Math.abs(hash) % 900000)
+  return String(digitsOnly.length === 6 ? digitsOnly : num)
+}
+
 function ProjectStatusGlyph({ status }: { status: ProjectStatus | string }) {
-  if (status === 'Concluído') return <CheckCircle2 size={14} strokeWidth={1.8} style={{ color: '#166534' }} />
+  if (status === 'Concluído') {
+    return (
+      <span className="ss-status-done-icon" aria-hidden="true">
+        <Check size={10} strokeWidth={3} />
+      </span>
+    )
+  }
   if (status === 'Rascunho') return <CircleDashed size={14} strokeWidth={1.8} style={{ color: '#6b706d' }} />
-  if (status === 'Em revisão') return <Circle size={14} strokeWidth={1.8} style={{ color: '#4b504d' }} />
-  return <Contrast size={14} strokeWidth={1.8} style={{ color: '#2b302d' }} />
+  if (status === 'Em revisão') return <CircleDot size={14} strokeWidth={1.8} style={{ color: '#1b1d1f' }} />
+  return <span className="project-in-progress-icon" style={{ color: '#1b1d1f' }} aria-hidden="true" />
 }
 
 type ProjectsView = 'list' | 'calendar'
@@ -226,7 +242,10 @@ function ProjectTableRow({ project }: {
           <Folder size={15} strokeWidth={1.7} />
         </span>
         <span className="ss-proj-list-title">
-          <strong>{project.name}</strong>
+          <strong>
+            {project.name}
+            <span className="ss-proj-id-pill">#{toSixDigitProjectId(project.id)}</span>
+          </strong>
           <small>
             {project.service}
             {project.groupName && (
@@ -301,7 +320,7 @@ export function ProjectsPage() {
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [teamFilters, setTeamFilters] = useState<string[]>([])
   const [sortBy, setSortBy] = useState<ProjectSortBy>('status')
-  const [groupByStatus, setGroupByStatus] = useState(true)
+  const [groupByMode, setGroupByMode] = useState<'status' | 'group' | 'none'>('status')
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [filterSearch, setFilterSearch] = useState('')
   const filterWrapRef = useRef<HTMLDivElement | null>(null)
@@ -358,15 +377,16 @@ export function ProjectsPage() {
   const teamOptions = useMemo(() => extractProjectTeams(displayProjects), [displayProjects])
 
   const activeFilterCount = useMemo(
-    () => countActiveProjectFilters({
-      statuses: statusFilters,
-      deadline: deadlineFilter,
-      actionRequiredOnly,
-      unreadOnly,
-      favoritesOnly,
-      teams: teamFilters,
-    }),
-    [actionRequiredOnly, deadlineFilter, favoritesOnly, statusFilters, teamFilters, unreadOnly],
+    () =>
+      countActiveProjectFilters({
+        statuses: statusFilters,
+        deadline: deadlineFilter,
+        actionRequiredOnly,
+        unreadOnly,
+        favoritesOnly,
+        teams: teamFilters,
+      }) + (selectedGroupFilter ? 1 : 0),
+    [actionRequiredOnly, deadlineFilter, favoritesOnly, selectedGroupFilter, statusFilters, teamFilters, unreadOnly],
   )
 
   const visible = useMemo(() => {
@@ -395,6 +415,24 @@ export function ProjectsPage() {
       return (leftIndex < 0 ? 99 : leftIndex) - (rightIndex < 0 ? 99 : rightIndex)
     })
   }, [visible])
+
+  const campaignGroups = useMemo(() => {
+    const grouped = new Map<string, Project[]>()
+    visible.forEach((project) => {
+      const label = project.groupName?.trim() || 'Sem grupo'
+      grouped.set(label, [...(grouped.get(label) || []), project])
+    })
+    return Array.from(grouped.entries()).sort(([left], [right]) => {
+      if (left === 'Sem grupo') return 1
+      if (right === 'Sem grupo') return -1
+      return left.localeCompare(right, 'pt-BR')
+    })
+  }, [visible])
+
+  const filteredGroupOptions = useMemo(
+    () => projectGroups.filter((g) => matchesFilterSearch(filterSearch, g.name, ['grupo', 'grupos', 'pasta', 'campanha'])),
+    [filterSearch, projectGroups],
+  )
 
   const clearAllFilters = () => {
     setStatusFilters([])
@@ -473,6 +511,7 @@ export function ProjectsPage() {
     filteredDeadlineOptions.length > 0 ||
     filteredShowOnlyOptions.length > 0 ||
     filteredTeamOptions.length > 0 ||
+    filteredGroupOptions.length > 0 ||
     showGroupingOption
 
   const isBriefingTabActive = statusFilters.length === 1 && statusFilters[0] === 'Rascunho' && !actionRequiredOnly
@@ -704,20 +743,54 @@ export function ProjectsPage() {
                         </div>
                       )}
 
+                      {filteredGroupOptions.length > 0 && (
+                        <div className="ss-proj-filter-section" role="group" aria-label="Grupos de projetos">
+                          <span className="ss-proj-filter-heading">Grupos</span>
+                          {filteredGroupOptions.map((g) => {
+                            const selected = selectedGroupFilter === g.name
+                            return (
+                              <button
+                                key={g.name}
+                                type="button"
+                                className="ss-proj-filter-option"
+                                aria-pressed={selected}
+                                onClick={() => setSelectedGroupFilter((curr) => (curr === g.name ? '' : g.name))}
+                              >
+                                <span className={`ss-proj-filter-check${selected ? ' is-checked' : ''}`} aria-hidden="true">
+                                  {selected && <Check size={11} strokeWidth={2.5} />}
+                                </span>
+                                <Folder size={13} strokeWidth={1.8} style={{ color: '#484a4d' }} />
+                                <span className="ss-proj-filter-label">{g.name}</span>
+                                <small style={{ marginLeft: 'auto', color: '#7c8681', fontSize: 11 }}>{g.count}</small>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+
                       {showGroupingOption && (
-                        <div className="ss-proj-filter-section" role="group" aria-label="Visualização">
-                          <span className="ss-proj-filter-heading">Visualização</span>
-                          <button
-                            type="button"
-                            className="ss-proj-filter-option"
-                            aria-pressed={groupByStatus}
-                            onClick={() => setGroupByStatus((g) => !g)}
-                          >
-                            <span className={`ss-proj-filter-check${groupByStatus ? ' is-checked' : ''}`} aria-hidden="true">
-                              {groupByStatus && <Check size={11} strokeWidth={2.5} />}
-                            </span>
-                            <span className="ss-proj-filter-label">Agrupar por status</span>
-                          </button>
+                        <div className="ss-proj-filter-section" role="radiogroup" aria-label="Agrupamento">
+                          <span className="ss-proj-filter-heading">Agrupar por</span>
+                          {([
+                            ['status', 'Status'],
+                            ['group', 'Grupo de projeto'],
+                            ['none', 'Sem agrupamento'],
+                          ] as const).map(([mode, label]) => {
+                            const selected = groupByMode === mode
+                            return (
+                              <button
+                                key={mode}
+                                type="button"
+                                role="radio"
+                                className="ss-proj-filter-option"
+                                aria-checked={selected}
+                                onClick={() => setGroupByMode(mode)}
+                              >
+                                <span className={`ss-proj-filter-radio${selected ? ' is-checked' : ''}`} aria-hidden="true" />
+                                <span className="ss-proj-filter-label">{label}</span>
+                              </button>
+                            )
+                          })}
                         </div>
                       )}
                     </>
@@ -777,30 +850,6 @@ export function ProjectsPage() {
         </div>
       </div>
 
-      {projectGroups.length > 0 && (
-        <div className="ss-projects-groups-bar" role="group" aria-label="Grupos de projetos">
-          <button
-            type="button"
-            className={`ss-projects-group-chip${selectedGroupFilter === '' ? ' is-active' : ''}`}
-            onClick={() => setSelectedGroupFilter('')}
-          >
-            Todos os grupos
-          </button>
-          {projectGroups.map((g) => (
-            <button
-              key={g.name}
-              type="button"
-              className={`ss-projects-group-chip${selectedGroupFilter === g.name ? ' is-active' : ''}`}
-              onClick={() => setSelectedGroupFilter((curr) => (curr === g.name ? '' : g.name))}
-            >
-              <Folder size={13} strokeWidth={1.8} />
-              <span>{g.name}</span>
-              <small>{g.count}</small>
-            </button>
-          ))}
-        </div>
-      )}
-
       {view === 'calendar' ? (
         <ProjectsCalendar
           projects={visible}
@@ -842,13 +891,32 @@ export function ProjectsPage() {
             <span>Designs</span>
           </div>
 
-          {groupByStatus ? (
+          {groupByMode === 'status' ? (
             statusGroups.map(([status, groupedProjects]) => (
               <details key={status} className="project-group" open>
                 <summary>
                   <ChevronDown size={14} strokeWidth={1.8} />
                   <ProjectStatusGlyph status={status} />
                   <span>{status}</span>
+                  <small>{groupedProjects.length}</small>
+                </summary>
+                {groupedProjects.map((project) => (
+                  <ProjectTableRow
+                    key={project.id}
+                    project={project}
+                    collapsed={isProjectCollapsed(project)}
+                    onToggleCollapsed={() => toggleProject(project)}
+                  />
+                ))}
+              </details>
+            ))
+          ) : groupByMode === 'group' ? (
+            campaignGroups.map(([groupLabel, groupedProjects]) => (
+              <details key={groupLabel} className="project-group" open>
+                <summary>
+                  <ChevronDown size={14} strokeWidth={1.8} />
+                  <Folder size={14} strokeWidth={1.8} style={{ color: '#484a4d' }} />
+                  <span>{groupLabel}</span>
                   <small>{groupedProjects.length}</small>
                 </summary>
                 {groupedProjects.map((project) => (
