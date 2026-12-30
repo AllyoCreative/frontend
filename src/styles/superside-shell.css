@@ -7367,6 +7367,7 @@ div.balance-disclosure {
 }
 
 .brief-ai-qcard__scroll {
+  position: relative;
   height: min(214px, 44dvh);
   min-height: 184px;
   padding: 0 16px;

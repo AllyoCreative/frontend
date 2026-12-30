@@ -112,6 +112,7 @@ export function BriefAssistantView({
   const editorRef = useRef<HTMLDivElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const qScrollRef = useRef<HTMLDivElement>(null)
+  const programmaticScrollUntilRef = useRef(0)
   const bootCalledRef = useRef(false)
 
   useEffect(() => {
@@ -218,7 +219,9 @@ export function BriefAssistantView({
     if (!box) return
     const slide = box.children[clamped] as HTMLElement | undefined
     if (slide) {
-      box.scrollTo({ top: slide.offsetTop, behavior: 'smooth' })
+      programmaticScrollUntilRef.current = Date.now() + 450
+      const targetTop = slide.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
+      box.scrollTo({ top: targetTop, behavior: 'smooth' })
     }
   }
 
@@ -471,11 +474,22 @@ export function BriefAssistantView({
                     className="brief-ai-qcard__scroll"
                     ref={qScrollRef}
                     onScroll={(e) => {
+                      if (Date.now() < programmaticScrollUntilRef.current) return
                       const el = e.currentTarget
-                      const h = el.clientHeight || 1
-                      const idx = Math.round(el.scrollTop / h)
-                      if (idx !== currentIdx && idx >= 0 && idx < questions.length) {
-                        setCurrentIdx(idx)
+                      const scrollTop = el.scrollTop
+                      let bestIdx = 0
+                      let bestDist = Infinity
+                      for (let i = 0; i < el.children.length; i += 1) {
+                        const child = el.children[i] as HTMLElement
+                        const childTop = child.getBoundingClientRect().top - el.getBoundingClientRect().top + scrollTop
+                        const dist = Math.abs(childTop - scrollTop)
+                        if (dist < bestDist) {
+                          bestDist = dist
+                          bestIdx = i
+                        }
+                      }
+                      if (bestIdx !== currentIdx && bestIdx >= 0 && bestIdx < questions.length) {
+                        setCurrentIdx(bestIdx)
                       }
                     }}
                   >
