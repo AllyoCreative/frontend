@@ -21,7 +21,7 @@ const ALLYO_CATEGORY_ORDER = [
   'Feitos com IA',
 ] as const
 
-const ALLYO_CATEGORY_VISUALS: Record<string, { palette: Array<{ color: string; darkInk: boolean }>; fallbackAsset: string }> = {
+const ALLYO_CATEGORY_VISUALS: Record<string, { palette: Array<{ color: string; darkInk: boolean }>; fallbackAssets: string[] }> = {
   'Redes Sociais': {
     palette: [
       { color: '#2A4E45', darkInk: false },
@@ -29,7 +29,14 @@ const ALLYO_CATEGORY_VISUALS: Record<string, { palette: Array<{ color: string; d
       { color: '#FFE27C', darkInk: true },
       { color: '#589582', darkInk: false },
     ],
-    fallbackAsset: '/superside-assets/carousel.webp',
+    fallbackAssets: [
+      '/superside-assets/carousel.webp',
+      '/superside-assets/social-post-pack.webp',
+      '/superside-assets/static-ad-set.webp',
+      '/superside-assets/ad-variants.webp',
+      '/superside-assets/display-banner-set.webp',
+      '/superside-assets/ad-retargeting-set.webp',
+    ],
   },
   Digital: {
     palette: [
@@ -38,7 +45,14 @@ const ALLYO_CATEGORY_VISUALS: Record<string, { palette: Array<{ color: string; d
       { color: '#19546D', darkInk: false },
       { color: '#699BF7', darkInk: false },
     ],
-    fallbackAsset: '/superside-assets/landing-page-design.webp',
+    fallbackAssets: [
+      '/superside-assets/landing-page-design.webp',
+      '/superside-assets/email-design.webp',
+      '/superside-assets/display-banner-set.webp',
+      '/superside-assets/presentation.webp',
+      '/superside-assets/ad-resize-pack.webp',
+      '/superside-assets/ad-localisation.webp',
+    ],
   },
   Criação: {
     palette: [
@@ -47,7 +61,14 @@ const ALLYO_CATEGORY_VISUALS: Record<string, { palette: Array<{ color: string; d
       { color: '#FFBFF1', darkInk: true },
       { color: '#2A4E45', darkInk: false },
     ],
-    fallbackAsset: '/superside-assets/product-imagery.webp',
+    fallbackAssets: [
+      '/superside-assets/product-imagery.webp',
+      '/superside-assets/presentation.webp',
+      '/superside-assets/static-ad-set.webp',
+      '/superside-assets/carousel.webp',
+      '/superside-assets/one-pager.webp',
+      '/superside-assets/ad-variants.webp',
+    ],
   },
   'Vídeo & Áudio': {
     palette: [
@@ -56,7 +77,14 @@ const ALLYO_CATEGORY_VISUALS: Record<string, { palette: Array<{ color: string; d
       { color: '#5F96AE', darkInk: false },
       { color: '#19546D', darkInk: false },
     ],
-    fallbackAsset: '/superside-assets/short-form-video.webp',
+    fallbackAssets: [
+      '/superside-assets/short-form-video.webp',
+      '/superside-assets/motion-ad.webp',
+      '/superside-assets/static-to-motion.webp',
+      '/superside-assets/product-showcase-ads.webp',
+      '/superside-assets/ad-remixes.webp',
+      '/superside-assets/ugc-creator-ads.webp',
+    ],
   },
   Impresso: {
     palette: [
@@ -65,7 +93,12 @@ const ALLYO_CATEGORY_VISUALS: Record<string, { palette: Array<{ color: string; d
       { color: '#D8FF85', darkInk: true },
       { color: '#2A4E45', darkInk: false },
     ],
-    fallbackAsset: '/superside-assets/one-pager.webp',
+    fallbackAssets: [
+      '/superside-assets/one-pager.webp',
+      '/superside-assets/report-or-ebook.webp',
+      '/superside-assets/presentation.webp',
+      '/superside-assets/product-imagery.webp',
+    ],
   },
   Copywriting: {
     palette: [
@@ -74,7 +107,12 @@ const ALLYO_CATEGORY_VISUALS: Record<string, { palette: Array<{ color: string; d
       { color: '#FFE27C', darkInk: true },
       { color: '#589582', darkInk: false },
     ],
-    fallbackAsset: '/superside-assets/report-or-ebook.webp',
+    fallbackAssets: [
+      '/superside-assets/report-or-ebook.webp',
+      '/superside-assets/email-design.webp',
+      '/superside-assets/one-pager.webp',
+      '/superside-assets/landing-page-design.webp',
+    ],
   },
   'Feitos com IA': {
     palette: [
@@ -83,18 +121,29 @@ const ALLYO_CATEGORY_VISUALS: Record<string, { palette: Array<{ color: string; d
       { color: '#FFD2CB', darkInk: true },
       { color: '#5E48B6', darkInk: false },
     ],
-    fallbackAsset: '/superside-assets/ugc-creator-ads.webp',
+    fallbackAssets: [
+      '/superside-assets/ugc-creator-ads.webp',
+      '/superside-assets/ad-remixes.webp',
+      '/superside-assets/product-showcase-ads.webp',
+      '/superside-assets/motion-ad.webp',
+      '/superside-assets/product-imagery.webp',
+    ],
   },
+}
+
+function isVideoCatalogUrl(url?: string | null) {
+  return Boolean(url && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url))
 }
 
 function visualForCatalogProduct(product: CatalogProduct, index: number) {
   const cfg = ALLYO_CATEGORY_VISUALS[product.category] || ALLYO_CATEGORY_VISUALS.Digital
   const swatch = cfg.palette[index % cfg.palette.length]
+  const fallbackAsset = cfg.fallbackAssets[index % cfg.fallbackAssets.length]
   return {
     color: swatch.color,
     darkInk: swatch.darkInk,
     imageUrl: product.imageUrl || null,
-    fallbackAsset: cfg.fallbackAsset,
+    fallbackAsset,
   }
 }
 
@@ -1230,24 +1279,28 @@ export function HomePage() {
                     <ul className="ss-service-cards ss-service-cards--catalog">
                       {displayedSectionProducts.map((product, idx) => {
                         const visual = visualForCatalogProduct(product, idx)
-                        const hasCustomImage = Boolean(visual.imageUrl)
+                        const mediaSrc = visual.imageUrl || visual.fallbackAsset
+                        const isVideo = isVideoCatalogUrl(visual.imageUrl)
                         return (
                           <li key={product.code}>
                             <button
                               type="button"
-                              className={`ss-service-card${!hasCustomImage && visual.darkInk ? ' dark-ink' : ''}${hasCustomImage ? ' has-photo' : ''}`}
+                              className="ss-service-card has-photo"
                               style={{ backgroundColor: visual.color }}
                               aria-label={`Solicitar ${product.name}, ${formatCatalogCredit(product.credits.original)} créditos`}
                               onClick={() => handleOpenLiveProductForm(product)}
                             >
-                              {hasCustomImage ? (
-                                <img src={visual.imageUrl!} alt="" className="ss-service-card-photo" />
-                              ) : (
-                                <img
-                                  src={visual.fallbackAsset}
-                                  alt=""
-                                  style={{ height: '130%', top: '44%', opacity: 0.85 }}
+                              {isVideo ? (
+                                <video
+                                  src={visual.imageUrl!}
+                                  autoPlay
+                                  loop
+                                  muted
+                                  playsInline
+                                  className="ss-service-card-photo"
                                 />
+                              ) : (
+                                <img src={mediaSrc} alt="" className="ss-service-card-photo" />
                               )}
                               <span className="ss-service-caption">
                                 <strong>{product.name}</strong>
