@@ -1059,6 +1059,29 @@ export function DesignReviewPage({
 
             </div>
             <div className="file-review-topline-actions">
+              {!isAlteracao && !isApproved && totalFeedbackCount > 0 && (
+                <button
+                  type="button"
+                  className="review-icon"
+                  style={{
+                    width: 'auto',
+                    padding: '0 14px',
+                    gap: 6,
+                    borderRadius: 999,
+                    border: '1px solid #f59e0b',
+                    background: '#fffbeb',
+                    color: '#92400e',
+                    fontSize: 13,
+                    fontWeight: 600,
+                  }}
+                  disabled={submittingChanges || projectCompleted || commentSubmitting}
+                  onClick={() => setChangesConfirmOpen(true)}
+                  title="Enviar marcações e solicitar alterações para a equipe"
+                >
+                  <RotateCcw size={15} />
+                  <span>Enviar para alteração ({totalFeedbackCount})</span>
+                </button>
+              )}
               {!isAlteracao && (
                 <button
                   type="button"
