@@ -5644,9 +5644,12 @@ div.balance-disclosure {
 }
 
 .loop-viewer-hero h1 {
-  margin: 18px 0 48px;
-  font: 400 clamp(38px, 5.2vw, 58px)/1.06 "Inter Tight", Inter, sans-serif;
-  letter-spacing: -0.03em;
+  margin: 18px 0 44px;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 400;
+  font-size: clamp(38px, 5vw, 56px);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
   color: #fff;
   max-width: 15ch;
 }
@@ -5655,16 +5658,18 @@ div.balance-disclosure {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 28px;
-  flex-wrap: wrap;
+  gap: 32px;
+  flex-wrap: nowrap;
 }
 
 .loop-viewer-hero p {
   margin: 0;
-  font-size: 16.5px;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 16px;
   line-height: 1.5;
   color: rgba(255, 255, 255, 0.9);
-  max-width: 42ch;
+  max-width: 36ch;
 }
 
 .loop-viewer-hero-fan {
