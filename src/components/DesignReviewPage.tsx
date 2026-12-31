@@ -994,9 +994,17 @@ export function DesignReviewPage({
         {copyContent.fields.length > 0 ? copyContent.fields.map((field) => (
           <section className="file-review-copy__field" key={field.key}>
             <small>{field.label}</small>
-            <p>{field.text}</p>
+            <div
+              className="file-review-copy__rich"
+              dangerouslySetInnerHTML={{ __html: field.html }}
+            />
           </section>
-        )) : copyText}
+        )) : (
+          <div
+            className="file-review-copy__rich"
+            dangerouslySetInnerHTML={{ __html: copyContent.html || copyText }}
+          />
+        )}
       </div>
 
       {activeTextSelection && (
