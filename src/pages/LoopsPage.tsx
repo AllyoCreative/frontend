@@ -367,6 +367,29 @@ export function LoopsPage() {
     }
   }
 
+  const handleOpenRun = async (run: LoopRunItem) => {
+    const parsedReport = parseRunReport(run)
+    if (parsedReport) {
+      setViewingReport(parsedReport)
+      return
+    }
+    const runThreadId = parseRunInboxThreadId(run)
+    if (!runThreadId) return
+    try {
+      const res = await api.getInboxThreadMessages(runThreadId)
+      for (let i = res.messages.length - 1; i >= 0; i -= 1) {
+        const report = extractLoopReport(res.messages[i].attachments)
+        if (report) {
+          setViewingReport(report)
+          return
+        }
+      }
+      navigate(`/inbox?thread=${encodeURIComponent(runThreadId)}`)
+    } catch {
+      navigate(`/inbox?thread=${encodeURIComponent(runThreadId)}`)
+    }
+  }
+
   const handleRunNow = async (loop: WorkspaceLoopItem) => {
     setRunningLoopId(loop.id)
     try {
@@ -599,7 +622,6 @@ export function LoopsPage() {
                   <div className="ss-loops-runs-list">
                     {activeLoop.runs.map((run) => {
                       const parsedReport = parseRunReport(run)
-                      const runThreadId = parseRunInboxThreadId(run)
                       const runTitle = parsedReport?.card?.headline || activeLoop.name
                       const runSummary = run.summary || parsedReport?.summaryParagraphs?.[0] || 'Relatório gerado automaticamente pelo loop.'
                       return (
@@ -607,10 +629,7 @@ export function LoopsPage() {
                           key={run.id}
                           className="ss-loops-run-row"
                           style={{ cursor: 'pointer' }}
-                          onClick={() => {
-                            if (parsedReport) setViewingReport(parsedReport)
-                            else if (runThreadId) navigate(`/inbox?thread=${encodeURIComponent(runThreadId)}`)
-                          }}
+                          onClick={() => void handleOpenRun(run)}
                         >
                           <div className="ss-loops-run-row__text">
                             <time>{formatRunDate(run.finishedAt || run.startedAt || run.createdAt)}</time>
