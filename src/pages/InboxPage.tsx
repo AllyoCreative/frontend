@@ -30,6 +30,7 @@ import { useApp } from '../AppContext'
 import { LoopReportFullscreen, LoopReportMessage, extractLoopReport } from '../components/LoopReportViewer'
 import { ProjectInvite } from '../components/ProjectControls'
 import { ProjectClosureCard } from '../components/ProjectClosureFlow'
+import { useSpeechToText } from '../components/briefStudio/useSpeechToText'
 import { SsIcon } from '../components/SupersideIcons'
 import { BRIEF_FAMILY_TEMPLATES, detectBriefFamily } from '../config/briefTemplates'
 import { BriefAssistantView } from './BriefAssistantPage'
@@ -77,6 +78,22 @@ export function InboxPage() {
   const [inviteProjectOpen, setInviteProjectOpen] = useState(false)
   const [approvingDesignId, setApprovingDesignId] = useState<number | null>(null)
   const [messageDraft, setMessageDraft] = useState('')
+  const speechBaseNewConvRef = useRef('')
+  const speechBaseChatRef = useRef('')
+  const { isListening: isNewConvListening, toggleListening: toggleNewConvMic } = useSpeechToText({
+    onTranscript: (text) => {
+      const base = speechBaseNewConvRef.current
+      setNewConvPrompt(base ? `${base} ${text}` : text)
+    },
+    onError: (msg) => notify(msg),
+  })
+  const { isListening: isChatListening, toggleListening: toggleChatMic } = useSpeechToText({
+    onTranscript: (text) => {
+      const base = speechBaseChatRef.current
+      setMessageDraft(base ? `${base} ${text}` : text)
+    },
+    onError: (msg) => notify(msg),
+  })
   const [sending, setSending] = useState(false)
   const [showNewModal, setShowNewModal] = useState(false)
   const [newTitle, setNewTitle] = useState('')
@@ -802,7 +819,16 @@ export function InboxPage() {
                   >
                     Adicionar fontes <SsIcon id="chevron" />
                   </button>
-                  <button type="button" className="composer-icon" aria-label="Áudio" onClick={() => notify('Digite sua solicitação para iniciar.')}>
+                  <button
+                    type="button"
+                    className={`composer-icon voice${isNewConvListening ? ' is-listening' : ''}`}
+                    aria-label={isNewConvListening ? 'Parar gravação' : 'Falar por voz'}
+                    title={isNewConvListening ? 'Parar gravação' : 'Falar por voz'}
+                    onClick={() => {
+                      if (!isNewConvListening) speechBaseNewConvRef.current = newConvPrompt.trim()
+                      toggleNewConvMic()
+                    }}
+                  >
                     <Mic size={15} />
                   </button>
                   <button type="submit" className="brief-ai-send" disabled={!newConvPrompt.trim()} aria-label="Enviar">
@@ -1392,15 +1418,19 @@ export function InboxPage() {
                   <input
                     value={messageDraft}
                     onChange={(e) => setMessageDraft(e.target.value)}
-                    placeholder="Digite sua resposta..."
+                    placeholder={isChatListening ? 'Ouvindo sua voz...' : 'Digite sua resposta...'}
                     aria-label="Digite sua resposta"
                   />
                   <button
                     type="button"
-                    className="inbox-proj-composer__icon"
-                    aria-label="Mensagem de voz"
-                    title="Mensagem de voz em breve"
-                    onClick={() => notify('Transcrição por voz em breve neste canal.')}
+                    className={`inbox-proj-composer__icon${isChatListening ? ' is-listening' : ''}`}
+                    style={isChatListening ? { background: '#ffe9e6', color: '#b42318' } : undefined}
+                    aria-label={isChatListening ? 'Parar gravação' : 'Falar por voz'}
+                    title={isChatListening ? 'Parar gravação' : 'Falar por voz'}
+                    onClick={() => {
+                      if (!isChatListening) speechBaseChatRef.current = messageDraft.trim()
+                      toggleChatMic()
+                    }}
                   >
                     <Mic size={15} />
                   </button>
