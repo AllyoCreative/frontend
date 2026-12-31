@@ -32,6 +32,7 @@ import { ProjectInvite } from '../components/ProjectControls'
 import { ProjectClosureCard } from '../components/ProjectClosureFlow'
 import { ChannelAvatarStack, type ChannelParticipant } from '../components/ChannelAvatarStack'
 import { useSpeechToText } from '../components/briefStudio/useSpeechToText'
+import { projectPath } from '../utils/projectSlug'
 import { SsIcon } from '../components/SupersideIcons'
 import { BRIEF_FAMILY_TEMPLATES, detectBriefFamily } from '../config/briefTemplates'
 import { BriefAssistantView } from './BriefAssistantPage'
@@ -158,7 +159,7 @@ export function InboxPage() {
         lastMessageText: p.description || 'Canal de mensagens do projeto.',
         lastMessageAuthor: 'Equipe Allyo',
         lastMessageAt: new Date().toISOString(),
-        projectRoute: `/projetos/${p.id}/mensagens`,
+        projectRoute: projectPath(p.id, 'mensagens'),
       }))
       setItems(fallback)
       setSelectedId((curr) => curr || fallback[0]?.id || '')
@@ -191,7 +192,7 @@ export function InboxPage() {
         lastMessageText: p.description || 'Canal de mensagens do projeto.',
         lastMessageAuthor: 'Equipe Allyo',
         lastMessageAt: new Date().toISOString(),
-        projectRoute: `/projetos/${p.id}/mensagens`,
+        projectRoute: projectPath(p.id, 'mensagens'),
       }))
       setItems(fallback)
       setSelectedId((curr) => curr || fallback[0]?.id || '')
@@ -1074,7 +1075,7 @@ export function InboxPage() {
               onProjectCreated={(projectId) => {
                 setActiveBrief(null)
                 setSidebarCollapsed(false)
-                navigate(`/projetos/${projectId}`)
+                navigate(projectPath(projectId))
               }}
             />
           )
@@ -1126,7 +1127,7 @@ export function InboxPage() {
                   <button
                     type="button"
                     className="inbox-proj-link"
-                    onClick={() => navigate(`/projetos/${selectedItem.projectId}`)}
+                    onClick={() => navigate(projectPath(selectedItem.projectId!))}
                     title="Abrir página completa do projeto"
                   >
                     <span className="inbox-proj-folder-badge" aria-hidden="true">
@@ -1286,7 +1287,7 @@ export function InboxPage() {
                               <button
                                 type="button"
                                 className={`inbox-delivery-thumb${isVideoFile ? ' is-video-placeholder' : ''}`}
-                                onClick={() => selectedItem.projectId && navigate(`/projetos/${selectedItem.projectId}/designs`)}
+                                onClick={() => selectedItem.projectId && navigate(projectPath(selectedItem.projectId!, 'designs'))}
                                 aria-label={`Visualizar ${design.title}`}
                               >
                                 {design.fileUrl && !isVideoFile ? (
@@ -1418,7 +1419,7 @@ export function InboxPage() {
                     title="Adicionar arquivo ou referência"
                     onClick={() => {
                       if (selectedItem.projectId) {
-                        navigate(`/projetos/${selectedItem.projectId}`)
+                        navigate(projectPath(selectedItem.projectId!))
                       } else {
                         notify('Envie links ou referências diretamente na mensagem.')
                       }
@@ -1465,7 +1466,7 @@ export function InboxPage() {
                       <button
                         type="button"
                         className="inbox-outputs-plan-row"
-                        onClick={() => navigate(`/projetos/${selectedItem.projectId}`)}
+                        onClick={() => navigate(projectPath(selectedItem.projectId!))}
                       >
                         <span className="inbox-proj-folder-badge" aria-hidden="true">
                           <Folder size={13} strokeWidth={2} />
@@ -1507,7 +1508,7 @@ export function InboxPage() {
                             aria-label="Abrir galeria de designs"
                             onClick={(e) => {
                               e.preventDefault()
-                              navigate(`/projetos/${selectedItem.projectId}/designs`)
+                              navigate(projectPath(selectedItem.projectId!, 'designs'))
                             }}
                           >
                             <Download size={14} />
@@ -1526,7 +1527,7 @@ export function InboxPage() {
                                 type="button"
                                 className="inbox-outputs-design-tile"
                                 title={design.title}
-                                onClick={() => navigate(`/projetos/${selectedItem.projectId}/designs`)}
+                                onClick={() => navigate(projectPath(selectedItem.projectId!, 'designs'))}
                               >
                                 {!design.approved && (
                                   <span className="inbox-outputs-review-dot" title="Aguardando aprovação" />
@@ -1597,9 +1598,9 @@ export function InboxPage() {
         <ProjectInvite
           members={members}
           projectName={selectedItem.title}
-          projectUrl={`${window.location.origin}/projetos/${selectedItem.projectId}`}
+          projectUrl={`${window.location.origin}${projectPath(selectedItem.projectId)}`}
           onCopy={() => {
-            void navigator.clipboard?.writeText(`${window.location.origin}/projetos/${selectedItem.projectId}`)
+            void navigator.clipboard?.writeText(`${window.location.origin}${projectPath(selectedItem.projectId!)}`)
             notify('Link do projeto copiado.')
           }}
           onClose={() => setInviteProjectOpen(false)}

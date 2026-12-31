@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { projectPath } from '../utils/projectSlug'
 import {
   ArrowUp,
   Bold,
@@ -641,7 +642,7 @@ export function BriefAssistantView({
         if (onProjectCreated) {
           onProjectCreated(created.id)
         } else {
-          navigate(`/projetos/${created.id}`)
+          navigate(projectPath(created.id))
         }
       } else {
         navigate('/projetos')
@@ -702,7 +703,7 @@ export function BriefAssistantView({
                       <button
                         type="button"
                         className="brief-ai-doc-pill"
-                        onClick={() => (submittedProjectId ? navigate(`/projetos/${submittedProjectId}`) : setShowDraftPane(true))}
+                        onClick={() => (submittedProjectId ? navigate(projectPath(submittedProjectId)) : setShowDraftPane(true))}
                       >
                         <span className="brief-ai-doc-icon"><FileText size={16} /></span>
                         <span>

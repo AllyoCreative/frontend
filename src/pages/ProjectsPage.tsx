@@ -36,18 +36,7 @@ import {
   type ProjectDeadlineFilter,
   type ProjectSortBy,
 } from '../utils/projectFilters'
-
-function toSixDigitProjectId(rawId: string): string {
-  const digitsOnly = rawId.replace(/\D/g, '')
-  if (/^\d{6}$/.test(rawId)) return rawId
-  let hash = 2166136261
-  for (let i = 0; i < rawId.length; i += 1) {
-    hash ^= rawId.charCodeAt(i)
-    hash = Math.imul(hash, 16777619)
-  }
-  const num = 100000 + (Math.abs(hash) % 900000)
-  return String(digitsOnly.length === 6 ? digitsOnly : num)
-}
+import { projectPath, toSixDigitProjectId } from '../utils/projectSlug'
 
 function ProjectStatusGlyph({ status }: { status: ProjectStatus | string }) {
   if (status === 'Concluído') {
@@ -166,7 +155,7 @@ function ProjectsCalendar({ projects, cursor, showWeekends, onCursorChange, onSh
                       type="button"
                       className={`projects-calendar__event projects-calendar__event--range${visualStart ? ' is-range-start' : ''}${visualEnd ? ' is-range-end' : ''}${visualStart && visualEnd ? ' is-range-single' : ''}${task.status === 'Concluído' ? ' is-concluido' : ''}`}
                       style={{ '--project-accent': project.accent } as CSSProperties}
-                      onClick={() => navigate(`/projetos/${project.id}/visao-geral?task=${encodeURIComponent(task.id)}`)}
+                      onClick={() => navigate(projectPath(project.id, `visao-geral?task=${encodeURIComponent(task.id)}`))}
                       title={`${task.title} · ${project.name} · prazo ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(end)}`}
                       aria-label={`${task.title} · ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' }).format(day)}`}
                       key={task.id}
@@ -187,7 +176,7 @@ function ProjectsCalendar({ projects, cursor, showWeekends, onCursorChange, onSh
           <div><strong>Tarefas sem data</strong><span>Sem criação ou deadline definido</span></div>
           <div>
             {unscheduledTasks.map(({ project, task }) => (
-              <button type="button" onClick={() => navigate(`/projetos/${project.id}/visao-geral?task=${encodeURIComponent(task.id)}`)} key={task.id}>
+              <button type="button" onClick={() => navigate(projectPath(project.id, `visao-geral?task=${encodeURIComponent(task.id)}`))} key={task.id}>
                 <i style={{ background: project.accent }} /><span>{task.title}</span><small>{project.name}</small>
               </button>
             ))}
@@ -229,11 +218,11 @@ function ProjectTableRow({ project }: {
       className="project-row ss-proj-list-row"
       role="button"
       tabIndex={0}
-      onClick={() => navigate(`/projetos/${project.id}`)}
+      onClick={() => navigate(projectPath(project.id))}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
-          navigate(`/projetos/${project.id}`)
+          navigate(projectPath(project.id))
         }
       }}
     >

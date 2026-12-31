@@ -43,6 +43,7 @@ import { ProjectPlanApprovalCard } from '../components/ProjectPlanApprovalCard'
 import { ProjectDialog, ProjectInvite, ProjectMenu } from '../components/ProjectControls'
 import { ProjectClosureCard } from '../components/ProjectClosureFlow'
 import { useSpeechToText } from '../components/briefStudio/useSpeechToText'
+import { projectPath, toSixDigitProjectId } from '../utils/projectSlug'
 import { statusToneFor } from '../components/StatusPill'
 import { api, resolveStorageUrl, type BrandKitFolder, type DesignSummary, type ProjectBriefingSummary, type ProjectFileSummary } from '../services/api'
 import { socket, type SocketEventPayload } from '../services/socket'
@@ -450,7 +451,21 @@ export function ProjectDetailPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { projects, currentUser, workspace, members, allyoTeam, notify, toggleProjectFavorite, setProjectGroup, isLoading } = useApp()
-  const project = useMemo(() => projects.find((item) => item.id === id), [id, projects])
+  const project = useMemo(
+    () => projects.find((item) => item.id === id || toSixDigitProjectId(item.id) === id),
+    [id, projects],
+  )
+
+  useEffect(() => {
+    if (!project) return
+    const canonicalSlug = toSixDigitProjectId(project.id)
+    if (canonicalSlug && id !== canonicalSlug) {
+      const targetPath = rawTab && rawTab !== 'visao-geral'
+        ? `/projetos/${canonicalSlug}/${rawTab}`
+        : (window.location.pathname.endsWith('/visao-geral') ? `/projetos/${canonicalSlug}/visao-geral` : `/projetos/${canonicalSlug}`)
+      navigate({ pathname: targetPath, search: window.location.search }, { replace: true })
+    }
+  }, [id, navigate, project, rawTab])
   const [messageList, setMessageList] = useState<ChatMessage[]>([])
   const [designList, setDesignList] = useState<DesignSummary[]>([])
   const [projectFiles, setProjectFiles] = useState<ProjectFileSummary[]>([])
@@ -945,8 +960,8 @@ export function ProjectDetailPage() {
   void [_unusedMessageTools, _deliveryTypeLabel, _CollectionPreview, _startEditingTaskBriefing, _saveTaskBriefing];
   void (Boolean(expandedTask && editingTaskId === expandedTask.id && taskBriefingDraft))
 
-  const projectUrl = new URL(`/projetos/${project.id}`, window.location.origin).href
-  const designLink = (designId: number) => new URL(`/projetos/${project.id}/entregas?file=${designId}`, window.location.origin).href
+  const projectUrl = new URL(projectPath(project.id), window.location.origin).href
+  const designLink = (designId: number) => new URL(projectPath(project.id, `entregas?file=${designId}`), window.location.origin).href
   const requesterName = requestedBy?.projectId === project.id ? requestedBy.name : project.requestedBy
   const designDownload = (design: DesignSummary): ProjectDownload => {
     const name = cleanDecodedText(design.name)
@@ -1053,12 +1068,12 @@ export function ProjectDetailPage() {
         onRequestChanges={(targetId, notes) => handleRequestChanges(targetId || targetDelivery.id, notes)}
         onClose={closeReview}
         onOpenProjectChat={() => {
-          navigate(`/projetos/${project.id}/mensagens`, { replace: true })
+          navigate(projectPath(project.id, 'mensagens'), { replace: true })
         }}
         onOpenProjectDesigns={() => {
           const galleryParams = new URLSearchParams(searchParams)
           galleryParams.delete('file')
-          navigate({ pathname: `/projetos/${project.id}/entregas`, search: galleryParams.toString() }, { replace: true })
+          navigate({ pathname: projectPath(project.id, 'entregas'), search: galleryParams.toString() }, { replace: true })
         }}
       />
     )
@@ -1262,7 +1277,7 @@ export function ProjectDetailPage() {
                 <button
                   type="button"
                   className="ss-rail-design-more"
-                  onClick={() => navigate(`/projetos/${project.id}/entregas`)}
+                  onClick={() => navigate(projectPath(project.id, 'entregas'))}
                 >
                   +{extraDesignsCount}
                 </button>
@@ -1271,7 +1286,7 @@ export function ProjectDetailPage() {
             <button
               type="button"
               className="ss-rail-view-all"
-              onClick={() => navigate(`/projetos/${project.id}/entregas`)}
+              onClick={() => navigate(projectPath(project.id, 'entregas'))}
             >
               Ver todos os {designList.length}
             </button>
@@ -1324,13 +1339,13 @@ export function ProjectDetailPage() {
       </header>
 
       <nav className="detail-tabs ss-project-tabs" aria-label="Seções do projeto">
-        <NavLink to={`/projetos/${project.id}/visao-geral`} className={`ss-proj-tab${tab === 'visao-geral' ? ' is-active' : ''}`}>
+        <NavLink to={projectPath(project.id, 'visao-geral')} className={`ss-proj-tab${tab === 'visao-geral' ? ' is-active' : ''}`}>
           Plano
         </NavLink>
-        <NavLink to={`/projetos/${project.id}/mensagens`} className={`ss-proj-tab${tab === 'mensagens' ? ' is-active' : ''}`}>
+        <NavLink to={projectPath(project.id, 'mensagens')} className={`ss-proj-tab${tab === 'mensagens' ? ' is-active' : ''}`}>
           Chat
         </NavLink>
-        <NavLink to={`/projetos/${project.id}/entregas`} className={`ss-proj-tab${tab === 'entregas' || tab === 'designs' ? ' is-active' : ''}`}>
+        <NavLink to={projectPath(project.id, 'entregas')} className={`ss-proj-tab${tab === 'entregas' || tab === 'designs' ? ' is-active' : ''}`}>
           Designs {designList.length > 0 && <span className="ss-proj-tab__count">{designList.length}</span>}
         </NavLink>
         <button
@@ -1639,7 +1654,7 @@ export function ProjectDetailPage() {
                         <span className={`ss-design-card__status${isApproved ? ' is-approved' : ''}`}><i /> {isApproved ? 'Aprovado' : 'Em revisão'}</span>
                       </div>
                       <ProjectMenu label={`Ações de ${name}`} trigger={<Ellipsis size={18} />}>
-                        <button type="button" onClick={() => navigate(`/projetos/${project.id}/mensagens?design=${design.id}`)}><MessageSquareText size={15} /> Conversar sobre esta entrega</button>
+                        <button type="button" onClick={() => navigate(projectPath(project.id, `mensagens?design=${design.id}`))}><MessageSquareText size={15} /> Conversar sobre esta entrega</button>
                         <button type="button" disabled={!favoriteKey} onClick={() => {
                           if (!favoriteKey) return
                           try {

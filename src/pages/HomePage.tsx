@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { useApp } from '../AppContext'
+import { projectPath } from '../utils/projectSlug'
 import { SsIcon } from '../components/SupersideIcons'
 import { AllyoBriefStudio } from '../components/briefStudio/AllyoBriefStudio'
 import { useSpeechToText } from '../components/briefStudio/useSpeechToText'
@@ -642,7 +643,7 @@ export function HomePage() {
                     onClick={() => {
                       if (pendingProjects.length === 1) {
                         const target = pendingProjects[0]
-                        navigate(`/projetos/${target.id}/${target.status === 'Em revisão' ? 'designs' : 'mensagens'}`)
+                        navigate(projectPath(target.id, target.status === 'Em revisão' ? 'designs' : 'mensagens'))
                       } else {
                         setPendingMenuOpen((open) => !open)
                       }
@@ -660,7 +661,7 @@ export function HomePage() {
                           className="ss-hero-pending-item"
                           onClick={() => {
                             setPendingMenuOpen(false)
-                            navigate(`/projetos/${proj.id}/${proj.status === 'Em revisão' ? 'designs' : 'mensagens'}`)
+                            navigate(projectPath(proj.id, proj.status === 'Em revisão' ? 'designs' : 'mensagens'))
                           }}
                         >
                           <span className="ss-hero-pending-dot" aria-hidden="true" />
