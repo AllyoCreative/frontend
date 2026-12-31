@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Pin } from 'lucide-react'
+import { Pin, Volume2, VolumeX } from 'lucide-react'
 import { canAccessBrandBrain } from '../config/productAccess'
 import { api, resolveStorageUrl, type WorkspaceNotificationItem } from '../services/api'
+import { socket } from '../services/socket'
+import {
+  isNotificationSoundMuted,
+  playNotificationSound,
+  setNotificationSoundMuted,
+} from '../utils/notificationSound'
 import { ONBOARDING_PENDING_KEY, OnboardingModal } from './OnboardingModal'
 import { SsIcon, SupersideSprite, type SsIconId } from './SupersideIcons'
 import { useApp } from '../AppContext'
@@ -142,12 +148,49 @@ export function AppShell({ children }: { children: ReactNode }) {
     setTooltip(null)
   }
 
+  const [soundMuted, setSoundMuted] = useState<boolean>(isNotificationSoundMuted)
+  const lastSeenNotifIdRef = useRef<string | null>(null)
+  const notifBootedRef = useRef(false)
+
+  const toggleSoundMuted = () => {
+    const next = !soundMuted
+    setSoundMuted(next)
+    setNotificationSoundMuted(next)
+    if (!next) playNotificationSound(true)
+  }
+
   const refreshNotifications = () => {
     api.getNotifications().then((res) => {
-      setNotifications(res.items || [])
+      const items = res.items || []
+      const newest = items[0]
+      if (notifBootedRef.current && newest && newest.id !== lastSeenNotifIdRef.current && !newest.read) {
+        playNotificationSound()
+      }
+      if (newest) lastSeenNotifIdRef.current = newest.id
+      notifBootedRef.current = true
+      setNotifications(items)
       setUnreadNotifications(res.unreadCount || 0)
     }).catch(() => {})
   }
+
+  useEffect(() => {
+    const handleLiveNotification = (payload: { data?: unknown }) => {
+      const created = payload?.data as WorkspaceNotificationItem | undefined
+      if (!created?.id) {
+        refreshNotifications()
+        return
+      }
+      lastSeenNotifIdRef.current = created.id
+      notifBootedRef.current = true
+      setNotifications((curr) => (curr.some((n) => n.id === created.id) ? curr : [created, ...curr]))
+      setUnreadNotifications((c) => c + 1)
+      playNotificationSound()
+    }
+    socket.on('NOTIFICATION_CREATED', handleLiveNotification)
+    return () => {
+      socket.off('NOTIFICATION_CREATED', handleLiveNotification)
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -434,14 +477,26 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <header className="panel-header">
             <h2 id="notifications-title">Notificações</h2>
-            <button
-              type="button"
-              className="quiet-button"
-              disabled={unreadNotifications === 0}
-              onClick={handleMarkAllRead}
-            >
-              Marcar tudo como lido
-            </button>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <button
+                type="button"
+                className="quiet-button"
+                style={{ display: 'inline-flex', alignItems: 'center', padding: '3px 6px' }}
+                title={soundMuted ? 'Ativar som das notificações' : 'Silenciar som das notificações'}
+                aria-label={soundMuted ? 'Ativar som das notificações' : 'Silenciar som das notificações'}
+                onClick={toggleSoundMuted}
+              >
+                {soundMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+              </button>
+              <button
+                type="button"
+                className="quiet-button"
+                disabled={unreadNotifications === 0}
+                onClick={handleMarkAllRead}
+              >
+                Marcar tudo como lido
+              </button>
+            </div>
           </header>
           <div className="panel-list notification-list">
             {notifications.length === 0 ? (
