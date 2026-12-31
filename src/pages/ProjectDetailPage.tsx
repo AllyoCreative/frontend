@@ -599,6 +599,12 @@ export function ProjectDetailPage() {
         const msg = event.data.message as ChatMessage
         setMessageList((current) => {
           if (current.some((m) => m.id === msg.id)) return current
+          const optimisticIndex = current.findIndex(
+            (m) => m.id >= 1_000_000_000_000 && m.mine && m.text.trim() === String(msg.text || '').trim(),
+          )
+          if (optimisticIndex >= 0) {
+            return current.map((m, idx) => (idx === optimisticIndex ? { ...m, id: msg.id, time: msg.time || m.time } : m))
+          }
           return [...current, {
             id: msg.id,
             person: msg.person,
@@ -712,7 +718,13 @@ export function ProjectDetailPage() {
     try {
       const saved = await api.sendMessage(project.id, text, deliveryId)
       notify('Mensagem enviada')
-      setMessageList((current) => current.map((m) => m.id === tempId ? { ...m, id: saved.id } : m))
+      setMessageList((current) => {
+        const alreadyHasSaved = current.some((m) => m.id === saved.id)
+        if (alreadyHasSaved) {
+          return current.filter((m) => m.id !== tempId)
+        }
+        return current.map((m) => m.id === tempId ? { ...m, id: saved.id } : m)
+      })
     } catch (error: unknown) {
       setMessageList((current) => current.filter((message) => message.id !== tempId))
       setDraft((current) => current || text)
