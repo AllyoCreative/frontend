@@ -2732,6 +2732,9 @@
 }
 
 .inbox-chat-feed .message-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   min-height: 0;
   max-height: none;
   overflow: visible;
