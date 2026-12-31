@@ -1062,17 +1062,15 @@ export function DesignReviewPage({
               {!isAlteracao && !isApproved && totalFeedbackCount > 0 && (
                 <button
                   type="button"
-                  className="review-icon"
+                  className="review-icon review-approve-action"
                   style={{
-                    width: 'auto',
-                    padding: '0 14px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
                     gap: 6,
-                    borderRadius: 999,
-                    border: '1px solid #f59e0b',
-                    background: '#fffbeb',
+                    whiteSpace: 'nowrap',
+                    border: 0,
+                    background: '#fef3c7',
                     color: '#92400e',
-                    fontSize: 13,
-                    fontWeight: 600,
                   }}
                   disabled={submittingChanges || projectCompleted || commentSubmitting}
                   onClick={() => setChangesConfirmOpen(true)}
