@@ -846,9 +846,13 @@ export interface BriefQuestionItem {
 
 export interface BriefStackAddon {
   code: string
+  catalogCode?: string
   name: string
   credits: number
+  totalCredits?: number
   quantity: number
+  unitLabel?: string
+  specialistRole?: string
   reason?: string
 }
 

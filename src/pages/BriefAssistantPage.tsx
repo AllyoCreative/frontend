@@ -474,7 +474,13 @@ export function BriefAssistantView({
 
   const stackAddons = brief?.stackAddons || []
   const needsConceptVisual = Boolean(brief?.needsConceptVisual)
-  const addonsCreditsSum = stackAddons.reduce((sum, a) => sum + (a.credits || 0) * Math.max(1, a.quantity || 1), 0)
+  const addonTotalCredits = (addon: { credits?: number; totalCredits?: number; quantity?: number }) =>
+    Math.round(
+      (typeof addon.totalCredits === 'number'
+        ? addon.totalCredits
+        : (addon.credits || 0) * Math.max(1, addon.quantity || 1)) * 100,
+    ) / 100
+  const addonsCreditsSum = stackAddons.reduce((sum, a) => sum + addonTotalCredits(a), 0)
   const conceptVisualCredits = needsConceptVisual ? 3 : 0
   const primaryTaskCredits = Math.max(
     0.01,
@@ -623,8 +629,9 @@ export function BriefAssistantView({
 
       const addonsRecord: Record<string, number> = {}
       for (const addon of stackAddons) {
-        if (addon.code) {
-          addonsRecord[addon.code] = Math.max(1, Math.round(addon.quantity || 1))
+        const key = addon.catalogCode || addon.code
+        if (key) {
+          addonsRecord[key] = Math.max(1, Math.round(addon.quantity || 1))
         }
       }
 
@@ -1042,8 +1049,9 @@ export function BriefAssistantView({
                       )}
                       {stackAddons.map((addon) => (
                         <li key={addon.code}>
-                          <strong>{addon.name}</strong> · +{Math.round(addon.credits * Math.max(1, addon.quantity || 1) * 100) / 100} cr
-                          {addon.reason ? ` (${addon.reason})` : ''}
+                          <strong>{addon.name}</strong>
+                          {addon.unitLabel ? ` (${addon.unitLabel})` : addon.quantity > 1 ? ` (${addon.quantity}x)` : ''} · +{addonTotalCredits(addon)} cr
+                          {addon.reason && !addon.unitLabel ? ` (${addon.reason})` : addon.specialistRole ? ` · ${addon.specialistRole}` : ''}
                         </li>
                       ))}
                     </ul>
@@ -1323,11 +1331,14 @@ export function BriefAssistantView({
                 </div>
               )}
               {stackAddons.map((addon) => {
-                const addonTotal = Math.round(addon.credits * Math.max(1, addon.quantity || 1) * 100) / 100
+                const addonTotal = addonTotalCredits(addon)
                 return (
                   <div key={addon.code} className="brief-submit-row" style={{ marginTop: 8 }}>
                     <div>
-                      <strong>{addon.name}</strong>
+                      <strong>
+                        {addon.name}
+                        {addon.unitLabel ? ` · ${addon.unitLabel}` : addon.quantity > 1 ? ` × ${addon.quantity}` : ''}
+                      </strong>
                       <small>{addon.reason || 'Tarefa adicional na stack do projeto'}</small>
                     </div>
                     <strong style={{ fontSize: 15 }}>+{addonTotal} cr</strong>
