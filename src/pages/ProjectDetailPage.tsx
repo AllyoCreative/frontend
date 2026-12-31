@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowUp,
@@ -1408,42 +1408,12 @@ export function ProjectDetailPage() {
               />
             )}
 
-            <div className="ss-proj-chat__list">
-              {messageList.length === 0 ? (
-                <p style={{ textAlign: "center", color: "var(--muted)", fontSize: 13, padding: "24px 0" }}>
-                  Converse com a equipe do projeto aqui — envie referências, links ou dúvidas.
-                </p>
-              ) : (
-                messageList.map((msg) => (
-                  <div key={msg.id} className={`ss-proj-msg${msg.mine ? " is-mine" : ""}`}>
-                    {!msg.mine && (
-                      <div className="ss-proj-msg__head">
-                        <span className="initial-badge" style={{ width: 24, height: 24, fontSize: 10 }}>
-                          {(msg.person || "AL").slice(0, 2).toUpperCase()}
-                        </span>
-                        <strong>{msg.person}</strong>
-                        <small>{msg.time}</small>
-                      </div>
-                    )}
-                    <div className="ss-proj-msg__bubble">
-                      {msg.deliveryId != null && (
-                        <button type="button" className="project-chat-file" onClick={() => { if (msg.deliveryId != null) openReview(msg.deliveryId) }}>
-                          <FileText size={14} /> {designList.find((design) => design.id === msg.deliveryId)?.name || 'Ver entrega'}
-                        </button>
-                      )}
-                      <p>{cleanDecodedText(msg.text)}</p>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {designList.length > 0 && (() => {
+            {(() => {
               const versionNumOf = (v?: string | null) => {
                 const n = Number(String(v || '1').replace(/\D/g, ''))
                 return Number.isFinite(n) && n > 0 ? n : 1
               }
-              const maxVersionNum = Math.max(...designList.map((d) => versionNumOf(d.version)))
+              const maxVersionNum = designList.length > 0 ? Math.max(...designList.map((d) => versionNumOf(d.version))) : 1
               const latestDesigns = designList.filter((d) => versionNumOf(d.version) === maxVersionNum)
               const olderDesigns = designList.filter((d) => versionNumOf(d.version) < maxVersionNum)
 
@@ -1501,7 +1471,7 @@ export function ProjectDetailPage() {
                 )
               }
 
-              return (
+              const deliveryGroupNode = designList.length > 0 ? (
                 <div className="inbox-delivery-group">
                   <div className="inbox-delivery-group__head">
                     <span>DESIGNS ENTREGUES · VERSÃO {maxVersionNum} · {latestDesigns.length} arquivo(s)</span>
@@ -1521,6 +1491,53 @@ export function ProjectDetailPage() {
                     </details>
                   )}
                 </div>
+              ) : null
+
+              let deliveryAnchorIdx = -1
+              for (let i = messageList.length - 1; i >= 0; i -= 1) {
+                const m = messageList[i]
+                if (m.deliveryId != null || /nova entrega dispon[íi]vel para revis[ãa]o/i.test(m.text || '')) {
+                  deliveryAnchorIdx = i
+                  break
+                }
+              }
+
+              return (
+                <>
+                  <div className="ss-proj-chat__list">
+                    {messageList.length === 0 ? (
+                      <p style={{ textAlign: "center", color: "var(--muted)", fontSize: 13, padding: "24px 0" }}>
+                        Converse com a equipe do projeto aqui — envie referências, links ou dúvidas.
+                      </p>
+                    ) : (
+                      messageList.map((msg, idx) => (
+                        <Fragment key={msg.id}>
+                          <div className={`ss-proj-msg${msg.mine ? " is-mine" : ""}`}>
+                            {!msg.mine && (
+                              <div className="ss-proj-msg__head">
+                                <span className="initial-badge" style={{ width: 24, height: 24, fontSize: 10 }}>
+                                  {(msg.person || "AL").slice(0, 2).toUpperCase()}
+                                </span>
+                                <strong>{msg.person}</strong>
+                                <small>{msg.time}</small>
+                              </div>
+                            )}
+                            <div className="ss-proj-msg__bubble">
+                              {msg.deliveryId != null && (
+                                <button type="button" className="project-chat-file" onClick={() => { if (msg.deliveryId != null) openReview(msg.deliveryId) }}>
+                                  <FileText size={14} /> {designList.find((design) => design.id === msg.deliveryId)?.name || 'Ver entrega'}
+                                </button>
+                              )}
+                              <p>{cleanDecodedText(msg.text)}</p>
+                            </div>
+                          </div>
+                          {deliveryGroupNode && idx === deliveryAnchorIdx && deliveryGroupNode}
+                        </Fragment>
+                      ))
+                    )}
+                  </div>
+                  {deliveryGroupNode && deliveryAnchorIdx === -1 && deliveryGroupNode}
+                </>
               )
             })()}
 

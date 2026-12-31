@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Archive,
@@ -1241,22 +1241,12 @@ export function InboxPage() {
                         </div>
                       </div>
 
-                      {projectMessages.map((msg) => (
-                        <article key={msg.id} className="message">
-                          <div className="initial-badge">{msg.mine ? initials : (msg.person || 'AL').slice(0, 2).toUpperCase()}</div>
-                          <div>
-                            <strong>{msg.mine ? 'Você' : `${msg.person} · ${msg.role}`}</strong>
-                            <p>{msg.text}</p>
-                          </div>
-                        </article>
-                      ))}
-
-                      {projectDesigns.length > 0 && (() => {
+                      {(() => {
                         const versionNumOf = (v?: string | null) => {
                           const n = Number(String(v || '1').replace(/\D/g, ''))
                           return Number.isFinite(n) && n > 0 ? n : 1
                         }
-                        const maxVersionNum = Math.max(...projectDesigns.map((d) => versionNumOf(d.version)))
+                        const maxVersionNum = projectDesigns.length > 0 ? Math.max(...projectDesigns.map((d) => versionNumOf(d.version))) : 1
                         const latestDesigns = projectDesigns.filter((d) => versionNumOf(d.version) === maxVersionNum)
                         const olderDesigns = projectDesigns.filter((d) => versionNumOf(d.version) < maxVersionNum)
 
@@ -1314,7 +1304,7 @@ export function InboxPage() {
                           )
                         }
 
-                        return (
+                        const deliveryGroupNode = projectDesigns.length > 0 ? (
                           <div className="inbox-delivery-group">
                             <div className="inbox-delivery-group__head">
                               <span>DESIGNS ENTREGUES · VERSÃO {maxVersionNum} · {latestDesigns.length} arquivo(s)</span>
@@ -1334,6 +1324,32 @@ export function InboxPage() {
                               </details>
                             )}
                           </div>
+                        ) : null
+
+                        let deliveryAnchorIdx = -1
+                        for (let i = projectMessages.length - 1; i >= 0; i -= 1) {
+                          if (/nova entrega dispon[íi]vel para revis[ãa]o/i.test(projectMessages[i].text || '')) {
+                            deliveryAnchorIdx = i
+                            break
+                          }
+                        }
+
+                        return (
+                          <>
+                            {projectMessages.map((msg, idx) => (
+                              <Fragment key={msg.id}>
+                                <article className="message">
+                                  <div className="initial-badge">{msg.mine ? initials : (msg.person || 'AL').slice(0, 2).toUpperCase()}</div>
+                                  <div>
+                                    <strong>{msg.mine ? 'Você' : `${msg.person} · ${msg.role}`}</strong>
+                                    <p>{msg.text}</p>
+                                  </div>
+                                </article>
+                                {deliveryGroupNode && idx === deliveryAnchorIdx && deliveryGroupNode}
+                              </Fragment>
+                            ))}
+                            {deliveryGroupNode && deliveryAnchorIdx === -1 && deliveryGroupNode}
+                          </>
                         )
                       })()}
 
