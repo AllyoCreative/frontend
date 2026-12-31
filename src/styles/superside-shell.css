@@ -7239,6 +7239,72 @@ div.balance-disclosure {
   flex: 1;
 }
 
+/* Viewport-locked Project Chat: topbar, tabs, right rail and composer stay fixed; only messages scroll */
+.project-detail-page--mensagens {
+  height: calc(100svh - 18px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.project-detail-page--mensagens > .page-breadcrumb,
+.project-detail-page--mensagens > .ss-project-tabs {
+  flex-shrink: 0;
+}
+
+.project-detail-page--mensagens > .detail-layout {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.project-detail-page--mensagens .ss-project-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+
+.project-detail-page--mensagens .ss-proj-chat {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.project-detail-page--mensagens .ss-proj-chat__feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px max(24px, calc((100% - 660px) / 2)) 24px;
+}
+
+.project-detail-page--mensagens .project-chat-context {
+  flex-shrink: 0;
+  width: min(660px, calc(100% - 48px));
+  margin: 8px auto 0;
+}
+
+.project-detail-page--mensagens .ss-proj-composer {
+  position: static;
+  flex-shrink: 0;
+  width: min(660px, calc(100% - 48px));
+  margin: 12px auto 18px;
+}
+
+.project-detail-page--mensagens .detail-rail {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .ss-proj-started {
   padding: 20px 22px;
   border: 1px solid #eaECEA;
