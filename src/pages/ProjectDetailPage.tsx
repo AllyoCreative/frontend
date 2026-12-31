@@ -42,6 +42,7 @@ import { FilePreviewModal, type PreviewableFile } from '../components/FilePrevie
 import { ProjectPlanApprovalCard } from '../components/ProjectPlanApprovalCard'
 import { ProjectDialog, ProjectInvite, ProjectMenu } from '../components/ProjectControls'
 import { ProjectClosureCard } from '../components/ProjectClosureFlow'
+import { useSpeechToText } from '../components/briefStudio/useSpeechToText'
 import { statusToneFor } from '../components/StatusPill'
 import { api, resolveStorageUrl, type BrandKitFolder, type DesignSummary, type ProjectBriefingSummary, type ProjectFileSummary } from '../services/api'
 import { socket, type SocketEventPayload } from '../services/socket'
@@ -459,6 +460,14 @@ export function ProjectDetailPage() {
   const [loadedAssetsFor, setLoadedAssetsFor] = useState<string | null>(null)
   const [uploadingFile, setUploadingFile] = useState(false)
   const [draft, setDraft] = useState('')
+  const speechBaseDraftRef = useRef('')
+  const { isListening: isChatListening, toggleListening: toggleChatMic } = useSpeechToText({
+    onTranscript: (text) => {
+      const base = speechBaseDraftRef.current
+      setDraft(base ? `${base} ${text}` : text)
+    },
+    onError: (msg) => notify(msg),
+  })
   const [approved, setApproved] = useState<number[]>([])
   const reviewFileParam = searchParams.get('file')
   const reviewing = reviewFileParam && /^\d+$/.test(reviewFileParam) ? Number(reviewFileParam) : null
@@ -1577,10 +1586,20 @@ export function ProjectDetailPage() {
             <input
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              placeholder="Digite sua resposta..."
+              placeholder={isChatListening ? 'Ouvindo sua voz...' : 'Digite sua resposta...'}
               aria-label="Digite sua resposta"
             />
-            <button type="button" className="ui-icon" aria-label="Áudio" onClick={() => notify("Digite sua resposta para enviar à equipe.")}>
+            <button
+              type="button"
+              className={`ui-icon${isChatListening ? ' is-listening' : ''}`}
+              style={isChatListening ? { background: '#ffe9e6', color: '#b42318' } : undefined}
+              aria-label={isChatListening ? 'Parar gravação' : 'Falar por voz'}
+              title={isChatListening ? 'Parar gravação' : 'Falar por voz'}
+              onClick={() => {
+                if (!isChatListening) speechBaseDraftRef.current = draft.trim()
+                toggleChatMic()
+              }}
+            >
               <Mic size={15} />
             </button>
             <button type="submit" className="brief-ai-send" disabled={!draft.trim()} aria-label="Enviar mensagem">
