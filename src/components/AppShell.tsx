@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Pin } from 'lucide-react'
 import { canAccessBrandBrain } from '../config/productAccess'
 import { api, type WorkspaceNotificationItem } from '../services/api'
 import { ONBOARDING_PENDING_KEY, OnboardingModal } from './OnboardingModal'
@@ -433,12 +434,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </button>
                   <button
                     type="button"
-                    className="panel-icon pin"
+                    className={`panel-icon pin${isPinned ? ' is-pinned' : ''}`}
+                    style={{
+                      color: isPinned ? '#1b382f' : '#9ca3af',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
                     aria-pressed={isPinned}
-                    aria-label={isPinned ? `Desafixar ${label}` : `Fixar ${label}`}
+                    title={isPinned ? `Desafixar ${label} da barra lateral` : `Fixar ${label} na barra lateral`}
+                    aria-label={isPinned ? `Desafixar ${label} da barra lateral` : `Fixar ${label} na barra lateral`}
                     onClick={() => togglePin(key)}
                   >
-                    {isPinned ? '◆' : '◇'}
+                    <Pin size={14} strokeWidth={1.85} fill={isPinned ? 'currentColor' : 'none'} />
                   </button>
                 </div>
               )
