@@ -410,7 +410,7 @@ export function BriefAssistantView({
       '',
       `## Serviço e Regras`,
       matchedProduct
-        ? `${matchedProduct.name} (${matchedProduct.category}) · ${estimatedCredits} cr · SLA ${matchedProduct.slaHours}h úteis · ${matchedProduct.specialistRole}`
+        ? `${matchedProduct.name} (${matchedProduct.category}) · ${estimatedCredits} cr · ${matchedProduct.specialistRole}`
         : `Marca: ${brandLabel}`,
       '',
       `## Escopo`,
@@ -495,10 +495,10 @@ export function BriefAssistantView({
       const deadlineNote = deadlineMode === 'specific' && specificDate
         ? `Prazo solicitado: ${formatPtDateLabel(specificDate)} às ${specificTime}${
             boosterCalc.boosters > 0
-              ? ` · Booster de urgência (${boosterCalc.boosters}× −24h): +${boosterCalc.boosterCredits} cr (separado dos ${estimatedCredits} cr da tarefa)`
+              ? ` · Booster (${boosterCalc.boosters}×): +${boosterCalc.boosterCredits} cr (separado dos ${estimatedCredits} cr da tarefa)`
               : ''
           }`
-        : `Prazo: O mais rápido possível (SLA padrão ${standardSlaHours}h úteis · previsão ${formatPtDateTime(standardDeliveryDate)})`
+        : `Previsão de entrega: ${formatPtDateTime(standardDeliveryDate)}`
       const cleanOverview = [
         brief?.scope || initialPrompt,
         brief?.copyDirection ? `Direção de copy: ${brief.copyDirection}` : '',
@@ -857,7 +857,7 @@ export function BriefAssistantView({
                 {matchedProduct && (
                   <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: -6, marginBottom: 18 }}>
                     Serviço: <strong>{matchedProduct.name}</strong> ({matchedProduct.category}) ·{' '}
-                    <strong>{estimatedCredits} cr</strong> · SLA {matchedProduct.slaHours}h úteis · {matchedProduct.specialistRole}
+                    <strong>{estimatedCredits} cr</strong> · {matchedProduct.specialistRole}
                   </p>
                 )}
 
@@ -1129,45 +1129,17 @@ export function BriefAssistantView({
                   <Info size={16} />
                   <span>
                     {matchedProduct
-                      ? `SLA padrão: ${standardSlaHours}h úteis · Previsão de entrega: ${formatPtDateTime(standardDeliveryDate)} (${matchedProduct.specialistRole}).`
+                      ? `Previsão de entrega: ${formatPtDateTime(standardDeliveryDate)}`
                       : 'Avisaremos assim que a entrega estiver pronta.'}
                   </span>
                 </div>
               )}
 
-              {deadlineMode === 'specific' && (
-                boosterCalc.boosters > 0 ? (
-                  <div
-                    className="brief-submit-info"
-                    style={{
-                      marginTop: 10,
-                      background: '#fef9eb',
-                      border: '1px solid #f3dc9b',
-                      color: '#6b4c08',
-                      alignItems: 'flex-start',
-                    }}
-                  >
-                    <Info size={16} style={{ marginTop: 2, flexShrink: 0 }} />
-                    <span>
-                      <strong>Booster de urgência ({boosterCalc.boosters}× −24h): +{boosterCalc.boosterCredits} cr</strong>
-                      <br />
-                      A data selecionada antecipa o prazo padrão de {standardSlaHours}h úteis ({formatPtDateTime(standardDeliveryDate)}). Serão usados créditos do seu saldo especificamente para antecipação — sem alterar o escopo da tarefa.
-                      {boosterCalc.isTooShort && (
-                        <>
-                          <br />
-                          <em>Atenção: o piso mínimo operacional é de 4h úteis a partir da aprovação.</em>
-                        </>
-                      )}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="brief-submit-info" style={{ marginTop: 10 }}>
-                    <Info size={16} />
-                    <span>
-                      Dentro do prazo padrão ({standardSlaHours}h úteis · previsão {formatPtDateTime(standardDeliveryDate)}) — sem créditos extras de Booster.
-                    </span>
-                  </div>
-                )
+              {deadlineMode === 'specific' && boosterCalc.isTooShort && (
+                <div className="brief-submit-info" style={{ marginTop: 10 }}>
+                  <Info size={16} />
+                  <span>O prazo mínimo operacional é de 4h úteis a partir do envio.</span>
+                </div>
               )}
             </div>
 
@@ -1184,12 +1156,18 @@ export function BriefAssistantView({
               {boosterCalc.boosters > 0 && (
                 <div className="brief-submit-row" style={{ marginTop: 8 }}>
                   <div>
-                    <strong style={{ color: '#8a5d07' }}>
-                      Booster de urgência ({boosterCalc.boosters}× −24h)
+                    <strong className="brief-booster-label">
+                      <span>{boosterCalc.boosters > 1 ? `Booster (${boosterCalc.boosters}×)` : 'Booster'}</span>
+                      <span className="brief-booster-tip" tabIndex={0} aria-label="Sobre o Booster">
+                        <Info size={13} />
+                        <span className="brief-booster-popover" role="tooltip">
+                          Antecipa a entrega em relação à previsão padrão ({formatPtDateTime(standardDeliveryDate)}). Consome +{boosterCalc.boosterCredits} crédito(s) do seu saldo especificamente para antecipação, sem alterar o escopo da tarefa.
+                        </span>
+                      </span>
                     </strong>
-                    <small>Crédito de antecipação de prazo (separado da tarefa)</small>
+                    <small>Antecipação de entrega</small>
                   </div>
-                  <strong style={{ fontSize: 15, color: '#8a5d07' }}>+{boosterCalc.boosterCredits} cr</strong>
+                  <strong style={{ fontSize: 15 }}>+{boosterCalc.boosterCredits} cr</strong>
                 </div>
               )}
               <div className="brief-submit-divider" />
@@ -1200,7 +1178,7 @@ export function BriefAssistantView({
                   </strong>
                   <small>
                     {boosterCalc.boosters > 0
-                      ? `${estimatedCredits} cr da tarefa + ${boosterCalc.boosterCredits} cr de Booster de urgência.`
+                      ? `${estimatedCredits} cr da tarefa + ${boosterCalc.boosterCredits} cr de Booster.`
                       : 'Calculado pelas regras oficiais do Catálogo Allyo.'}
                   </small>
                 </div>

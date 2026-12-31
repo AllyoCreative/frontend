@@ -6208,6 +6208,52 @@ div.balance-disclosure {
   background: #f7f8f7;
 }
 
+.brief-booster-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.brief-booster-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #6b7280;
+  cursor: help;
+  outline: none;
+}
+
+.brief-booster-tip:hover,
+.brief-booster-tip:focus-visible {
+  color: #16382c;
+}
+
+.brief-booster-popover {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  width: 260px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #1b1d1f;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+  z-index: 40;
+}
+
+.brief-booster-tip:hover .brief-booster-popover,
+.brief-booster-tip:focus-visible .brief-booster-popover {
+  opacity: 1;
+}
+
 .brief-submit-row {
   display: flex;
   align-items: center;
