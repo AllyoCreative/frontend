@@ -337,7 +337,13 @@ export function DesignReviewPage({
   const [railVisible, setRailVisible] = useState(false)
   const [canvasSize, setCanvasSize] = useState(() => kind === 'copy' ? { width: 900, height: 1080 } : kind === 'video' ? { width: 1280, height: 720 } : { width: 1468, height: 920 })
   const [isPanning, setIsPanning] = useState(false)
-  const [approvalFeedbackOpen, setApprovalFeedbackOpen] = useState(false)
+  const [approvalFeedbackOpen, setApprovalFeedbackOpen] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('approve') === '1'
+    } catch {
+      return false
+    }
+  })
   const [approvalRating, setApprovalRating] = useState(0)
   const [hoveredRating, setHoveredRating] = useState(0)
   const [approvalComment, setApprovalComment] = useState('')

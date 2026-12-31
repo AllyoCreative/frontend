@@ -762,10 +762,12 @@ export function ProjectDetailPage() {
     }
   }
 
-  const openReview = (designId: number) => {
+  const openReview = (designId: number, autoApprove = false) => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
       next.set('file', String(designId))
+      if (autoApprove) next.set('approve', '1')
+      else next.delete('approve')
       return next
     }, { replace: reviewing !== null })
   }
@@ -1487,7 +1489,7 @@ export function ProjectDetailPage() {
                           <button
                             type="button"
                             className="inbox-btn-approve"
-                            onClick={() => void handleApprovalChange(design.id, true)}
+                            onClick={() => openReview(design.id, true)}
                           >
                             <CheckCircle2 size={13} /> Marcar como aprovado
                           </button>
