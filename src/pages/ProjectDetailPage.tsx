@@ -1405,6 +1405,36 @@ export function ProjectDetailPage() {
               />
             )}
 
+            <div className="ss-proj-chat__list">
+              {messageList.length === 0 ? (
+                <p style={{ textAlign: "center", color: "var(--muted)", fontSize: 13, padding: "24px 0" }}>
+                  Converse com a equipe do projeto aqui — envie referências, links ou dúvidas.
+                </p>
+              ) : (
+                messageList.map((msg) => (
+                  <div key={msg.id} className={`ss-proj-msg${msg.mine ? " is-mine" : ""}`}>
+                    {!msg.mine && (
+                      <div className="ss-proj-msg__head">
+                        <span className="initial-badge" style={{ width: 24, height: 24, fontSize: 10 }}>
+                          {(msg.person || "AL").slice(0, 2).toUpperCase()}
+                        </span>
+                        <strong>{msg.person}</strong>
+                        <small>{msg.time}</small>
+                      </div>
+                    )}
+                    <div className="ss-proj-msg__bubble">
+                      {msg.deliveryId != null && (
+                        <button type="button" className="project-chat-file" onClick={() => { if (msg.deliveryId != null) openReview(msg.deliveryId) }}>
+                          <FileText size={14} /> {designList.find((design) => design.id === msg.deliveryId)?.name || 'Ver entrega'}
+                        </button>
+                      )}
+                      <p>{cleanDecodedText(msg.text)}</p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
             {designList.length > 0 && (
               <div className="inbox-delivery-group">
                 <div className="inbox-delivery-group__head">
@@ -1468,36 +1498,6 @@ export function ProjectDetailPage() {
                 })}
               </div>
             )}
-
-            <div className="ss-proj-chat__list">
-              {messageList.length === 0 ? (
-                <p style={{ textAlign: "center", color: "var(--muted)", fontSize: 13, padding: "24px 0" }}>
-                  Converse com a equipe do projeto aqui — envie referências, links ou dúvidas.
-                </p>
-              ) : (
-                messageList.map((msg) => (
-                  <div key={msg.id} className={`ss-proj-msg${msg.mine ? " is-mine" : ""}`}>
-                    {!msg.mine && (
-                      <div className="ss-proj-msg__head">
-                        <span className="initial-badge" style={{ width: 24, height: 24, fontSize: 10 }}>
-                          {(msg.person || "AL").slice(0, 2).toUpperCase()}
-                        </span>
-                        <strong>{msg.person}</strong>
-                        <small>{msg.time}</small>
-                      </div>
-                    )}
-                    <div className="ss-proj-msg__bubble">
-                      {msg.deliveryId != null && (
-                        <button type="button" className="project-chat-file" onClick={() => { if (msg.deliveryId != null) openReview(msg.deliveryId) }}>
-                          <FileText size={14} /> {designList.find((design) => design.id === msg.deliveryId)?.name || 'Ver entrega'}
-                        </button>
-                      )}
-                      <p>{cleanDecodedText(msg.text)}</p>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
           </div>
 
           {chatDesign && (
