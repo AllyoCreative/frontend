@@ -531,33 +531,51 @@ export function BriefAssistantView({
         const structure = isCarousel ? 'cards' : isSlides ? 'slides' : isLanding ? 'sections' : 'items'
         const taskType = isCarousel ? 'carousel' : isSlides ? 'presentation' : isLanding ? 'landing_page' : 'social'
 
-        // Extrai itens como "Card 1 (Gancho: ...), Card 2 (O problema)..." ou "Card 1: ..."
-        const pattern = /(?:Card|Slide|Se[çc][ãa]o|Pe[çc]a|Cena)\s*(\d+)\s*(?:\(([^)]+)\)|:\s*([^,\n;]+))/gi
-        const parsedByPos = new Map<number, string>()
-        let match: RegExpExecArray | null
-        while ((match = pattern.exec(copyText)) !== null) {
-          const pos = Number(match[1])
-          const content = (match[2] || match[3] || '').trim()
-          if (pos >= 1 && pos <= 50 && content) {
-            parsedByPos.set(pos, content)
+        // Extrai blocos completos entre cada "Card N / Slide N / Seção N / Peça N / Cena N" e o próximo
+        const headerRegex = /(?:^|[\s.;,\n])(?:Card|Slide|Se[çc][ãa]o|Pe[çc]a|Cena)\s*(\d+)\s*(?:\(([^)]+)\))?\s*[:–—-]?\s*/gi
+        const matches: Array<{ pos: number; labelInParens: string; contentStart: number; matchStart: number }> = []
+        let m: RegExpExecArray | null
+        while ((m = headerRegex.exec(copyText)) !== null) {
+          const pos = Number(m[1])
+          if (pos >= 1 && pos <= 50) {
+            matches.push({
+              pos,
+              labelInParens: (m[2] || '').trim(),
+              contentStart: m.index + m[0].length,
+              matchStart: m.index,
+            })
           }
         }
-        if (parsedByPos.size === 0) return undefined
+        if (matches.length === 0) return undefined
+
+        const parsedByPos = new Map<number, { title: string; copy: string }>()
+        for (let i = 0; i < matches.length; i += 1) {
+          const curr = matches[i]
+          const next = matches[i + 1]
+          const rawBody = copyText.slice(curr.contentStart, next ? next.matchStart : copyText.length).trim()
+          const cleanBody = rawBody.replace(/^[:–—-\s]+/, '').replace(/[;,\s]+$/, '').trim()
+          let title = curr.labelInParens || `${itemLabel} ${curr.pos}`
+          let body = cleanBody
+          // Caso venha "Card 1 (Gancho: texto)" sem texto fora dos parênteses
+          if (!body && curr.labelInParens.includes(':')) {
+            const cIdx = curr.labelInParens.indexOf(':')
+            title = curr.labelInParens.slice(0, cIdx).trim() || `${itemLabel} ${curr.pos}`
+            body = curr.labelInParens.slice(cIdx + 1).trim()
+          }
+          parsedByPos.set(curr.pos, { title, copy: body || title })
+        }
 
         const items = Array.from({ length: Math.min(resolvedQty, 30) }, (_, idx) => {
           const pos = idx + 1
-          const raw = parsedByPos.get(pos) || ''
-          const colonIdx = raw.indexOf(':')
-          const title = colonIdx > 0 && colonIdx < 28 ? raw.slice(0, colonIdx).trim() : (raw ? `${itemLabel} ${pos}` : `${itemLabel} ${pos}`)
-          const body = colonIdx > 0 && colonIdx < 28 ? raw.slice(colonIdx + 1).trim() : raw
+          const parsed = parsedByPos.get(pos)
           return {
             id: `${structure}-${pos}`,
             position: pos,
             label: `${itemLabel} ${pos}`,
-            title: body ? title : `${itemLabel} ${pos}`,
-            copy: body || raw || 'Conforme direção de copy do briefing',
-            instructions: brief?.creativeDirection || '',
-            cta: pos === resolvedQty && /cta|agende|saiba|clique/i.test(raw) ? raw : '',
+            title: parsed?.title || `${itemLabel} ${pos}`,
+            copy: parsed?.copy || 'Conforme direção de copy do briefing',
+            instructions: '',
+            cta: '',
           }
         })
         return { version: 1, taskType, structure, itemLabel, items }
