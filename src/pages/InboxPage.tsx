@@ -452,7 +452,7 @@ export function InboxPage() {
     notify(`Escreva os ajustes desejados para "${designTitle}" no campo abaixo.`)
   }
 
-  const startBriefFromNewConversation = (promptText: string, family?: string) => {
+  const startBriefFromNewConversation = (promptText: string, family?: string, serviceName?: string) => {
     const clean = promptText.trim()
     if (!clean) return
     setNewConvPrompt('')
@@ -460,6 +460,7 @@ export function InboxPage() {
     setInboxMode('conversation')
     const qs = new URLSearchParams({ briefPrompt: clean })
     if (family) qs.set('familia', family)
+    if (serviceName) qs.set('servicoNome', serviceName)
     setSearchParams(qs, { replace: true })
   }
 
@@ -902,7 +903,7 @@ export function InboxPage() {
                             key={srv.slug}
                             type="button"
                             className="brief-service"
-                            onClick={() => startBriefFromNewConversation(`Crie um briefing para ${srv.title}.`)}
+                            onClick={() => startBriefFromNewConversation(`Crie um briefing para ${srv.title}.`, undefined, srv.title)}
                           >
                             <span className="brief-thumb" style={{ backgroundColor: srv.color }}>
                               <img src={`/superside-assets/${srv.slug}.webp`} alt="" />
