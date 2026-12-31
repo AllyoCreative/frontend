@@ -228,13 +228,13 @@ export function LoopReportFullscreen({
                           color: 'inherit',
                         }}
                       >
-                        <div style={{ aspectRatio: '4 / 5', background: '#f5f6f4', overflow: 'hidden', position: 'relative' }}>
+                        <div style={{ aspectRatio: '1 / 1', background: '#f5f6f4', overflow: 'hidden', position: 'relative' }}>
                           {ad.mediaUrl ? (
                             <img
                               src={ad.mediaUrl}
                               alt={ad.headline}
                               loading="lazy"
-                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                              style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
                             />
                           ) : ad.videoUrl ? (
                             <video
@@ -242,7 +242,7 @@ export function LoopReportFullscreen({
                               muted
                               playsInline
                               controls
-                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                              style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
                             />
                           ) : null}
                         </div>
