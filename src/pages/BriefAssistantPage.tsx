@@ -241,6 +241,8 @@ export function BriefAssistantView({
   const qScrollRef = useRef<HTMLDivElement>(null)
   const programmaticScrollUntilRef = useRef(0)
   const bootCalledRef = useRef(false)
+  const aiRunSeqRef = useRef(0)
+  const phaseTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     try {
@@ -274,15 +276,30 @@ export function BriefAssistantView({
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }, [messages.length, aiThinking, questions.length])
 
+  const handleStopAi = useCallback(() => {
+    aiRunSeqRef.current += 1
+    if (phaseTimerRef.current !== null) {
+      window.clearTimeout(phaseTimerRef.current)
+      phaseTimerRef.current = null
+    }
+    setAiThinking(false)
+    notify('Geração interrompida. Você pode ajustar sua instrução e enviar novamente.')
+  }, [notify])
+
   const invokeAi = useCallback(
     async (
       nextMessages: BriefAssistantMessage[],
       currentBriefSnapshot: BriefDocumentState | null,
       phase: { title: string; subtitle: string },
     ) => {
+      const runSeq = ++aiRunSeqRef.current
+      if (phaseTimerRef.current !== null) {
+        window.clearTimeout(phaseTimerRef.current)
+      }
       setAiThinking(true)
       setThinkingPhase(phase)
-      const phaseTimer = window.setTimeout(() => {
+      phaseTimerRef.current = window.setTimeout(() => {
+        if (aiRunSeqRef.current !== runSeq) return
         setThinkingPhase({
           title: currentBriefSnapshot ? 'Atualizando seu briefing' : 'Iniciando seu briefing',
           subtitle: 'Aplicando o que já sabemos da marca e as regras do catálogo...',
@@ -295,6 +312,7 @@ export function BriefAssistantView({
           serviceName: initialServiceName || matchedProduct?.name || undefined,
           currentBrief: currentBriefSnapshot,
         })
+        if (aiRunSeqRef.current !== runSeq) return
         setBrief(res.brief)
         if (!currentBriefSnapshot && res.brief) {
           setShowDraftPane(true)
@@ -313,10 +331,16 @@ export function BriefAssistantView({
         if (qScrollRef.current) qScrollRef.current.scrollTop = 0
         setLastSavedLabel('Atualizado pela IA')
       } catch (err) {
+        if (aiRunSeqRef.current !== runSeq) return
         notify(err instanceof Error ? err.message : 'Não foi possível consultar a IA agora.')
       } finally {
-        window.clearTimeout(phaseTimer)
-        setAiThinking(false)
+        if (phaseTimerRef.current !== null) {
+          window.clearTimeout(phaseTimerRef.current)
+          phaseTimerRef.current = null
+        }
+        if (aiRunSeqRef.current === runSeq) {
+          setAiThinking(false)
+        }
       }
     },
     [initialServiceName, matchedProduct?.code, matchedProduct?.name, notify],
@@ -864,14 +888,26 @@ export function BriefAssistantView({
                 onChange={(e) => setChatInput(e.target.value)}
                 placeholder="Converse com a IA para ajustar escopo, marca, quantidade ou copy..."
               />
-              <button
-                type="submit"
-                className="brief-ai-send"
-                disabled={!aiThinking && !chatInput.trim()}
-                aria-label={aiThinking ? 'IA trabalhando' : 'Enviar'}
-              >
-                {aiThinking ? <Square size={11} fill="currentColor" /> : <ArrowUp size={15} />}
-              </button>
+              {aiThinking ? (
+                <button
+                  type="button"
+                  className="brief-ai-send"
+                  onClick={handleStopAi}
+                  title="Parar geração da IA"
+                  aria-label="Parar geração da IA"
+                >
+                  <Square size={11} fill="currentColor" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="brief-ai-send"
+                  disabled={!chatInput.trim()}
+                  aria-label="Enviar"
+                >
+                  <ArrowUp size={15} />
+                </button>
+              )}
             </div>
             <small>IA conectada ao Brand Brain e às regras do Catálogo Allyo. Revise o rascunho antes de enviar.</small>
           </form>
