@@ -1237,14 +1237,25 @@ export function InboxPage() {
                           />
                         )
                       }
+                      const timeLabel = msg.createdAt
+                        ? new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(msg.createdAt))
+                        : ''
                       return (
-                        <article key={msg.id} className="message">
-                          <div className="initial-badge">{msg.mine ? initials : (msg.authorName || 'AL').slice(0, 2).toUpperCase()}</div>
-                          <div>
-                            <strong>{msg.mine ? 'Você' : `${msg.authorName} · ${msg.authorRole}`}</strong>
+                        <div key={msg.id} className={`ss-proj-msg${msg.mine ? ' is-mine' : ''}`}>
+                          {!msg.mine && (
+                            <div className="ss-proj-msg__head">
+                              <span className="initial-badge" style={{ width: 24, height: 24, fontSize: 10 }}>
+                                {(msg.authorName || 'AL').slice(0, 2).toUpperCase()}
+                              </span>
+                              <strong>{msg.authorName}</strong>
+                              {msg.authorRole && <small>{msg.authorRole}</small>}
+                              {timeLabel && <small>· {timeLabel}</small>}
+                            </div>
+                          )}
+                          <div className="ss-proj-msg__bubble">
                             <p>{msg.text}</p>
                           </div>
-                        </article>
+                        </div>
                       )
                     })
                   : (
@@ -1364,13 +1375,21 @@ export function InboxPage() {
                           <>
                             {projectMessages.map((msg, idx) => (
                               <Fragment key={msg.id}>
-                                <article className="message">
-                                  <div className="initial-badge">{msg.mine ? initials : (msg.person || 'AL').slice(0, 2).toUpperCase()}</div>
-                                  <div>
-                                    <strong>{msg.mine ? 'Você' : `${msg.person} · ${msg.role}`}</strong>
+                                <div className={`ss-proj-msg${msg.mine ? ' is-mine' : ''}`}>
+                                  {!msg.mine && (
+                                    <div className="ss-proj-msg__head">
+                                      <span className="initial-badge" style={{ width: 24, height: 24, fontSize: 10 }}>
+                                        {(msg.person || 'AL').slice(0, 2).toUpperCase()}
+                                      </span>
+                                      <strong>{msg.person}</strong>
+                                      {msg.role && <small>{msg.role}</small>}
+                                      {msg.time && <small>· {msg.time}</small>}
+                                    </div>
+                                  )}
+                                  <div className="ss-proj-msg__bubble">
                                     <p>{msg.text}</p>
                                   </div>
-                                </article>
+                                </div>
                                 {deliveryGroupNode && idx === deliveryAnchorIdx && deliveryGroupNode}
                               </Fragment>
                             ))}
