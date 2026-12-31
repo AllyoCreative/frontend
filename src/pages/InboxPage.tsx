@@ -1360,6 +1360,11 @@ export function InboxPage() {
                           userName={currentUser?.name || 'Você'}
                           refreshKey={projectMessages.length}
                           onNotify={notify}
+                          onStatusChange={(nextStatus) => {
+                            if (nextStatus === 'confirmed') {
+                              setProjectDesigns((curr) => curr.map((d) => ({ ...d, approved: true })))
+                            }
+                          }}
                         />
                       )}
                     </>

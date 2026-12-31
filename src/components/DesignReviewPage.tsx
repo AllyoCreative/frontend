@@ -495,6 +495,23 @@ export function DesignReviewPage({
     return () => window.removeEventListener('keydown', navigateFiles)
   }, [approvalFeedbackOpen, changesConfirmOpen, commentSubmitting, nextDelivery, onDeliveryChange, openMenu, previousDelivery])
 
+  const approveDirectly = async () => {
+    if (projectCompleted) {
+      notify('O projeto já foi concluído')
+      return
+    }
+    if (approvalSubmitting) return
+    setApprovalSubmitting(true)
+    try {
+      await onApprovalChange(true, undefined, currentDelivery.id, isCollection ? 'task' : 'asset')
+      notify(isCollection ? `${collectionName} (${collectionItems.length} itens) aprovado!` : 'Entrega aprovada!')
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : 'Não foi possível aprovar a entrega')
+    } finally {
+      setApprovalSubmitting(false)
+    }
+  }
+
   const submitApprovalFeedback = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!approvalRating || approvalSubmitting) return
@@ -1093,7 +1110,7 @@ export function DesignReviewPage({
                   disabled={approvalSubmitting || projectCompleted || commentSubmitting}
                   onClick={() => {
                     if (isCollection ? collectionApproved : isApproved) void revokeApproval()
-                    else setApprovalFeedbackOpen(true)
+                    else void approveDirectly()
                   }}
                   aria-label={(isCollection ? collectionApproved : isApproved) ? 'Aprovado' : projectCompleted ? 'Revisão encerrada' : isCollection ? `Aprovar ${collectionName}` : 'Marcar como aprovado'}
                   title={(isCollection ? collectionApproved : isApproved) ? 'Aprovado' : 'Aprovar entrega'}

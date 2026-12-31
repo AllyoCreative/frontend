@@ -1460,7 +1460,11 @@ export function ProjectDetailPage() {
                           <button
                             type="button"
                             className="inbox-btn-approve"
-                            onClick={() => openReview(design.id, true)}
+                            onClick={() => {
+                              void handleApprovalChange(design.id, true, undefined, design.taskId ? 'task' : 'asset')
+                                .then(() => notify('Entrega aprovada!'))
+                                .catch((err) => notify(err instanceof Error ? err.message : 'Não foi possível aprovar'))
+                            }}
                           >
                             <CheckCircle2 size={13} /> Marcar como aprovado
                           </button>
@@ -1547,6 +1551,12 @@ export function ProjectDetailPage() {
               userName={currentUser?.name || 'Você'}
               refreshKey={messageList.length}
               onNotify={notify}
+              onStatusChange={(nextStatus) => {
+                if (nextStatus === 'confirmed') {
+                  setApproved(designList.map((d) => d.id))
+                  setProjectTasks((curr) => curr.map((t) => ({ ...t, status: 'Concluído', delivery: 'Aprovado' })))
+                }
+              }}
             />
           </div>
 

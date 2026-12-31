@@ -9,6 +9,7 @@ interface ProjectClosureCardProps {
   userName?: string
   refreshKey?: number | string
   onNotify?: (msg: string) => void
+  onStatusChange?: (status: 'confirmed' | 'needs_more' | 'pending') => void
 }
 
 function formatClosureTimestamp(iso?: string | null): string {
@@ -30,6 +31,7 @@ export function ProjectClosureCard({
   userName = 'Você',
   refreshKey,
   onNotify,
+  onStatusChange,
 }: ProjectClosureCardProps) {
   const [closure, setClosure] = useState<ProjectClosureState | null>(null)
   const [busy, setBusy] = useState(false)
@@ -63,6 +65,9 @@ export function ProjectClosureCard({
     try {
       const res = await api.respondProjectClosure(projectId, { action })
       setClosure(res.closure)
+      if (res.closure?.status) {
+        onStatusChange?.(res.closure.status)
+      }
       if (action === 'confirm' && !res.closure?.survey) {
         setStep(1)
         setNps(null)
@@ -253,7 +258,7 @@ export function ProjectClosureCard({
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
               <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
               <span>
-                {closure.respondedBy || userName} marcou “Sim, pode encerrar o projeto”. O projeto será encerrado pela equipe em breve.
+                {closure.respondedBy || userName} marcou “Sim, pode encerrar o projeto”. Projeto concluído e entregas aprovadas.
               </span>
             </span>
             <button
