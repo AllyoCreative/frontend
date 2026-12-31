@@ -499,6 +499,14 @@ export function BriefAssistantView({
               : ''
           }`
         : `Previsão de entrega: ${formatPtDateTime(standardDeliveryDate)}`
+      const requestedDeadlineAt = deadlineMode === 'specific' && specificDate
+        ? (() => {
+            const [y, m, d] = specificDate.split('-').map(Number)
+            const [hh, mm] = (specificTime || '18:00').split(':').map(Number)
+            if (!y || !m || !d) return undefined
+            return new Date(y, m - 1, d, Number.isFinite(hh) ? hh : 18, Number.isFinite(mm) ? mm : 0, 0, 0).toISOString()
+          })()
+        : undefined
       const cleanOverview = [
         brief?.scope || initialPrompt,
         brief?.copyDirection ? `Direção de copy: ${brief.copyDirection}` : '',
@@ -506,8 +514,55 @@ export function BriefAssistantView({
         deadlineNote,
       ].filter(Boolean).join('\n\n')
       const resolvedQty = Math.max(1, brief?.quantity || matchedProduct?.includedQuantity || 1)
-      const resolvedFormats = [brief?.channels, brief?.dimensions, brief?.editableFormat, brief?.finalFormat]
-        .filter((v): v is string => Boolean(v && v.trim()))
+      const selectedFinalFormats = brief?.finalFormat
+        ? brief.finalFormat
+            .split(/[,;/+]|(?:\s+e\s+)/i)
+            .map((v) => v.trim())
+            .filter(Boolean)
+        : []
+      const structuredDeliverySchema = (() => {
+        const copyText = (brief?.copyDirection || '').trim()
+        if (!copyText || resolvedQty <= 1) return undefined
+        const lowerName = (matchedProduct?.name || briefTitle).toLowerCase()
+        const isCarousel = /carrossel/.test(lowerName)
+        const isSlides = /slide|apresenta|ebook|e-book|cat[aá]logo/.test(lowerName)
+        const isLanding = /landing|site|p[aá]gina/.test(lowerName)
+        const itemLabel = isCarousel ? 'Card' : isSlides ? 'Slide' : isLanding ? 'Seção' : 'Peça'
+        const structure = isCarousel ? 'cards' : isSlides ? 'slides' : isLanding ? 'sections' : 'items'
+        const taskType = isCarousel ? 'carousel' : isSlides ? 'presentation' : isLanding ? 'landing_page' : 'social'
+
+        // Extrai itens como "Card 1 (Gancho: ...), Card 2 (O problema)..." ou "Card 1: ..."
+        const pattern = /(?:Card|Slide|Se[çc][ãa]o|Pe[çc]a|Cena)\s*(\d+)\s*(?:\(([^)]+)\)|:\s*([^,\n;]+))/gi
+        const parsedByPos = new Map<number, string>()
+        let match: RegExpExecArray | null
+        while ((match = pattern.exec(copyText)) !== null) {
+          const pos = Number(match[1])
+          const content = (match[2] || match[3] || '').trim()
+          if (pos >= 1 && pos <= 50 && content) {
+            parsedByPos.set(pos, content)
+          }
+        }
+        if (parsedByPos.size === 0) return undefined
+
+        const items = Array.from({ length: Math.min(resolvedQty, 30) }, (_, idx) => {
+          const pos = idx + 1
+          const raw = parsedByPos.get(pos) || ''
+          const colonIdx = raw.indexOf(':')
+          const title = colonIdx > 0 && colonIdx < 28 ? raw.slice(0, colonIdx).trim() : (raw ? `${itemLabel} ${pos}` : `${itemLabel} ${pos}`)
+          const body = colonIdx > 0 && colonIdx < 28 ? raw.slice(colonIdx + 1).trim() : raw
+          return {
+            id: `${structure}-${pos}`,
+            position: pos,
+            label: `${itemLabel} ${pos}`,
+            title: body ? title : `${itemLabel} ${pos}`,
+            copy: body || raw || 'Conforme direção de copy do briefing',
+            instructions: brief?.creativeDirection || '',
+            cta: pos === resolvedQty && /cta|agende|saiba|clique/i.test(raw) ? raw : '',
+          }
+        })
+        return { version: 1, taskType, structure, itemLabel, items }
+      })()
+
       const created = await addProject({
         name: briefTitle,
         service: matchedProduct?.name || initialServiceName || 'Projeto Criativo',
@@ -524,7 +579,12 @@ export function BriefAssistantView({
             }
           : undefined,
         deliverables: brief?.deliverables || [],
-        formats: resolvedFormats,
+        selectedFormats: selectedFinalFormats.length > 0 ? selectedFinalFormats : undefined,
+        editableFormat: brief?.editableFormat || undefined,
+        channels: brief?.channels || undefined,
+        dimensions: brief?.dimensions || undefined,
+        requestedDeadlineAt,
+        deliverySchema: structuredDeliverySchema,
         creativeDirection: brief?.creativeDirection ? [brief.creativeDirection] : [],
         description: `${brief?.scope || initialPrompt} · ${deadlineNote}`,
         overview: cleanOverview,
