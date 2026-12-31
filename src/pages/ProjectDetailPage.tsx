@@ -1024,7 +1024,7 @@ export function ProjectDetailPage() {
     .slice(0, 2)
     .toUpperCase()
 
-  const targetDelivery = loadedAssetsFor === id ? designList.find((item) => item.id === reviewing) : undefined
+  const targetDelivery = loadedAssetsFor === project.id ? designList.find((item) => item.id === reviewing) : undefined
   if (targetDelivery) {
     const targetBase = getBaseMaterialName(targetDelivery.name) || cleanDecodedText(targetDelivery.name).toLowerCase().trim()
     const targetKey = targetDelivery.taskId ? `task-${targetDelivery.taskId}-${targetBase}` : `name-${targetBase}`
