@@ -201,6 +201,66 @@ export function LoopReportFullscreen({
                 <h2>{report.marketData.pushingNowTitle}</h2>
                 <p><strong>Para {report.brandName}:</strong> {report.marketData.forBrandNote}</p>
                 <small className="loop-viewer-delta">{report.marketData.deltaLabel}</small>
+
+                {report.marketData.featuredAds && report.marketData.featuredAds.length > 0 && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                      gap: 18,
+                      marginTop: 22,
+                    }}
+                  >
+                    {report.marketData.featuredAds.slice(0, 4).map((ad) => (
+                      <a
+                        key={ad.id}
+                        href={ad.metaAdUrl || undefined}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          borderRadius: 14,
+                          border: '1px solid #e6e8e6',
+                          background: '#ffffff',
+                          overflow: 'hidden',
+                          textDecoration: 'none',
+                          color: 'inherit',
+                        }}
+                      >
+                        <div style={{ aspectRatio: '4 / 5', background: '#f5f6f4', overflow: 'hidden', position: 'relative' }}>
+                          {ad.mediaUrl ? (
+                            <img
+                              src={ad.mediaUrl}
+                              alt={ad.headline}
+                              loading="lazy"
+                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                            />
+                          ) : ad.videoUrl ? (
+                            <video
+                              src={ad.videoUrl}
+                              muted
+                              playsInline
+                              controls
+                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                            />
+                          ) : null}
+                        </div>
+                        <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 12 }}>
+                            <strong style={{ color: '#1b1d1f' }}>{ad.brandName}</strong>
+                            <span style={{ color: '#6b7280' }}>
+                              {ad.daysActive}d · {ad.status} · {ad.format}
+                            </span>
+                          </div>
+                          <span style={{ fontSize: 12.5, color: '#4b5563', lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                            {ad.headline}
+                          </span>
+                        </div>
+                      </a>
+                    ))}
+                  </div>
+                )}
               </section>
 
               <section className="loop-viewer-sec">

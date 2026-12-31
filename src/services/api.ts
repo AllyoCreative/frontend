@@ -612,6 +612,17 @@ export interface LoopReportAttachment {
     avgCarouselPct: number
     formatTrends: Array<{ group: string; share: string; trend: string; move: string }>
     offersSummary: string
+    featuredAds?: Array<{
+      id: string
+      brandName: string
+      format: string
+      daysActive: number
+      status: string
+      headline: string
+      mediaUrl?: string | null
+      videoUrl?: string | null
+      metaAdUrl?: string | null
+    }>
     notes: Array<{ title: string; body: string }>
   }
   conceptsData?: {
