@@ -122,6 +122,7 @@ export function LoopReportFullscreen({
   const isConcepts = report.reportType === 'ad_concepts'
   const [modeFilter, setModeFilter] = useState<'all' | 'Escalar' | 'Explorar'>('all')
   const [copiedSheet, setCopiedSheet] = useState(false)
+  const [overHero, setOverHero] = useState(true)
 
   const handleCopyAsSheet = () => {
     const concepts = report.conceptsData?.concepts || []
@@ -139,9 +140,9 @@ export function LoopReportFullscreen({
 
   return createPortal(
     <div className="loop-viewer-overlay" role="dialog" aria-modal="true" aria-label={report.card.headline}>
-      <header className="loop-viewer-bar">
+      <header className={`loop-viewer-bar${overHero ? ' is-over-hero' : ''}`}>
         <div className="loop-viewer-crumb">
-          <span>Inbox</span>
+          <span>Loops</span>
           <span aria-hidden="true">›</span>
           <span>{threadTitle}</span>
           <span aria-hidden="true">›</span>
@@ -154,18 +155,41 @@ export function LoopReportFullscreen({
           <button type="button" className="loop-viewer-share" onClick={onShare}>
             <Share2 size={13} /> Compartilhar
           </button>
-          <button type="button" className="ui-icon" aria-label="Fechar relatório" onClick={onClose}>
-            <X size={17} />
+          <button type="button" className="loop-viewer-close" aria-label="Fechar relatório" onClick={onClose}>
+            <X size={18} />
           </button>
         </div>
       </header>
 
-      <div className="loop-viewer-scroll">
+      <div
+        className="loop-viewer-scroll"
+        onScroll={(e) => {
+          setOverHero(e.currentTarget.scrollTop < 420)
+        }}
+      >
         <section className="loop-viewer-hero">
           <div className="loop-viewer-container">
             <span className="loop-blue-card__eyebrow">{report.card.eyebrow}</span>
             <h1>{report.card.headline}</h1>
-            <p>{report.card.subtitle}</p>
+            <div className="loop-viewer-hero-foot">
+              <p>{report.card.subtitle}</p>
+              {isConcepts && report.conceptsData?.concepts && report.conceptsData.concepts.length > 0 && (
+                <div className="loop-viewer-hero-fan" aria-hidden="true">
+                  {report.conceptsData.concepts.slice(0, 3).map((c, idx) => (
+                    <div
+                      key={c.code}
+                      className={`loop-viewer-fan-card is-pos-${idx}`}
+                      style={{ background: idx === 0 ? '#9ca3af' : idx === 1 ? '#1e2024' : '#26292e' }}
+                    >
+                      <small>{report.brandName}</small>
+                      <strong>{c.hook}</strong>
+                      <span>{c.body.slice(0, 62)}</span>
+                      <em>{c.cta}</em>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </section>
 
@@ -173,8 +197,8 @@ export function LoopReportFullscreen({
           {!isConcepts && report.marketData && (
             <>
               <section className="loop-viewer-sec">
+                <p className="loop-viewer-lead">{report.marketData.pushingNowBody}</p>
                 <h2>{report.marketData.pushingNowTitle}</h2>
-                <p>{report.marketData.pushingNowBody}</p>
                 <p><strong>Para {report.brandName}:</strong> {report.marketData.forBrandNote}</p>
                 <small className="loop-viewer-delta">{report.marketData.deltaLabel}</small>
               </section>
@@ -309,69 +333,150 @@ export function LoopReportFullscreen({
               : allConcepts.filter((c) => c.mode === modeFilter)
 
             return (
-            <>
-              <section className="loop-viewer-sec">
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
-                  <h2 style={{ margin: 0 }}>Matriz Scale &amp; Explore ({allConcepts.length} conceitos)</h2>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    {(['all', 'Escalar', 'Explorar'] as const).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        className="ui-button compact"
-                        style={modeFilter === m ? { background: '#1b382f', color: '#fff', borderColor: '#1b382f' } : undefined}
-                        onClick={() => setModeFilter(m)}
-                      >
-                        {m === 'all' ? `Todos (${allConcepts.length})` : m === 'Escalar' ? `Escalar (${scaleCount})` : `Explorar (${exploreCount})`}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className="ui-button compact"
-                      onClick={handleCopyAsSheet}
-                      title="Copiar matriz para colar no Google Sheets ou Excel"
-                    >
-                      {copiedSheet ? <><Check size={13} /> Copiado!</> : <><Table size={13} /> Copiar como planilha</>}
-                    </button>
-                  </div>
-                </div>
-                <p>{report.conceptsData.intro}</p>
-                <div className="loop-concepts-grid">
-                  {visibleConcepts.map((concept) => (
-                    <article key={concept.code} className="loop-concept-card">
-                      <div className="loop-concept-mockup" style={{ background: concept.accent }}>
-                        <span className="loop-concept-brand">{report.brandName}</span>
-                        <h3>{concept.hook}</h3>
-                        <p>{concept.body}</p>
-                        <span className="loop-concept-cta">{concept.cta}</span>
-                      </div>
-                      <div className="loop-concept-meta">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                          <strong>{concept.code} · {concept.title}</strong>
+              <>
+                <section className="loop-viewer-sec">
+                  <p className="loop-viewer-lead">{report.conceptsData.intro}</p>
+                  {report.conceptsData.assumptions?.length > 0 && (
+                    <p style={{ fontSize: 13.5, color: '#6b7280' }}>
+                      {report.conceptsData.assumptions.join(' · ')}
+                    </p>
+                  )}
+                </section>
+
+                <div className="loop-editorial-concepts">
+                  {allConcepts.map((concept) => (
+                    <article key={concept.code} id={`concept-${concept.code}`} className="loop-editorial-card">
+                      <div className="loop-editorial-card__head">
+                        <div className="loop-editorial-card__title-group">
+                          <span className="loop-editorial-code">{concept.code}</span>
                           <span className={`ui-badge ${concept.mode === 'Escalar' ? 'ui-badge--green' : 'ui-badge--blue'}`}>
                             {concept.mode}
                           </span>
+                          <span className="loop-editorial-format">{concept.format}</span>
                         </div>
-                        <small>{concept.format} · Oferta: {concept.offer}</small>
                         <button
                           type="button"
-                          className="ui-button compact"
-                          style={{ marginTop: 10 }}
+                          className="loop-editorial-cta-btn"
                           onClick={() =>
                             onCreateProject(
                               `${concept.code} — ${concept.title}`,
-                              `Produzir criativo baseado no conceito ${concept.code} (${concept.format}): Headline "${concept.hook}", Apoio "${concept.body}", CTA "${concept.cta}".`
+                              `Produzir criativo baseado no conceito ${concept.code} (${concept.format}): Headline "${concept.hook}", Apoio "${concept.body}", CTA "${concept.cta}".`,
                             )
                           }
                         >
                           Transformar em projeto <ArrowRight size={13} />
                         </button>
                       </div>
+
+                      <h2 className="loop-editorial-card__heading">{concept.title}</h2>
+
+                      <div className="loop-editorial-card__body">
+                        <div className="loop-editorial-sketch" style={{ background: concept.accent }}>
+                          <span className="loop-editorial-sketch__brand">{report.brandName}</span>
+                          <h3>{concept.hook}</h3>
+                          <p>{concept.body}</p>
+                          <span className="loop-editorial-sketch__cta">{concept.cta}</span>
+                        </div>
+
+                        <div className="loop-editorial-specs">
+                          <h4>Como é construído</h4>
+                          <dl>
+                            <div>
+                              <dt>Gancho (Hook)</dt>
+                              <dd>{concept.hook}</dd>
+                            </div>
+                            <div>
+                              <dt>Mensagem principal</dt>
+                              <dd>{concept.body}</dd>
+                            </div>
+                            <div>
+                              <dt>Formato</dt>
+                              <dd>{concept.format}</dd>
+                            </div>
+                            <div>
+                              <dt>Oferta</dt>
+                              <dd>{concept.offer}</dd>
+                            </div>
+                            <div>
+                              <dt>Botão (CTA)</dt>
+                              <dd>{concept.cta}</dd>
+                            </div>
+                          </dl>
+                        </div>
+                      </div>
+
+                      <details className="loop-editorial-drawer">
+                        <summary>Copy pronta para publicar</summary>
+                        <div className="loop-editorial-drawer__content">
+                          <p><strong>Texto na imagem:</strong> {concept.hook}</p>
+                          <p><strong>Apoio:</strong> {concept.body}</p>
+                          <p><strong>Legenda do post:</strong> {concept.hook} {concept.body}</p>
+                          <p><strong>Botão:</strong> {concept.cta}</p>
+                        </div>
+                      </details>
                     </article>
                   ))}
                 </div>
-              </section>
-            </>
+
+                <section className="loop-matrix-card">
+                  <div className="loop-matrix-card__head">
+                    <div>
+                      <h3>Matriz Scale &amp; Explore</h3>
+                      <p>
+                        Uma linha por conceito. Conceitos <strong>Escalar</strong> evoluem anúncios vencedores da marca;
+                        conceitos <strong>Explorar</strong> testam novos ângulos com base nos formatos que mais crescem na categoria.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="loop-matrix-card__toolbar">
+                    <div className="loop-matrix-pills">
+                      {(['all', 'Escalar', 'Explorar'] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          className={`loop-matrix-pill${modeFilter === m ? ' is-active' : ''}`}
+                          onClick={() => setModeFilter(m)}
+                        >
+                          {m === 'all' ? `Todos ${allConcepts.length}` : m === 'Escalar' ? `Escalar ${scaleCount}` : `Explorar ${exploreCount}`}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="loop-matrix-copy-btn"
+                      onClick={handleCopyAsSheet}
+                    >
+                      {copiedSheet ? <><Check size={13} /> Copiado!</> : <><Table size={13} /> Copiar como planilha</>}
+                    </button>
+                  </div>
+                  <div className="loop-viewer-table-wrap">
+                    <table className="loop-viewer-table">
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>Modo</th>
+                          <th>Conceito</th>
+                          <th>Formato</th>
+                          <th>Hook</th>
+                          <th>Oferta</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleConcepts.map((c) => (
+                          <tr key={c.code}>
+                            <td><strong>{c.code}</strong></td>
+                            <td>{c.mode}</td>
+                            <td>{c.title}</td>
+                            <td>{c.format}</td>
+                            <td>{c.hook}</td>
+                            <td>{c.offer}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </>
             )
           })()}
         </div>
