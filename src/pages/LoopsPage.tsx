@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   BarChart3,
   Check,
@@ -195,6 +195,7 @@ function SupersideSwitch({
 export function LoopsPage() {
   const navigate = useNavigate()
   const { id: routeLoopId } = useParams<{ id?: string }>()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { currentUser, workspace, notify } = useApp()
 
   const isNewMode = routeLoopId === 'new'
@@ -389,6 +390,14 @@ export function LoopsPage() {
       navigate(`/inbox?thread=${encodeURIComponent(runThreadId)}`)
     }
   }
+
+  useEffect(() => {
+    if (searchParams.get('openLatest') !== '1') return
+    if (!activeLoop || activeLoop.runs.length === 0) return
+    setSearchParams({}, { replace: true })
+    void handleOpenRun(activeLoop.runs[0])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLoop?.id, activeLoop?.runs?.length, searchParams])
 
   const handleRunNow = async (loop: WorkspaceLoopItem) => {
     setRunningLoopId(loop.id)

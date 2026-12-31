@@ -112,6 +112,17 @@ export function InboxPage() {
       setSearchParams({}, { replace: true })
       return
     }
+    const threadParam = searchParams.get('thread')?.trim()
+    if (threadParam) {
+      const normalizedKey = threadParam.startsWith('thread:') || threadParam.startsWith('project:')
+        ? threadParam
+        : `thread:${threadParam}`
+      setActiveBrief(null)
+      setInboxMode('conversation')
+      setSelectedId(normalizedKey)
+      setSearchParams({}, { replace: true })
+      return
+    }
     const briefPrompt = searchParams.get('briefPrompt')?.trim()
     if (!briefPrompt || briefInitRef.current === briefPrompt) return
     briefInitRef.current = briefPrompt
