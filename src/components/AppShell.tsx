@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Pin } from 'lucide-react'
 import { canAccessBrandBrain } from '../config/productAccess'
-import { api, type WorkspaceNotificationItem } from '../services/api'
+import { api, resolveStorageUrl, type WorkspaceNotificationItem } from '../services/api'
 import { ONBOARDING_PENDING_KEY, OnboardingModal } from './OnboardingModal'
 import { SsIcon, SupersideSprite, type SsIconId } from './SupersideIcons'
 import { useApp } from '../AppContext'
@@ -70,7 +70,67 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [tooltip, setTooltip] = useState<{ label: string; top: number; left: number } | null>(null)
   const navigate = useNavigate()
   const location = useLocation()
-  const { projects, currentUser, workspace, brands, logout } = useApp()
+  const { projects, currentUser, workspace, brands, allyoTeam, members, logout } = useApp()
+
+  const normalizeName = (s?: string | null) =>
+    String(s || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLowerCase()
+
+  const notificationDirectory = useMemo(() => {
+    const list: Array<{ name: string; norm: string; avatarUrl?: string | null; initials: string }> = []
+    const seen = new Set<string>()
+    const addPerson = (name?: string | null, avatarUrl?: string | null, initialsVal?: string | null) => {
+      const norm = normalizeName(name)
+      if (!norm || seen.has(norm)) return
+      seen.add(norm)
+      const parts = String(name || '').trim().split(/\s+/).filter(Boolean)
+      const computedInitials = initialsVal?.trim()
+        || (parts.length > 1 ? `${parts[0][0]}${parts[parts.length - 1][0]}` : String(name || 'AL').slice(0, 2)).toUpperCase()
+      list.push({ name: String(name || '').trim(), norm, avatarUrl: avatarUrl || null, initials: computedInitials })
+    }
+    for (const p of allyoTeam || []) addPerson(p.name, p.avatarUrl)
+    for (const m of members || []) addPerson(m.name, (m as any).avatarUrl, (m as any).avatarInitials)
+    if (currentUser?.name) addPerson(currentUser.name, currentUser.avatarUrl, currentUser.avatarInitials)
+    return list
+  }, [allyoTeam, currentUser, members])
+
+  const resolveNotificationActor = (title: string) => {
+    const trimmed = (title || '').trim()
+    const normTitle = normalizeName(trimmed)
+    // System / Allyo brand events keep the Allyo logo
+    if (
+      /^equipe(\s+criativa)?\s+allyo\b/i.test(normTitle) ||
+      /^time\s+allyo\b/i.test(normTitle) ||
+      /^novo\s+(projeto|relatorio)/i.test(normTitle) ||
+      /^seu\s+brand\s+kit/i.test(normTitle) ||
+      /^confirmacao\s+de\s+encerramento/i.test(normTitle)
+    ) {
+      return null
+    }
+
+    for (const person of notificationDirectory) {
+      if (normTitle.startsWith(`${person.norm} `) || normTitle === person.norm) {
+        return person
+      }
+    }
+
+    const actionMatch = trimmed.match(/^([A-ZÀ-Ý][^\s]+(?:\s+[A-ZÀ-Ýa-zà-ÿ][^\s]+){0,2})\s+(?:enviou|respondeu|comentou|aprovou|solicitou|atualizou|mencionou|compartilhou)\b/i)
+    if (actionMatch) {
+      const candidate = actionMatch[1].trim()
+      const normCandidate = normalizeName(candidate)
+      if (!normCandidate.includes('allyo') && !normCandidate.includes('equipe')) {
+        const matched = notificationDirectory.find((p) => p.norm === normCandidate || p.norm.startsWith(`${normCandidate} `))
+        if (matched) return matched
+        const parts = candidate.split(/\s+/).filter(Boolean)
+        const ini = (parts.length > 1 ? `${parts[0][0]}${parts[parts.length - 1][0]}` : candidate.slice(0, 2)).toUpperCase()
+        return { name: candidate, norm: normCandidate, avatarUrl: null, initials: ini }
+      }
+    }
+    return null
+  }
 
   const shellRef = useRef<HTMLDivElement>(null)
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null)
@@ -389,7 +449,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 Nenhuma notificação pendente no momento.
               </div>
             ) : (
-              notifications.map((item) => (
+              notifications.map((item) => {
+                const actor = resolveNotificationActor(item.title)
+                const actorSrc = actor?.avatarUrl ? resolveStorageUrl(actor.avatarUrl) : ''
+                return (
                 <button
                   key={item.id}
                   type="button"
@@ -403,14 +466,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                     go(item.route || '/')
                   }}
                 >
-                  <span className="notification-icon is-allyo"><SsIcon id="logo" /></span>
+                  {actor ? (
+                    <span className="notification-icon is-person" aria-hidden="true">
+                      {actorSrc ? <img src={actorSrc} alt={actor.name} /> : actor.initials}
+                    </span>
+                  ) : (
+                    <span className="notification-icon is-allyo"><SsIcon id="logo" /></span>
+                  )}
                   <span className="ss-notif-body">
                     <strong>{item.title}</strong>
                     <small>{formatRelativeTimePt(item.createdAt)}</small>
                   </span>
                   {!item.read && <span className="unread" aria-label="Não lida" />}
                 </button>
-              ))
+                )
+              })
             )}
           </div>
         </section>
