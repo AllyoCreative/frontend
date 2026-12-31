@@ -41,6 +41,7 @@ import { DesignReviewPage, type ReviewCollectionItem } from '../components/Desig
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
 import { ProjectPlanApprovalCard } from '../components/ProjectPlanApprovalCard'
 import { ProjectDialog, ProjectInvite, ProjectMenu } from '../components/ProjectControls'
+import { ProjectClosureCard } from '../components/ProjectClosureFlow'
 import { statusToneFor } from '../components/StatusPill'
 import { api, resolveStorageUrl, type BrandKitFolder, type DesignSummary, type ProjectBriefingSummary, type ProjectFileSummary } from '../services/api'
 import { socket, type SocketEventPayload } from '../services/socket'
@@ -1522,6 +1523,14 @@ export function ProjectDetailPage() {
                 </div>
               )
             })()}
+
+            <ProjectClosureCard
+              projectId={project.id}
+              projectName={project.name}
+              userName={currentUser?.name || 'Você'}
+              refreshKey={messageList.length}
+              onNotify={notify}
+            />
           </div>
 
           {chatDesign && (

@@ -29,6 +29,7 @@ import {
 import { useApp } from '../AppContext'
 import { LoopReportFullscreen, LoopReportMessage, extractLoopReport } from '../components/LoopReportViewer'
 import { ProjectInvite } from '../components/ProjectControls'
+import { ProjectClosureCard } from '../components/ProjectClosureFlow'
 import { SsIcon } from '../components/SupersideIcons'
 import { BRIEF_FAMILY_TEMPLATES, detectBriefFamily } from '../config/briefTemplates'
 import { BriefAssistantView } from './BriefAssistantPage'
@@ -1335,6 +1336,16 @@ export function InboxPage() {
                           </div>
                         )
                       })()}
+
+                      {selectedItem.projectId && (
+                        <ProjectClosureCard
+                          projectId={selectedItem.projectId}
+                          projectName={selectedItem.title}
+                          userName={currentUser?.name || 'Você'}
+                          refreshKey={projectMessages.length}
+                          onNotify={notify}
+                        />
+                      )}
                     </>
                   )}
               </div>

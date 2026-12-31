@@ -272,6 +272,24 @@ export interface UploadedFile {
   etag: string | null
 }
 
+export interface ProjectClosureState {
+  status: 'pending' | 'confirmed' | 'needs_more'
+  requestedBy: string
+  requestedAt: string
+  note?: string
+  respondedBy?: string | null
+  respondedAt?: string | null
+  survey?: {
+    nps?: number
+    quality?: number
+    responsiveness?: number
+    valueForMoney?: number
+    comment?: string
+    submittedBy?: string
+    submittedAt?: string
+  } | null
+}
+
 export interface ProjectFileSummary {
   id: string
   projectId: string
@@ -1038,6 +1056,23 @@ export const api = {
     return request<Project>('/projects', {
       method: 'POST',
       body: JSON.stringify(data),
+    })
+  },
+
+  async getProjectClosure(projectId: string) {
+    return request<{ closure: ProjectClosureState | null }>(`/projects/${encodeURIComponent(projectId)}/closure`)
+  },
+
+  async respondProjectClosure(
+    projectId: string,
+    payload: {
+      action: 'confirm' | 'needs_more' | 'undo' | 'survey'
+      survey?: { nps?: number; quality?: number; responsiveness?: number; valueForMoney?: number; comment?: string }
+    },
+  ) {
+    return request<{ closure: ProjectClosureState }>(`/projects/${encodeURIComponent(projectId)}/closure-response`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     })
   },
 
