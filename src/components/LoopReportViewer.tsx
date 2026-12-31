@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, CheckCircle2, ChevronRight, Copy, Eye, Lightbulb, Share2, Sparkles, X } from 'lucide-react'
+import { ArrowRight, Check, CheckCircle2, ChevronRight, Copy, Eye, Lightbulb, Share2, Sparkles, Table, X } from 'lucide-react'
 import type { LoopReportAttachment } from '../services/api'
 
 export function extractLoopReport(attachments: unknown): LoopReportAttachment | null {
@@ -119,6 +120,22 @@ export function LoopReportFullscreen({
   onCreateProject: (conceptTitle: string, promptText: string) => void
 }) {
   const isConcepts = report.reportType === 'ad_concepts'
+  const [modeFilter, setModeFilter] = useState<'all' | 'Escalar' | 'Explorar'>('all')
+  const [copiedSheet, setCopiedSheet] = useState(false)
+
+  const handleCopyAsSheet = () => {
+    const concepts = report.conceptsData?.concepts || []
+    if (!concepts.length) return
+    const header = ['Código', 'Modo', 'Conceito', 'Formato', 'Hook', 'Texto de apoio', 'CTA', 'Oferta'].join('\t')
+    const rows = concepts.map((c) =>
+      [c.code, c.mode, c.title, c.format, c.hook, c.body, c.cta, c.offer]
+        .map((v) => String(v || '').replace(/\t|\n/g, ' '))
+        .join('\t'),
+    )
+    void navigator.clipboard?.writeText([header, ...rows].join('\n'))
+    setCopiedSheet(true)
+    setTimeout(() => setCopiedSheet(false), 2200)
+  }
 
   return createPortal(
     <div className="loop-viewer-overlay" role="dialog" aria-modal="true" aria-label={report.card.headline}>
@@ -283,13 +300,44 @@ export function LoopReportFullscreen({
             </>
           )}
 
-          {isConcepts && report.conceptsData && (
+          {isConcepts && report.conceptsData && (() => {
+            const allConcepts = report.conceptsData.concepts
+            const scaleCount = allConcepts.filter((c) => c.mode === 'Escalar').length
+            const exploreCount = allConcepts.filter((c) => c.mode === 'Explorar').length
+            const visibleConcepts = modeFilter === 'all'
+              ? allConcepts
+              : allConcepts.filter((c) => c.mode === modeFilter)
+
+            return (
             <>
               <section className="loop-viewer-sec">
-                <h2>Matriz Scale &amp; Explore (5 conceitos)</h2>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
+                  <h2 style={{ margin: 0 }}>Matriz Scale &amp; Explore ({allConcepts.length} conceitos)</h2>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {(['all', 'Escalar', 'Explorar'] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className="ui-button compact"
+                        style={modeFilter === m ? { background: '#1b382f', color: '#fff', borderColor: '#1b382f' } : undefined}
+                        onClick={() => setModeFilter(m)}
+                      >
+                        {m === 'all' ? `Todos (${allConcepts.length})` : m === 'Escalar' ? `Escalar (${scaleCount})` : `Explorar (${exploreCount})`}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="ui-button compact"
+                      onClick={handleCopyAsSheet}
+                      title="Copiar matriz para colar no Google Sheets ou Excel"
+                    >
+                      {copiedSheet ? <><Check size={13} /> Copiado!</> : <><Table size={13} /> Copiar como planilha</>}
+                    </button>
+                  </div>
+                </div>
                 <p>{report.conceptsData.intro}</p>
                 <div className="loop-concepts-grid">
-                  {report.conceptsData.concepts.map((concept) => (
+                  {visibleConcepts.map((concept) => (
                     <article key={concept.code} className="loop-concept-card">
                       <div className="loop-concept-mockup" style={{ background: concept.accent }}>
                         <span className="loop-concept-brand">{report.brandName}</span>
@@ -324,7 +372,8 @@ export function LoopReportFullscreen({
                 </div>
               </section>
             </>
-          )}
+            )
+          })()}
         </div>
       </div>
     </div>,
