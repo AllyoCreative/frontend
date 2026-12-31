@@ -1250,18 +1250,19 @@ export function InboxPage() {
                         </article>
                       ))}
 
-                      {projectDesigns.length > 0 && (
-                        <div className="inbox-delivery-group">
-                          <div className="inbox-delivery-group__head">
-                            <span>DESIGNS ENTREGUES · {projectDesigns.length} arquivo(s)</span>
-                            {projectDesigns.some((d) => !d.approved) && (
-                              <span className="inbox-pending-pill">Ação pendente</span>
-                            )}
-                          </div>
-                          {projectDesigns.map((design) => {
-                            const isVideoFile = /\.(mp4|webm|mov|m4v)(?:$|[?&\s])/i.test(`${design.title} ${design.fileUrl || ''}`)
-                            return (
-                            <div key={design.id} className="inbox-delivery-card">
+                      {projectDesigns.length > 0 && (() => {
+                        const versionNumOf = (v?: string | null) => {
+                          const n = Number(String(v || '1').replace(/\D/g, ''))
+                          return Number.isFinite(n) && n > 0 ? n : 1
+                        }
+                        const maxVersionNum = Math.max(...projectDesigns.map((d) => versionNumOf(d.version)))
+                        const latestDesigns = projectDesigns.filter((d) => versionNumOf(d.version) === maxVersionNum)
+                        const olderDesigns = projectDesigns.filter((d) => versionNumOf(d.version) < maxVersionNum)
+
+                        const renderCard = (design: (typeof projectDesigns)[number], isSuperseded: boolean) => {
+                          const isVideoFile = /\.(mp4|webm|mov|m4v)(?:$|[?&\s])/i.test(`${design.title} ${design.fileUrl || ''}`)
+                          return (
+                            <div key={design.id} className="inbox-delivery-card" style={isSuperseded ? { opacity: 0.78 } : undefined}>
                               <button
                                 type="button"
                                 className={`inbox-delivery-thumb${isVideoFile ? ' is-video-placeholder' : ''}`}
@@ -1278,8 +1279,8 @@ export function InboxPage() {
                               </button>
                               <div className="inbox-delivery-info">
                                 <div className="inbox-delivery-badges">
-                                  <span className={design.approved ? 'inbox-status-approved' : 'inbox-status-waiting'}>
-                                    {design.approved ? 'Aprovado' : 'Aguardando aprovação'}
+                                  <span className={isSuperseded ? 'ui-badge' : design.approved ? 'inbox-status-approved' : 'inbox-status-waiting'}>
+                                    {isSuperseded ? 'Versão anterior' : design.approved ? 'Aprovado' : 'Aguardando aprovação'}
                                   </span>
                                   <span className="ui-badge">{design.version}</span>
                                   <span className="inbox-ai-badge" tabIndex={0}>
@@ -1288,7 +1289,7 @@ export function InboxPage() {
                                   </span>
                                 </div>
                                 <strong className="inbox-delivery-name">{design.title}</strong>
-                                {!design.approved && (
+                                {!design.approved && !isSuperseded && (
                                   <div className="inbox-delivery-actions">
                                     <button
                                       type="button"
@@ -1309,10 +1310,31 @@ export function InboxPage() {
                                 )}
                               </div>
                             </div>
-                            )
-                          })}
-                        </div>
-                      )}
+                          )
+                        }
+
+                        return (
+                          <div className="inbox-delivery-group">
+                            <div className="inbox-delivery-group__head">
+                              <span>DESIGNS ENTREGUES · VERSÃO {maxVersionNum} · {latestDesigns.length} arquivo(s)</span>
+                              {latestDesigns.some((d) => !d.approved) && (
+                                <span className="inbox-pending-pill">Ação pendente</span>
+                              )}
+                            </div>
+                            {latestDesigns.map((design) => renderCard(design, false))}
+                            {olderDesigns.length > 0 && (
+                              <details style={{ marginTop: 10 }}>
+                                <summary style={{ cursor: 'pointer', fontSize: 12.5, fontWeight: 500, color: '#6b7280', padding: '6px 4px', userSelect: 'none' }}>
+                                  Ver versões anteriores ({olderDesigns.length} arquivo{olderDesigns.length === 1 ? '' : 's'})
+                                </summary>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
+                                  {olderDesigns.map((design) => renderCard(design, true))}
+                                </div>
+                              </details>
+                            )}
+                          </div>
+                        )
+                      })()}
                     </>
                   )}
               </div>

@@ -1435,69 +1435,91 @@ export function ProjectDetailPage() {
               )}
             </div>
 
-            {designList.length > 0 && (
-              <div className="inbox-delivery-group">
-                <div className="inbox-delivery-group__head">
-                  <span>DESIGNS ENTREGUES · {designList.length} arquivo(s)</span>
-                  {designList.some((d) => !approved.includes(d.id)) && (
-                    <span className="inbox-pending-pill">Ação pendente</span>
+            {designList.length > 0 && (() => {
+              const versionNumOf = (v?: string | null) => {
+                const n = Number(String(v || '1').replace(/\D/g, ''))
+                return Number.isFinite(n) && n > 0 ? n : 1
+              }
+              const maxVersionNum = Math.max(...designList.map((d) => versionNumOf(d.version)))
+              const latestDesigns = designList.filter((d) => versionNumOf(d.version) === maxVersionNum)
+              const olderDesigns = designList.filter((d) => versionNumOf(d.version) < maxVersionNum)
+
+              const renderDeliveryCard = (design: DesignSummary, isSuperseded: boolean) => {
+                const isApproved = approved.includes(design.id)
+                const kind = deliveryKind(design)
+                const thumbSrc = kind === 'video'
+                  ? (design.thumbnailUrl ? resolveStorageUrl(design.thumbnailUrl) : '')
+                  : (design.fileUrl ? resolveStorageUrl(design.fileUrl) : '')
+                return (
+                  <div key={design.id} className="inbox-delivery-card" style={isSuperseded ? { opacity: 0.78 } : undefined}>
+                    <button
+                      type="button"
+                      className={`inbox-delivery-thumb${kind === 'video' && !thumbSrc ? ' is-video-placeholder' : ''}`}
+                      onClick={() => openReview(design.id)}
+                      aria-label={`Visualizar ${cleanDecodedText(design.name)}`}
+                    >
+                      {thumbSrc ? (
+                        <img src={thumbSrc} alt={cleanDecodedText(design.name)} />
+                      ) : kind === 'video' ? (
+                        <FileVideo size={28} strokeWidth={1.6} aria-hidden="true" />
+                      ) : (
+                        <span>{design.version || "v1"}</span>
+                      )}
+                    </button>
+                    <div className="inbox-delivery-info">
+                      <div className="inbox-delivery-badges">
+                        <span className={isSuperseded ? "ui-badge" : isApproved ? "inbox-status-approved" : "inbox-status-waiting"}>
+                          {isSuperseded ? "Versão anterior" : isApproved ? "Aprovado" : "Aguardando aprovação"}
+                        </span>
+                        <span className="ui-badge">{design.version || "Versão 1"}</span>
+                        {design.aiGenerated && <span className="inbox-ai-badge"><Sparkles size={11} /> IA</span>}
+                      </div>
+                      <strong className="inbox-delivery-name">{cleanDecodedText(design.name)}</strong>
+                      {!isApproved && !isSuperseded && (
+                        <div className="inbox-delivery-actions">
+                          <button
+                            type="button"
+                            className="inbox-btn-changes"
+                            onClick={() => setDraft(`Ajustes em "${cleanDecodedText(design.name)}": `)}
+                          >
+                            <RotateCcw size={13} /> Pedir ajustes
+                          </button>
+                          <button
+                            type="button"
+                            className="inbox-btn-approve"
+                            onClick={() => void handleApprovalChange(design.id, true)}
+                          >
+                            <CheckCircle2 size={13} /> Marcar como aprovado
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )
+              }
+
+              return (
+                <div className="inbox-delivery-group">
+                  <div className="inbox-delivery-group__head">
+                    <span>DESIGNS ENTREGUES · VERSÃO {maxVersionNum} · {latestDesigns.length} arquivo(s)</span>
+                    {latestDesigns.some((d) => !approved.includes(d.id)) && (
+                      <span className="inbox-pending-pill">Ação pendente</span>
+                    )}
+                  </div>
+                  {latestDesigns.map((design) => renderDeliveryCard(design, false))}
+                  {olderDesigns.length > 0 && (
+                    <details style={{ marginTop: 10 }}>
+                      <summary style={{ cursor: 'pointer', fontSize: 12.5, fontWeight: 500, color: '#6b7280', padding: '6px 4px', userSelect: 'none' }}>
+                        Ver versões anteriores ({olderDesigns.length} arquivo{olderDesigns.length === 1 ? '' : 's'})
+                      </summary>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
+                        {olderDesigns.map((design) => renderDeliveryCard(design, true))}
+                      </div>
+                    </details>
                   )}
                 </div>
-                {designList.map((design) => {
-                  const isApproved = approved.includes(design.id)
-                  const kind = deliveryKind(design)
-                  const thumbSrc = kind === 'video'
-                    ? (design.thumbnailUrl ? resolveStorageUrl(design.thumbnailUrl) : '')
-                    : (design.fileUrl ? resolveStorageUrl(design.fileUrl) : '')
-                  return (
-                    <div key={design.id} className="inbox-delivery-card">
-                      <button
-                        type="button"
-                        className={`inbox-delivery-thumb${kind === 'video' && !thumbSrc ? ' is-video-placeholder' : ''}`}
-                        onClick={() => openReview(design.id)}
-                        aria-label={`Visualizar ${cleanDecodedText(design.name)}`}
-                      >
-                        {thumbSrc ? (
-                          <img src={thumbSrc} alt={cleanDecodedText(design.name)} />
-                        ) : kind === 'video' ? (
-                          <FileVideo size={28} strokeWidth={1.6} aria-hidden="true" />
-                        ) : (
-                          <span>{design.version || "v1"}</span>
-                        )}
-                      </button>
-                      <div className="inbox-delivery-info">
-                        <div className="inbox-delivery-badges">
-                          <span className={isApproved ? "inbox-status-approved" : "inbox-status-waiting"}>
-                            {isApproved ? "Aprovado" : "Aguardando aprovação"}
-                          </span>
-                          <span className="ui-badge">{design.version || "Versão 1"}</span>
-                          {design.aiGenerated && <span className="inbox-ai-badge"><Sparkles size={11} /> IA</span>}
-                        </div>
-                        <strong className="inbox-delivery-name">{cleanDecodedText(design.name)}</strong>
-                        {!isApproved && (
-                          <div className="inbox-delivery-actions">
-                            <button
-                              type="button"
-                              className="inbox-btn-changes"
-                              onClick={() => setDraft(`Ajustes em "${cleanDecodedText(design.name)}": `)}
-                            >
-                              <RotateCcw size={13} /> Pedir ajustes
-                            </button>
-                            <button
-                              type="button"
-                              className="inbox-btn-approve"
-                              onClick={() => void handleApprovalChange(design.id, true)}
-                            >
-                              <CheckCircle2 size={13} /> Marcar como aprovado
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+              )
+            })()}
           </div>
 
           {chatDesign && (
