@@ -815,6 +815,14 @@ export interface BriefQuestionItem {
   placeholder?: string
 }
 
+export interface BriefStackAddon {
+  code: string
+  name: string
+  credits: number
+  quantity: number
+  reason?: string
+}
+
 export interface BriefDocumentState {
   title: string
   scope: string
@@ -829,6 +837,8 @@ export interface BriefDocumentState {
   audience: string
   creativeDirection: string
   copyDirection: string | null
+  stackAddons?: BriefStackAddon[]
+  needsConceptVisual?: boolean
   gaps: BriefGapItem[]
 }
 
@@ -855,6 +865,7 @@ export interface BriefAssistantResponse {
   selectedBrandName: string | null
   matchedProduct: MatchedCatalogRule | null
   estimatedCredits: number
+  estimatedSlaHours?: number
   brief: BriefDocumentState
   questions: BriefQuestionItem[]
 }

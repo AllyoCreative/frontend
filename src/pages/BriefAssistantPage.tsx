@@ -205,6 +205,7 @@ export function BriefAssistantView({
   const [matchedProduct, setMatchedProduct] = useState<MatchedCatalogRule | null>(() => savedSession?.matchedProduct ?? null)
   const [selectedBrandName, setSelectedBrandName] = useState<string | null>(() => savedSession?.selectedBrandName ?? null)
   const [estimatedCredits, setEstimatedCredits] = useState<number>(() => savedSession?.estimatedCredits ?? 4)
+  const [estimatedSlaHours, setEstimatedSlaHours] = useState<number | null>(null)
   const [submittedProjectId, setSubmittedProjectId] = useState<string | null>(() => savedSession?.submittedProjectId ?? null)
 
   const [aiThinking, setAiThinking] = useState(false)
@@ -301,6 +302,9 @@ export function BriefAssistantView({
         if (res.matchedProduct) setMatchedProduct(res.matchedProduct)
         if (res.selectedBrandName) setSelectedBrandName(res.selectedBrandName)
         if (typeof res.estimatedCredits === 'number') setEstimatedCredits(res.estimatedCredits)
+        if (typeof res.estimatedSlaHours === 'number' && res.estimatedSlaHours > 0) {
+          setEstimatedSlaHours(res.estimatedSlaHours)
+        }
         setMessages([...nextMessages, { role: 'assistant', text: res.assistantReply }])
         setDraftAnswers({})
         setCustomInputs({})
@@ -443,9 +447,20 @@ export function BriefAssistantView({
     return lines.join('\n')
   }
 
-  const standardSlaHours = matchedProduct
-    ? Math.max(4, Math.ceil(Math.max(0.01, estimatedCredits)) * Math.max(1, matchedProduct.slaHours))
-    : 24
+  const stackAddons = brief?.stackAddons || []
+  const needsConceptVisual = Boolean(brief?.needsConceptVisual)
+  const addonsCreditsSum = stackAddons.reduce((sum, a) => sum + (a.credits || 0) * Math.max(1, a.quantity || 1), 0)
+  const conceptVisualCredits = needsConceptVisual ? 3 : 0
+  const primaryTaskCredits = Math.max(
+    0.01,
+    Math.round((estimatedCredits - addonsCreditsSum - conceptVisualCredits) * 100) / 100,
+  )
+
+  const standardSlaHours = estimatedSlaHours
+    ? Math.max(4, estimatedSlaHours)
+    : matchedProduct
+      ? Math.max(4, Math.ceil(Math.max(0.01, estimatedCredits)) * Math.max(1, matchedProduct.slaHours))
+      : 24
   const standardDeliveryDate = useMemo(
     () => addBusinessHours(new Date(), standardSlaHours),
     [standardSlaHours],
@@ -581,6 +596,13 @@ export function BriefAssistantView({
         return { version: 1, taskType, structure, itemLabel, items }
       })()
 
+      const addonsRecord: Record<string, number> = {}
+      for (const addon of stackAddons) {
+        if (addon.code) {
+          addonsRecord[addon.code] = Math.max(1, Math.round(addon.quantity || 1))
+        }
+      }
+
       const created = await addProject({
         name: briefTitle,
         service: matchedProduct?.name || initialServiceName || 'Projeto Criativo',
@@ -592,10 +614,11 @@ export function BriefAssistantView({
               resizeCount: 0,
               variationCount: 0,
               characterCount: 0,
-              addons: {},
+              addons: addonsRecord,
               boosters: boosterCalc.boosters,
             }
           : undefined,
+        creativePath: needsConceptVisual ? 'new-concept' : undefined,
         deliverables: brief?.deliverables || [],
         selectedFormats: selectedFinalFormats.length > 0 ? selectedFinalFormats : undefined,
         editableFormat: brief?.editableFormat || undefined,
@@ -968,6 +991,28 @@ export function BriefAssistantView({
                   </div>
                 </section>
 
+                {(stackAddons.length > 0 || needsConceptVisual) && (
+                  <section>
+                    <h2>Stack do projeto ({1 + stackAddons.length + (needsConceptVisual ? 1 : 0)} tarefas)</h2>
+                    <ul>
+                      <li>
+                        <strong>{matchedProduct?.name || brief.title}</strong> ({brief.quantity || 1}x) · {primaryTaskCredits} cr
+                      </li>
+                      {needsConceptVisual && (
+                        <li>
+                          <strong>Conceito visual</strong> · +3 cr (linha criativa prévia para aprovação)
+                        </li>
+                      )}
+                      {stackAddons.map((addon) => (
+                        <li key={addon.code}>
+                          <strong>{addon.name}</strong> · +{Math.round(addon.credits * Math.max(1, addon.quantity || 1) * 100) / 100} cr
+                          {addon.reason ? ` (${addon.reason})` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+
                 <section>
                   <h2>Entrega técnica</h2>
                   {brief.finalFormat ? (
@@ -1229,8 +1274,29 @@ export function BriefAssistantView({
                     {[brief?.channels, brief?.dimensions].filter(Boolean).join(' · ') || brief?.deliverables?.[0] || 'Entrega conforme catálogo'}
                   </small>
                 </div>
-                <strong style={{ fontSize: 15 }}>{estimatedCredits} cr</strong>
+                <strong style={{ fontSize: 15 }}>{primaryTaskCredits} cr</strong>
               </div>
+              {needsConceptVisual && (
+                <div className="brief-submit-row" style={{ marginTop: 8 }}>
+                  <div>
+                    <strong>Conceito visual</strong>
+                    <small>Tarefa prévia na stack para aprovação da direção visual</small>
+                  </div>
+                  <strong style={{ fontSize: 15 }}>+3 cr</strong>
+                </div>
+              )}
+              {stackAddons.map((addon) => {
+                const addonTotal = Math.round(addon.credits * Math.max(1, addon.quantity || 1) * 100) / 100
+                return (
+                  <div key={addon.code} className="brief-submit-row" style={{ marginTop: 8 }}>
+                    <div>
+                      <strong>{addon.name}</strong>
+                      <small>{addon.reason || 'Tarefa adicional na stack do projeto'}</small>
+                    </div>
+                    <strong style={{ fontSize: 15 }}>+{addonTotal} cr</strong>
+                  </div>
+                )
+              })}
               {boosterCalc.boosters > 0 && (
                 <div className="brief-submit-row" style={{ marginTop: 8 }}>
                   <div>
