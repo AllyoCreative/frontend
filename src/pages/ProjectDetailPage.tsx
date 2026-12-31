@@ -441,7 +441,10 @@ function DeliveryPreview({ delivery }: { delivery: DesignSummary }) {
 }
 
 export function ProjectDetailPage() {
-  const { id = '', tab = 'visao-geral' } = useParams()
+  const { id = '', tab: rawTab = 'visao-geral' } = useParams()
+  const tab = rawTab === 'chat'
+    ? 'mensagens'
+    : (['visao-geral', 'mensagens', 'designs', 'briefing'].includes(rawTab) ? rawTab : 'visao-geral')
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { projects, currentUser, workspace, members, allyoTeam, notify, toggleProjectFavorite, setProjectGroup, isLoading } = useApp()

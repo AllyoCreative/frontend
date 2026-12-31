@@ -641,7 +641,8 @@ export function HomePage() {
                     }
                     onClick={() => {
                       if (pendingProjects.length === 1) {
-                        navigate(`/projetos/${pendingProjects[0].id}/chat`)
+                        const target = pendingProjects[0]
+                        navigate(`/projetos/${target.id}/${target.status === 'Em revisão' ? 'designs' : 'mensagens'}`)
                       } else {
                         setPendingMenuOpen((open) => !open)
                       }
@@ -659,7 +660,7 @@ export function HomePage() {
                           className="ss-hero-pending-item"
                           onClick={() => {
                             setPendingMenuOpen(false)
-                            navigate(`/projetos/${proj.id}/chat`)
+                            navigate(`/projetos/${proj.id}/${proj.status === 'Em revisão' ? 'designs' : 'mensagens'}`)
                           }}
                         >
                           <span className="ss-hero-pending-dot" aria-hidden="true" />
