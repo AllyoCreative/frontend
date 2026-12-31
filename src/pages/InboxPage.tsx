@@ -30,6 +30,7 @@ import { useApp } from '../AppContext'
 import { LoopReportFullscreen, LoopReportMessage, extractLoopReport } from '../components/LoopReportViewer'
 import { ProjectInvite } from '../components/ProjectControls'
 import { ProjectClosureCard } from '../components/ProjectClosureFlow'
+import { ChannelAvatarStack, type ChannelParticipant } from '../components/ChannelAvatarStack'
 import { useSpeechToText } from '../components/briefStudio/useSpeechToText'
 import { SsIcon } from '../components/SupersideIcons'
 import { BRIEF_FAMILY_TEMPLATES, detectBriefFamily } from '../config/briefTemplates'
@@ -1079,32 +1080,46 @@ export function InboxPage() {
           )
         })() || (selectedItem ? (() => {
           const isProjectChat = selectedItem.sourceType === 'project' && Boolean(selectedItem.projectId)
-          const avatarPalette = [
-            { bg: '#dce9df', fg: '#16382c' },
-            { bg: '#e3e8f8', fg: '#243b6b' },
-            { bg: '#f6e7d8', fg: '#6b421c' },
-            { bg: '#e8e2f4', fg: '#3f2a6d' },
-          ]
-          const projectTeamAvatars = [
-            ...allyoTeam.slice(0, 3).map((person) => ({
+          const seenParticipant = new Set<string>()
+          const channelParticipants: ChannelParticipant[] = []
+          const pushParticipant = (p: ChannelParticipant) => {
+            const key = (p.name || '').trim().toLowerCase()
+            if (!key || seenParticipant.has(key)) return
+            seenParticipant.add(key)
+            channelParticipants.push(p)
+          }
+
+          if (currentUser?.name) {
+            pushParticipant({
+              id: `user-${currentUser.id || 'me'}`,
+              name: currentUser.name,
+              role: currentUser.role || 'Cliente',
+              initials,
+              avatarUrl: (currentUser as any).avatarUrl || null,
+            })
+          }
+
+          const activeProjectObj = isProjectChat ? projects.find((p) => p.id === selectedItem.projectId) : undefined
+          const rawTeamNames: string[] = Array.isArray(activeProjectObj?.team) ? activeProjectObj.team : []
+          const matchedAllyo = rawTeamNames.length > 0
+            ? allyoTeam.filter((person) =>
+                rawTeamNames.some((n) => String(n || '').trim().toLowerCase() === person.name.trim().toLowerCase()),
+              )
+            : allyoTeam
+
+          const teamList = matchedAllyo.length > 0 ? matchedAllyo : allyoTeam
+          for (const person of teamList) {
+            pushParticipant({
               id: `allyo-${person.id}`,
               name: person.name,
-              initials: person.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase(),
-              avatarUrl: person.avatarUrl || '',
-            })),
-            ...(currentUser?.name
-              ? [{
-                  id: `user-${currentUser.id || 'me'}`,
-                  name: currentUser.name,
-                  initials: initials,
-                  avatarUrl: '',
-                }]
-              : []),
-          ].slice(0, 4)
+              role: person.role || 'Equipe Allyo',
+              avatarUrl: person.avatarUrl || null,
+            })
+          }
 
           return (
           <div className="inbox-chat-shell">
-            <header className="inbox-proj-topbar">
+            <header className="inbox-proj-topbar" style={{ overflow: 'visible', paddingRight: 18 }}>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                 {renderCollapsedInboxControls()}
                 {isProjectChat ? (
@@ -1131,33 +1146,10 @@ export function InboxPage() {
                 )}
               </div>
 
-              <div className="inbox-proj-topbar__right">
+              <div className="inbox-proj-topbar__right" style={{ flexShrink: 0 }}>
+                <ChannelAvatarStack participants={channelParticipants} />
                 {isProjectChat ? (
                   <>
-                    {projectTeamAvatars.length > 0 && (
-                      <div
-                        className="inbox-proj-avatars"
-                        title={`Equipe no projeto: ${projectTeamAvatars.map((p) => p.name).join(', ')}`}
-                      >
-                        {projectTeamAvatars.map((person, idx) => {
-                          const tone = avatarPalette[idx % avatarPalette.length]
-                          return (
-                            <span
-                              key={person.id}
-                              className="inbox-proj-avatar"
-                              style={{ background: tone.bg, color: tone.fg }}
-                              title={person.name}
-                            >
-                              {person.avatarUrl ? (
-                                <img src={person.avatarUrl} alt={person.name} />
-                              ) : (
-                                person.initials
-                              )}
-                            </span>
-                          )
-                        })}
-                      </div>
-                    )}
                     <button
                       type="button"
                       className="inbox-proj-invite-btn"
