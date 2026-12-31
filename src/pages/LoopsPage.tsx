@@ -612,7 +612,7 @@ export function LoopsPage() {
                   </div>
                 </div>
 
-                {isNewMode || !activeLoop || activeLoop.runs.length === 0 ? (
+                {isNewMode || !activeLoop || (activeLoop.runs.length === 0 && runningLoopId !== activeLoop.id) ? (
                   <div className="ss-loops-empty-center">
                     <span className="ss-loops-empty-icon"><History size={18} strokeWidth={1.6} /></span>
                     <strong>As execuções aparecem aqui</strong>
@@ -620,6 +620,28 @@ export function LoopsPage() {
                   </div>
                 ) : (
                   <div className="ss-loops-runs-list">
+                    {runningLoopId === activeLoop.id && (
+                      <article className="ss-loops-run-row is-generating" aria-live="polite" aria-busy="true">
+                        <div className="ss-loops-run-row__text">
+                          <span className="ss-loops-gen-status">
+                            <span className="ss-loops-gen-dot" aria-hidden="true" />
+                            Gerando relatório agora...
+                          </span>
+                          <div className="ss-loops-skel-line is-title" />
+                          <div className="ss-loops-skel-line is-sub" />
+                          <small className="ss-loops-gen-hint">
+                            Consultando Brand Brain, concorrentes na Meta Ad Library e estruturando a análise...
+                          </small>
+                        </div>
+                        <div className="ss-loops-run-thumb is-skeleton" aria-hidden="true">
+                          <span className="ss-loops-skel-dots">
+                            <i />
+                            <i />
+                            <i />
+                          </span>
+                        </div>
+                      </article>
+                    )}
                     {activeLoop.runs.map((run) => {
                       const parsedReport = parseRunReport(run)
                       const runTitle = parsedReport?.card?.headline || activeLoop.name
