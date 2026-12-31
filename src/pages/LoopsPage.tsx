@@ -141,8 +141,23 @@ function parseRunReport(run: LoopRunItem): LoopReportAttachment | null {
   try {
     const parsed = JSON.parse(run.reportPayload) as Record<string, unknown>
     if (parsed && parsed.kind === 'loop_report') return parsed as unknown as LoopReportAttachment
+    if (parsed && parsed.report && typeof parsed.report === 'object' && (parsed.report as { kind?: string }).kind === 'loop_report') {
+      return parsed.report as LoopReportAttachment
+    }
     const extracted = extractLoopReport([parsed])
     if (extracted) return extracted
+  } catch {
+    // ignore
+  }
+  return null
+}
+
+function parseRunInboxThreadId(run: LoopRunItem): string | null {
+  if (run.inboxThreadId) return run.inboxThreadId
+  if (!run.reportPayload) return null
+  try {
+    const parsed = JSON.parse(run.reportPayload) as { inboxThreadId?: string }
+    if (parsed?.inboxThreadId) return parsed.inboxThreadId
   } catch {
     // ignore
   }
@@ -584,15 +599,17 @@ export function LoopsPage() {
                   <div className="ss-loops-runs-list">
                     {activeLoop.runs.map((run) => {
                       const parsedReport = parseRunReport(run)
+                      const runThreadId = parseRunInboxThreadId(run)
                       const runTitle = parsedReport?.card?.headline || activeLoop.name
                       const runSummary = run.summary || parsedReport?.summaryParagraphs?.[0] || 'Relatório gerado automaticamente pelo loop.'
                       return (
                         <article
                           key={run.id}
                           className="ss-loops-run-row"
+                          style={{ cursor: 'pointer' }}
                           onClick={() => {
                             if (parsedReport) setViewingReport(parsedReport)
-                            else if (run.inboxThreadId) navigate(`/inbox/${run.inboxThreadId}`)
+                            else if (runThreadId) navigate(`/inbox?thread=${encodeURIComponent(runThreadId)}`)
                           }}
                         >
                           <div className="ss-loops-run-row__text">

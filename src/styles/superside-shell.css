@@ -13636,19 +13636,20 @@ div.balance-disclosure {
 
 /* ─── Superside Loops 1:1 (exact computed CSS tokens) ─── */
 .ss-loops-outer {
-  height: 100vh;
-  padding: 8px;
-  background: #f0f2f0;
+  height: calc(100svh - 18px);
+  padding: 0;
+  background: transparent;
   box-sizing: border-box;
   font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
   color: #1b1d1f;
+  overflow: hidden;
 }
 
 .ss-loops-card {
   height: 100%;
   background: #ffffff;
-  border: 1px solid rgba(29, 30, 29, 0.08);
-  border-radius: 12px;
+  border: 0;
+  border-radius: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
