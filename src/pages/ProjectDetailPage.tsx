@@ -1044,11 +1044,7 @@ export function ProjectDetailPage() {
     if (/\.(pdf|docx?|txt|md|rtf)$/i.test(url)) return true
     return false
   }
-  const hasOnlyDocuments = designList.length > 0
-    ? designList.every(isDocumentDelivery)
-    : (project.tasksList || []).length > 0 && (project.tasksList || []).every((t) => /copy|roteiro|texto|redac|legenda|traduc|revis[aã]o|naming|slogan/i.test(`${t.team || ''} ${t.title || ''}`))
-  const hasMixedDeliveries = designList.length > 0 && designList.some(isDocumentDelivery) && designList.some((d) => !isDocumentDelivery(d))
-  const deliveriesLabel = hasOnlyDocuments ? 'Documentos' : hasMixedDeliveries ? 'Entregas' : 'Designs'
+  const deliveriesLabel = 'Entregáveis'
   const shortProjectId = (() => {
     const digitsOnly = project.id.replace(/\D/g, '')
     if (/^\d{6}$/.test(project.id)) return project.id
@@ -1318,9 +1314,7 @@ export function ProjectDetailPage() {
         )}
         {designList.length === 0 ? (
           <p className="ss-rail-empty-copy">
-            {hasOnlyDocuments
-              ? 'Os documentos aparecem aqui assim que a equipe realizar as entregas.'
-              : 'Os designs aparecem aqui assim que a equipe realizar as entregas.'}
+            Os entregáveis aparecem aqui assim que a equipe enviar as versões.
           </p>
         ) : (
           <>
