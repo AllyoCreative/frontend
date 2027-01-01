@@ -1082,6 +1082,7 @@ export const api = {
     projectId: string,
     payload: {
       action: 'confirm' | 'needs_more' | 'undo' | 'survey'
+      taskId?: string
       survey?: { nps?: number; quality?: number; responsiveness?: number; valueForMoney?: number; comment?: string }
     },
   ) {

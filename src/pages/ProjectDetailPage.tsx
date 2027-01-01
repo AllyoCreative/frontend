@@ -484,7 +484,8 @@ export function ProjectDetailPage() {
     onError: (msg) => notify(msg),
   })
   const [approved, setApproved] = useState<number[]>([])
-  const [autoSurveyOpen, setAutoSurveyOpen] = useState(false)
+  const [surveyTarget, setSurveyTarget] = useState<{ taskId?: string; taskTitle?: string } | null>(null)
+  const [surveyedTaskKeys, setSurveyedTaskKeys] = useState<string[]>([])
   const reviewFileParam = searchParams.get('file')
   const reviewing = reviewFileParam && /^\d+$/.test(reviewFileParam) ? Number(reviewFileParam) : null
   const [filePreview, setFilePreview] = useState<PreviewableFile | null>(null)
@@ -779,23 +780,24 @@ export function ProjectDetailPage() {
     setApproved((current) => nextApproved
       ? Array.from(new Set([...current, ...affectedIds]))
       : current.filter((item) => !affectedIds.includes(item)))
-    const nextTasks = result.taskId
-      ? projectTasks.map((task) => task.id === result.taskId ? {
-          ...task,
-          status: (nextApproved ? 'Concluído' : 'Em revisão') as ProjectTask['status'],
-          delivery: (nextApproved ? 'Aprovado' : 'Aguardando aprovação') as ProjectTask['delivery'],
-        } : task)
-      : projectTasks
-    if (result.taskId) {
-      setProjectTasks(nextTasks)
+    const designItem = designList.find((d) => d.id === designId)
+    const resolvedTaskId = result.taskId || designItem?.taskId || undefined
+    const relatedTask = resolvedTaskId ? projectTasks.find((task) => task.id === resolvedTaskId) : undefined
+    if (resolvedTaskId) {
+      setProjectTasks((current) => current.map((task) => task.id === resolvedTaskId ? {
+        ...task,
+        status: (nextApproved ? 'Concluído' : 'Em revisão') as ProjectTask['status'],
+        delivery: (nextApproved ? 'Aprovado' : 'Aguardando aprovação') as ProjectTask['delivery'],
+      } : task))
     }
     if (nextApproved) {
-      const activeTasks = nextTasks.filter((task) => (task.status as string) !== 'Inativa')
-      const allTasksDone = activeTasks.length === 0 || activeTasks.every((task) => task.status === 'Concluído')
-      if (allTasksDone) {
-        setAutoSurveyOpen(true)
-      } else {
-        notify('Entrega aprovada! A próxima etapa da stack foi liberada para a equipe.')
+      const surveyKey = resolvedTaskId || `design-${designId}`
+      if (!surveyedTaskKeys.includes(surveyKey)) {
+        setSurveyedTaskKeys((prev) => [...prev, surveyKey])
+        setSurveyTarget({
+          taskId: resolvedTaskId,
+          taskTitle: relatedTask?.title || (designItem ? cleanDecodedText(designItem.name) : project?.name),
+        })
       }
     }
   }
@@ -1094,8 +1096,10 @@ export function ProjectDetailPage() {
           projectId={project.id}
           projectName={project.name}
           userName={currentUser?.name || 'Você'}
-          externalSurveyOpen={autoSurveyOpen}
-          onExternalSurveyClose={() => setAutoSurveyOpen(false)}
+          externalSurveyOpen={Boolean(surveyTarget)}
+          surveyTaskId={surveyTarget?.taskId || null}
+          surveyTaskTitle={surveyTarget?.taskTitle || null}
+          onExternalSurveyClose={() => setSurveyTarget(null)}
           surveyOnly
           onNotify={notify}
         />
@@ -1598,8 +1602,10 @@ export function ProjectDetailPage() {
               projectName={project.name}
               userName={currentUser?.name || 'Você'}
               refreshKey={messageList.length}
-              externalSurveyOpen={autoSurveyOpen}
-              onExternalSurveyClose={() => setAutoSurveyOpen(false)}
+              externalSurveyOpen={Boolean(surveyTarget)}
+              surveyTaskId={surveyTarget?.taskId || null}
+              surveyTaskTitle={surveyTarget?.taskTitle || null}
+              onExternalSurveyClose={() => setSurveyTarget(null)}
               onNotify={notify}
               onStatusChange={(nextStatus) => {
                 if (nextStatus === 'confirmed') {
@@ -1817,8 +1823,10 @@ export function ProjectDetailPage() {
           projectId={project.id}
           projectName={project.name}
           userName={currentUser?.name || 'Você'}
-          externalSurveyOpen={autoSurveyOpen}
-          onExternalSurveyClose={() => setAutoSurveyOpen(false)}
+          externalSurveyOpen={Boolean(surveyTarget)}
+          surveyTaskId={surveyTarget?.taskId || null}
+          surveyTaskTitle={surveyTarget?.taskTitle || null}
+          onExternalSurveyClose={() => setSurveyTarget(null)}
           surveyOnly
           onNotify={notify}
         />

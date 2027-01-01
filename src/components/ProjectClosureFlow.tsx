@@ -9,6 +9,8 @@ interface ProjectClosureCardProps {
   userName?: string
   refreshKey?: number | string
   externalSurveyOpen?: boolean
+  surveyTaskId?: string | null
+  surveyTaskTitle?: string | null
   onExternalSurveyClose?: () => void
   surveyOnly?: boolean
   onNotify?: (msg: string) => void
@@ -34,6 +36,8 @@ export function ProjectClosureCard({
   userName = 'Você',
   refreshKey,
   externalSurveyOpen = false,
+  surveyTaskId = null,
+  surveyTaskTitle = null,
   onExternalSurveyClose,
   surveyOnly = false,
   onNotify,
@@ -63,7 +67,7 @@ export function ProjectClosureCard({
 
   useEffect(() => {
     if (!externalSurveyOpen) return
-    if (closure?.survey) {
+    if (!surveyTaskId && closure?.survey) {
       onExternalSurveyClose?.()
       return
     }
@@ -74,7 +78,7 @@ export function ProjectClosureCard({
     setValueForMoney(null)
     setComment('')
     setSurveyOpen(true)
-  }, [closure?.survey, externalSurveyOpen, onExternalSurveyClose])
+  }, [closure?.survey, externalSurveyOpen, onExternalSurveyClose, surveyTaskId])
 
   const closeSurvey = () => {
     setSurveyOpen(false)
@@ -119,6 +123,7 @@ export function ProjectClosureCard({
     try {
       const res = await api.respondProjectClosure(projectId, {
         action: 'survey',
+        taskId: surveyTaskId || undefined,
         survey: {
           nps: nps ?? undefined,
           quality: quality ?? undefined,
@@ -127,7 +132,7 @@ export function ProjectClosureCard({
           comment: comment.trim() || undefined,
         },
       })
-      setClosure(res.closure)
+      if (res.closure) setClosure(res.closure)
       setStep(6)
     } catch (err) {
       onNotify?.(err instanceof Error ? err.message : 'Não foi possível enviar o feedback.')
@@ -379,7 +384,11 @@ export function ProjectClosureCard({
               <div>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 18 }}>
                   <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.5, color: '#1b1d1f' }}>
-                    Olá {firstName}! Parabéns por concluir o projeto <strong>{projectName}</strong>. Com base nessa experiência, qual a probabilidade de nos recomendar a um amigo ou colega?
+                    {surveyTaskTitle ? (
+                      <>Olá {firstName}! Parabéns por aprovar <strong>{surveyTaskTitle}</strong>. Com base nessa entrega, qual a probabilidade de nos recomendar a um amigo ou colega?</>
+                    ) : (
+                      <>Olá {firstName}! Parabéns por concluir o projeto <strong>{projectName}</strong>. Com base nessa experiência, qual a probabilidade de nos recomendar a um amigo ou colega?</>
+                    )}
                   </p>
                   <button
                     type="button"
