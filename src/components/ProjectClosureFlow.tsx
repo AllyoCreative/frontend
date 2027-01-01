@@ -8,6 +8,9 @@ interface ProjectClosureCardProps {
   projectName: string
   userName?: string
   refreshKey?: number | string
+  externalSurveyOpen?: boolean
+  onExternalSurveyClose?: () => void
+  surveyOnly?: boolean
   onNotify?: (msg: string) => void
   onStatusChange?: (status: 'confirmed' | 'needs_more' | 'pending') => void
 }
@@ -30,6 +33,9 @@ export function ProjectClosureCard({
   projectName,
   userName = 'Você',
   refreshKey,
+  externalSurveyOpen = false,
+  onExternalSurveyClose,
+  surveyOnly = false,
   onNotify,
   onStatusChange,
 }: ProjectClosureCardProps) {
@@ -55,7 +61,28 @@ export function ProjectClosureCard({
     return () => { active = false }
   }, [projectId, refreshKey])
 
-  if (!closure) return null
+  useEffect(() => {
+    if (!externalSurveyOpen) return
+    if (closure?.survey) {
+      onExternalSurveyClose?.()
+      return
+    }
+    setStep(1)
+    setNps(null)
+    setQuality(null)
+    setResponsiveness(null)
+    setValueForMoney(null)
+    setComment('')
+    setSurveyOpen(true)
+  }, [closure?.survey, externalSurveyOpen, onExternalSurveyClose])
+
+  const closeSurvey = () => {
+    setSurveyOpen(false)
+    onExternalSurveyClose?.()
+  }
+
+  if (surveyOnly && !surveyOpen) return null
+  if (!surveyOnly && !closure && !surveyOpen) return null
 
   const firstName = (userName || 'Você').trim().split(/\s+/)[0]
 
@@ -121,7 +148,7 @@ export function ProjectClosureCard({
         <h3 style={{ margin: 0, fontSize: 16, fontWeight: 500, color: '#1b1d1f' }}>{title}</h3>
         <button
           type="button"
-          onClick={() => setSurveyOpen(false)}
+          onClick={closeSurvey}
           aria-label="Fechar"
           style={{ border: 0, background: 'transparent', color: '#6b7280', cursor: 'pointer', padding: 2 }}
         >
@@ -171,6 +198,7 @@ export function ProjectClosureCard({
 
   return (
     <>
+      {!surveyOnly && closure && (
       <div
         style={{
           margin: '14px 0 4px',
@@ -317,6 +345,7 @@ export function ProjectClosureCard({
           </div>
         )}
       </div>
+      )}
 
       {surveyOpen && createPortal(
         <div
@@ -333,7 +362,7 @@ export function ProjectClosureCard({
             backdropFilter: 'blur(7px)',
           }}
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSurveyOpen(false)
+            if (e.target === e.currentTarget) closeSurvey()
           }}
         >
           <div
@@ -354,7 +383,7 @@ export function ProjectClosureCard({
                   </p>
                   <button
                     type="button"
-                    onClick={() => setSurveyOpen(false)}
+                    onClick={closeSurvey}
                     aria-label="Fechar"
                     style={{ border: 0, background: 'transparent', color: '#6b7280', cursor: 'pointer', padding: 2 }}
                   >
@@ -433,7 +462,7 @@ export function ProjectClosureCard({
                   </h3>
                   <button
                     type="button"
-                    onClick={() => setSurveyOpen(false)}
+                    onClick={closeSurvey}
                     aria-label="Fechar"
                     style={{ border: 0, background: 'transparent', color: '#6b7280', cursor: 'pointer', padding: 2 }}
                   >
@@ -487,7 +516,7 @@ export function ProjectClosureCard({
                   </h3>
                   <button
                     type="button"
-                    onClick={() => setSurveyOpen(false)}
+                    onClick={closeSurvey}
                     aria-label="Fechar"
                     style={{ border: 0, background: 'transparent', color: '#6b7280', cursor: 'pointer', padding: 2 }}
                   >
@@ -497,7 +526,7 @@ export function ProjectClosureCard({
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <button
                     type="button"
-                    onClick={() => setSurveyOpen(false)}
+                    onClick={closeSurvey}
                     style={{
                       height: 36,
                       padding: '0 20px',

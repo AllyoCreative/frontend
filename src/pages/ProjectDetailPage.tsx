@@ -484,6 +484,7 @@ export function ProjectDetailPage() {
     onError: (msg) => notify(msg),
   })
   const [approved, setApproved] = useState<number[]>([])
+  const [autoSurveyOpen, setAutoSurveyOpen] = useState(false)
   const reviewFileParam = searchParams.get('file')
   const reviewing = reviewFileParam && /^\d+$/.test(reviewFileParam) ? Number(reviewFileParam) : null
   const [filePreview, setFilePreview] = useState<PreviewableFile | null>(null)
@@ -778,12 +779,24 @@ export function ProjectDetailPage() {
     setApproved((current) => nextApproved
       ? Array.from(new Set([...current, ...affectedIds]))
       : current.filter((item) => !affectedIds.includes(item)))
+    const nextTasks = result.taskId
+      ? projectTasks.map((task) => task.id === result.taskId ? {
+          ...task,
+          status: (nextApproved ? 'Concluído' : 'Em revisão') as ProjectTask['status'],
+          delivery: (nextApproved ? 'Aprovado' : 'Aguardando aprovação') as ProjectTask['delivery'],
+        } : task)
+      : projectTasks
     if (result.taskId) {
-      setProjectTasks((current) => current.map((task) => task.id === result.taskId ? {
-        ...task,
-        status: nextApproved ? 'Concluído' : 'Em revisão',
-        delivery: nextApproved ? 'Aprovado' : 'Aguardando aprovação',
-      } : task))
+      setProjectTasks(nextTasks)
+    }
+    if (nextApproved) {
+      const activeTasks = nextTasks.filter((task) => (task.status as string) !== 'Inativa')
+      const allTasksDone = activeTasks.length === 0 || activeTasks.every((task) => task.status === 'Concluído')
+      if (allTasksDone) {
+        setAutoSurveyOpen(true)
+      } else {
+        notify('Entrega aprovada! A próxima etapa da stack foi liberada para a equipe.')
+      }
     }
   }
 
@@ -1048,34 +1061,45 @@ export function ProjectDetailPage() {
     })) : []
 
     return (
-      <DesignReviewPage
-        delivery={targetDelivery}
-        versions={siblingVersions}
-        previousDelivery={materials[materialIndex - 1]?.latest}
-        nextDelivery={materials[materialIndex + 1]?.latest}
-        projectFavorite={project.favorite}
-        collectionTitle={targetGroup?.collectionType ? targetGroup.title : undefined}
-        collectionLabel={targetGroup?.collectionType ? collectionTypeLabel(targetGroup.collectionType) : undefined}
-        collectionItems={collectionItems}
-        approvedIds={approved}
-        isApproved={approved.includes(targetDelivery.id)}
-        projectCompleted={projectCompleted}
-        isAlteracao={isTaskInAlteracao}
-        taskStatus={relatedTask?.status}
-        onDeliveryChange={(nextDelivery) => openReview(nextDelivery.id)}
-        notify={notify}
-        onApprovalChange={(nextApproved, feedback, targetId, scope) => handleApprovalChange(targetId || targetDelivery.id, nextApproved, feedback, scope)}
-        onRequestChanges={(targetId, notes) => handleRequestChanges(targetId || targetDelivery.id, notes)}
-        onClose={closeReview}
-        onOpenProjectChat={() => {
-          navigate(projectPath(project.id, 'mensagens'), { replace: true })
-        }}
-        onOpenProjectDesigns={() => {
-          const galleryParams = new URLSearchParams(searchParams)
-          galleryParams.delete('file')
-          navigate({ pathname: projectPath(project.id, 'entregas'), search: galleryParams.toString() }, { replace: true })
-        }}
-      />
+      <>
+        <DesignReviewPage
+          delivery={targetDelivery}
+          versions={siblingVersions}
+          previousDelivery={materials[materialIndex - 1]?.latest}
+          nextDelivery={materials[materialIndex + 1]?.latest}
+          projectFavorite={project.favorite}
+          collectionTitle={targetGroup?.collectionType ? targetGroup.title : undefined}
+          collectionLabel={targetGroup?.collectionType ? collectionTypeLabel(targetGroup.collectionType) : undefined}
+          collectionItems={collectionItems}
+          approvedIds={approved}
+          isApproved={approved.includes(targetDelivery.id)}
+          projectCompleted={projectCompleted}
+          isAlteracao={isTaskInAlteracao}
+          taskStatus={relatedTask?.status}
+          onDeliveryChange={(nextDelivery) => openReview(nextDelivery.id)}
+          notify={notify}
+          onApprovalChange={(nextApproved, feedback, targetId, scope) => handleApprovalChange(targetId || targetDelivery.id, nextApproved, feedback, scope)}
+          onRequestChanges={(targetId, notes) => handleRequestChanges(targetId || targetDelivery.id, notes)}
+          onClose={closeReview}
+          onOpenProjectChat={() => {
+            navigate(projectPath(project.id, 'mensagens'), { replace: true })
+          }}
+          onOpenProjectDesigns={() => {
+            const galleryParams = new URLSearchParams(searchParams)
+            galleryParams.delete('file')
+            navigate({ pathname: projectPath(project.id, 'entregas'), search: galleryParams.toString() }, { replace: true })
+          }}
+        />
+        <ProjectClosureCard
+          projectId={project.id}
+          projectName={project.name}
+          userName={currentUser?.name || 'Você'}
+          externalSurveyOpen={autoSurveyOpen}
+          onExternalSurveyClose={() => setAutoSurveyOpen(false)}
+          surveyOnly
+          onNotify={notify}
+        />
+      </>
     )
   }
 
@@ -1574,6 +1598,8 @@ export function ProjectDetailPage() {
               projectName={project.name}
               userName={currentUser?.name || 'Você'}
               refreshKey={messageList.length}
+              externalSurveyOpen={autoSurveyOpen}
+              onExternalSurveyClose={() => setAutoSurveyOpen(false)}
               onNotify={notify}
               onStatusChange={(nextStatus) => {
                 if (nextStatus === 'confirmed') {
@@ -1784,6 +1810,17 @@ export function ProjectDetailPage() {
         <FilePreviewModal
           file={filePreview}
           onClose={() => setFilePreview(null)}
+        />
+      )}
+      {tab !== 'mensagens' && (
+        <ProjectClosureCard
+          projectId={project.id}
+          projectName={project.name}
+          userName={currentUser?.name || 'Você'}
+          externalSurveyOpen={autoSurveyOpen}
+          onExternalSurveyClose={() => setAutoSurveyOpen(false)}
+          surveyOnly
+          onNotify={notify}
         />
       )}
     </div>
