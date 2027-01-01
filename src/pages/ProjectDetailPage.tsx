@@ -1012,6 +1012,23 @@ export function ProjectDetailPage() {
   })
   const railDesigns = designList.slice(0, 3)
   const extraDesignsCount = Math.max(0, designList.length - 3)
+  const isDocumentDelivery = (d: { fileUrl?: string | null; contentType?: string | null; textContent?: string | null }) => {
+    const ct = String(d.contentType || '').toLowerCase()
+    const url = String(d.fileUrl || '').toLowerCase().split('?')[0]
+    if (!url) return true
+    if (ct.startsWith('text/') || ct === 'application/pdf') return true
+    if (/\.(pdf|docx?|txt|md|rtf)$/i.test(url)) return true
+    return false
+  }
+  const hasOnlyDocuments = designList.length > 0
+    ? designList.every(isDocumentDelivery)
+    : (project.tasksList || []).length > 0 && (project.tasksList || []).every((t) => /copy|roteiro|texto|redac|legenda|traduc|revis[aã]o|naming|slogan/i.test(`${t.team || ''} ${t.title || ''}`))
+  const hasMixedDeliveries = designList.length > 0 && designList.some(isDocumentDelivery) && designList.some((d) => !isDocumentDelivery(d))
+  const deliveriesLabel = hasOnlyDocuments ? 'Documentos' : hasMixedDeliveries ? 'Entregas' : 'Designs'
+  const docSnippet = (html?: string | null) => {
+    if (!html) return ''
+    return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 58)
+  }
   const shortProjectId = (() => {
     const digitsOnly = project.id.replace(/\D/g, '')
     if (/^\d{6}$/.test(project.id)) return project.id
@@ -1275,32 +1292,54 @@ export function ProjectDetailPage() {
       </details>
 
       <details className="page-card project-section-card ss-rail-card" open>
-        <summary>Designs</summary>
+        <summary>{deliveriesLabel}</summary>
         {designList.some((design) => design.fileUrl || design.textContent) && (
-          <div className="project-section-actions"><button type="button" className="ui-icon" aria-label="Baixar todos os designs" title="Baixar todos os designs" disabled={bulkDownload} onClick={() => void downloadProjectDesigns()}><Download size={15} /></button></div>
+          <div className="project-section-actions"><button type="button" className="ui-icon" aria-label={`Baixar todos os ${deliveriesLabel.toLowerCase()}`} title={`Baixar todos os ${deliveriesLabel.toLowerCase()}`} disabled={bulkDownload} onClick={() => void downloadProjectDesigns()}><Download size={15} /></button></div>
         )}
         {designList.length === 0 ? (
           <p className="ss-rail-empty-copy">
-            Os designs aparecem aqui assim que a equipe realizar as entregas.
+            {hasOnlyDocuments
+              ? 'Os documentos aparecem aqui assim que a equipe realizar as entregas.'
+              : 'Os designs aparecem aqui assim que a equipe realizar as entregas.'}
           </p>
         ) : (
           <>
             <div className="ss-rail-designs-grid">
-              {railDesigns.map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  className="ss-rail-design-thumb"
-                  onClick={() => openReview(d.id)}
-                >
-                  {d.fileUrl ? (
-                    <img src={resolveStorageUrl(d.fileUrl)} alt={cleanDecodedText(d.name)} />
-                  ) : (
-                    <span>{d.version || 'Design'}</span>
-                  )}
-                  {d.aiGenerated && <span className="ss-rail-ai-chip"><Sparkles size={10} /> IA</span>}
-                </button>
-              ))}
+              {railDesigns.map((d) => {
+                const isDoc = isDocumentDelivery(d)
+                const previewText = docSnippet(d.textContent)
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className={`ss-rail-design-thumb${isDoc ? ' is-document' : ''}`}
+                    onClick={() => openReview(d.id)}
+                  >
+                    {!isDoc && d.fileUrl ? (
+                      <img src={resolveStorageUrl(d.fileUrl)} alt={cleanDecodedText(d.name)} />
+                    ) : (
+                      <div className="ss-rail-doc-tile">
+                        <span className="ss-rail-doc-tile__icon">
+                          <FileText size={18} strokeWidth={1.8} />
+                        </span>
+                        <strong className="ss-rail-doc-tile__title">
+                          {cleanDecodedText(d.name) || 'Documento'}
+                        </strong>
+                        {previewText ? (
+                          <span className="ss-rail-doc-tile__snippet">{previewText}</span>
+                        ) : (
+                          <span className="ss-rail-doc-tile__lines" aria-hidden="true">
+                            <i />
+                            <i />
+                          </span>
+                        )}
+                        <span className="ss-rail-doc-tile__version">{d.version || 'Versão 1'}</span>
+                      </div>
+                    )}
+                    {d.aiGenerated && <span className="ss-rail-ai-chip"><Sparkles size={10} /> IA</span>}
+                  </button>
+                )
+              })}
               {extraDesignsCount > 0 && (
                 <button
                   type="button"
@@ -1374,7 +1413,7 @@ export function ProjectDetailPage() {
           Chat
         </NavLink>
         <NavLink to={projectPath(project.id, 'entregas')} className={`ss-proj-tab${tab === 'entregas' || tab === 'designs' ? ' is-active' : ''}`}>
-          Designs {designList.length > 0 && <span className="ss-proj-tab__count">{designList.length}</span>}
+          {deliveriesLabel} {designList.length > 0 && <span className="ss-proj-tab__count">{designList.length}</span>}
         </NavLink>
         <button
           type="button"
@@ -1530,7 +1569,7 @@ export function ProjectDetailPage() {
               const deliveryGroupNode = designList.length > 0 ? (
                 <div className="inbox-delivery-group">
                   <div className="inbox-delivery-group__head">
-                    <span>DESIGNS ENTREGUES · VERSÃO {maxVersionNum} · {latestDesigns.length} arquivo(s)</span>
+                    <span>{deliveriesLabel.toUpperCase()} ENTREGUES · VERSÃO {maxVersionNum} · {latestDesigns.length} arquivo(s)</span>
                     {latestDesigns.some((d) => !approved.includes(d.id)) && (
                       <span className="inbox-pending-pill">Ação pendente</span>
                     )}
