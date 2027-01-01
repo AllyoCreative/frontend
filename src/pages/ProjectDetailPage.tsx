@@ -424,21 +424,45 @@ function _CollectionPreview({ materials, imageCollection = false }: { materials:
   </span>
 }
 
+function stripTrailingVersion(title: string) {
+  return title.replace(/\s*\(vers[aã]o\s*\d+\)\s*$/i, '').trim()
+}
+
+function cleanDocumentSnippet(html?: string | null, maxLen = 84) {
+  if (!html) return ''
+  const { plainText } = parseCopyContent(html)
+  const compact = plainText.replace(/\s+/g, ' ').trim()
+  if (!compact) return ''
+  return compact.length > maxLen ? `${compact.slice(0, maxLen).trim()}…` : compact
+}
+
 function DeliveryPreview({ delivery }: { delivery: DesignSummary }) {
   const kind = deliveryKind(delivery)
   const previewUrl = resolveStorageUrl(delivery.thumbnailUrl || delivery.fileUrl)
   const [previewFailed, setPreviewFailed] = useState(false)
   if (kind === 'image' && previewUrl && !previewFailed) return <img src={previewUrl} alt={delivery.name} onError={() => setPreviewFailed(true)} />
   if (kind === 'image') return <span className="project-delivery-file"><ImageIcon size={38} /><strong>Imagem</strong><small>Não foi possível carregar a prévia. Abra a entrega para tentar novamente.</small></span>
-  if (kind === 'copy') {
-    const { plainText: content, wordCount } = parseCopyContent(delivery.textContent)
-    return <span className="project-delivery-copy">
-      <span className="project-delivery-copy__meta"><MessageSquareText size={22} /><small>Copy para aprovação</small></span>
-      <p>{content || 'Abra para revisar o texto desta entrega.'}</p>
-      <small className="project-delivery-copy__hint">{wordCount ? `${wordCount} ${wordCount === 1 ? 'palavra' : 'palavras'} · ` : ''}Abra para comentar trechos</small>
-    </span>
+  if (kind === 'copy' || kind === 'pdf') {
+    const title = stripTrailingVersion(cleanDecodedText(delivery.name) || (kind === 'pdf' ? 'PDF' : 'Documento'))
+    const snippet = kind === 'copy' ? cleanDocumentSnippet(delivery.textContent, 92) : ''
+    return (
+      <div className="ss-doc-card-preview">
+        <span className="ss-rail-doc-tile__icon">
+          <FileText size={18} strokeWidth={1.8} />
+        </span>
+        <strong className="ss-rail-doc-tile__title">{title}</strong>
+        {snippet ? (
+          <span className="ss-rail-doc-tile__snippet">{snippet}</span>
+        ) : (
+          <span className="ss-rail-doc-tile__lines" aria-hidden="true">
+            <i />
+            <i />
+          </span>
+        )}
+        <span className="ss-rail-doc-tile__version">{delivery.version || 'Versão 1'}</span>
+      </div>
+    )
   }
-  if (kind === 'pdf') return <span className="project-delivery-file project-delivery-file--pdf"><FileText size={38} /><strong>PDF</strong><small>Abra para visualizar o documento</small></span>
   if (kind === 'video') return <span className="project-delivery-file project-delivery-file--video"><Play size={38} /><strong>Vídeo</strong><small>Abra para reproduzir</small></span>
   return <span className="project-delivery-file"><FileText size={38} /><strong>Arquivo</strong><small>Prévia indisponível</small></span>
 }
@@ -1025,10 +1049,6 @@ export function ProjectDetailPage() {
     : (project.tasksList || []).length > 0 && (project.tasksList || []).every((t) => /copy|roteiro|texto|redac|legenda|traduc|revis[aã]o|naming|slogan/i.test(`${t.team || ''} ${t.title || ''}`))
   const hasMixedDeliveries = designList.length > 0 && designList.some(isDocumentDelivery) && designList.some((d) => !isDocumentDelivery(d))
   const deliveriesLabel = hasOnlyDocuments ? 'Documentos' : hasMixedDeliveries ? 'Entregas' : 'Designs'
-  const docSnippet = (html?: string | null) => {
-    if (!html) return ''
-    return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 58)
-  }
   const shortProjectId = (() => {
     const digitsOnly = project.id.replace(/\D/g, '')
     if (/^\d{6}$/.test(project.id)) return project.id
@@ -1307,7 +1327,8 @@ export function ProjectDetailPage() {
             <div className="ss-rail-designs-grid">
               {railDesigns.map((d) => {
                 const isDoc = isDocumentDelivery(d)
-                const previewText = docSnippet(d.textContent)
+                const previewText = cleanDocumentSnippet(d.textContent, 64)
+                const cleanTitle = stripTrailingVersion(cleanDecodedText(d.name) || 'Documento')
                 return (
                   <button
                     key={d.id}
@@ -1323,7 +1344,7 @@ export function ProjectDetailPage() {
                           <FileText size={18} strokeWidth={1.8} />
                         </span>
                         <strong className="ss-rail-doc-tile__title">
-                          {cleanDecodedText(d.name) || 'Documento'}
+                          {cleanTitle}
                         </strong>
                         {previewText ? (
                           <span className="ss-rail-doc-tile__snippet">{previewText}</span>
