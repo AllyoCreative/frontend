@@ -374,7 +374,8 @@ export function DesignReviewPage({
   const annotations = savedAnnotations
   const draftAnnotations = annotationHistory.snapshots[annotationHistory.index]
   const pageAnnotations = draftAnnotations.filter((annotation) => annotation.page === (kind === 'pdf' ? pdfPage : 1))
-  const canComment = !projectCompleted && !isAlteracao && !reviewLoading
+  const isEffectivelyApproved = isCollection ? collectionApproved : isApproved
+  const canComment = !projectCompleted && !isAlteracao && !isEffectivelyApproved && !reviewLoading
   const visibleAnnotations = useMemo(() => annotations.filter((annotation) => {
     if (annotation.version !== activeVersion) return false
     if (kind === 'pdf' && annotation.page && annotation.page !== pdfPage) return false
@@ -547,23 +548,6 @@ export function DesignReviewPage({
       setChangesError(err instanceof Error ? err.message : 'Falha ao solicitar alterações')
     } finally {
       setSubmittingChanges(false)
-    }
-  }
-
-  const revokeApproval = async () => {
-    if (projectCompleted) {
-      notify('O projeto foi concluído e não pode mais ser reaberto para alterações')
-      return
-    }
-    if (approvalSubmitting) return
-    setApprovalSubmitting(true)
-    try {
-      await onApprovalChange(false, undefined, currentDelivery.id, isCollection ? 'task' : 'asset')
-      notify('Aprovação removida')
-    } catch (error: unknown) {
-      notify(error instanceof Error ? error.message : 'Não foi possível remover a aprovação')
-    } finally {
-      setApprovalSubmitting(false)
     }
   }
 
@@ -831,7 +815,7 @@ export function DesignReviewPage({
   }
 
   const toggleResolved = async (id: number) => {
-    if (projectCompleted || isAlteracao) return
+    if (projectCompleted || isAlteracao || isEffectivelyApproved) return
     const comment = comments.find((item) => item.id === id)
     if (!comment) return
     try {
@@ -1090,7 +1074,7 @@ export function DesignReviewPage({
 
             </div>
             <div className="file-review-topline-actions">
-              {!isAlteracao && !isApproved && totalFeedbackCount > 0 && (
+              {!isAlteracao && !isEffectivelyApproved && totalFeedbackCount > 0 && (
                 <button
                   type="button"
                   className="review-icon review-approve-action"
@@ -1114,17 +1098,18 @@ export function DesignReviewPage({
               {!isAlteracao && (
                 <button
                   type="button"
-                  className="review-icon review-approve-action"
-                  disabled={approvalSubmitting || projectCompleted || commentSubmitting}
+                  className={`review-icon review-approve-action${isEffectivelyApproved ? ' is-approved-locked' : ''}`}
+                  disabled={isEffectivelyApproved || approvalSubmitting || projectCompleted || commentSubmitting}
+                  style={isEffectivelyApproved ? { cursor: 'default', opacity: 0.9, background: '#e7f4ea', color: '#186a3b' } : undefined}
                   onClick={() => {
-                    if (isCollection ? collectionApproved : isApproved) void revokeApproval()
-                    else void approveDirectly()
+                    if (isEffectivelyApproved) return
+                    void approveDirectly()
                   }}
-                  aria-label={(isCollection ? collectionApproved : isApproved) ? 'Aprovado' : projectCompleted ? 'Revisão encerrada' : isCollection ? `Aprovar ${collectionName}` : 'Marcar como aprovado'}
-                  title={(isCollection ? collectionApproved : isApproved) ? 'Aprovado' : 'Aprovar entrega'}
+                  aria-label={isEffectivelyApproved ? 'Entrega aprovada' : projectCompleted ? 'Revisão encerrada' : isCollection ? `Aprovar ${collectionName}` : 'Marcar como aprovado'}
+                  title={isEffectivelyApproved ? 'Entrega aprovada' : 'Aprovar entrega'}
                 >
                   <CircleCheck size={17} />
-                  <span>{(isCollection ? collectionApproved : isApproved) ? 'Aprovado' : 'Aprovar'}</span>
+                  <span>{isEffectivelyApproved ? 'Aprovado' : 'Aprovar'}</span>
                 </button>
               )}
               {(previousDelivery || nextDelivery) && (
@@ -1151,7 +1136,7 @@ export function DesignReviewPage({
                     <button type="button" onClick={() => { setCommentsOpen((value) => !value); setOpenMenu(null) }}>
                       <PanelRight size={15} /> {commentsOpen ? 'Ocultar comentários' : 'Mostrar comentários'}
                     </button>
-                    {!isAlteracao && !isApproved && totalFeedbackCount > 0 && (
+                    {!isAlteracao && !isEffectivelyApproved && totalFeedbackCount > 0 && (
                       <button type="button" disabled={submittingChanges || projectCompleted || commentSubmitting} onClick={() => { setOpenMenu(null); setChangesConfirmOpen(true) }}>
                         <RotateCcw size={15} /> Enviar para alteração
                       </button>
@@ -1367,7 +1352,11 @@ export function DesignReviewPage({
               <button className="review-icon" type="button" onClick={() => chooseTool('general')} aria-pressed={generalComposerOpen} aria-label={supportsCanvas ? 'Comentário geral' : 'Comentar entrega'} title="Comentar o arquivo"><DesignReviewIcon name="fileComment" /></button>
               {supportsCanvas && <button className="review-icon" type="button" onClick={toggleBrushTools} aria-expanded={brushOpen} aria-pressed={brushOpen} aria-label="Ferramentas de marcação" title="Desenhar e marcar"><DesignReviewIcon name="pencil" /></button>}
             </div>
-          ) : projectCompleted && <div className="file-review-review-closed" role="status"><LockKeyhole size={16} /> Projeto concluído · revisão encerrada</div>}
+          ) : projectCompleted ? (
+            <div className="file-review-review-closed" role="status"><LockKeyhole size={16} /> Projeto concluído · revisão encerrada</div>
+          ) : isEffectivelyApproved ? (
+            <div className="file-review-review-closed" role="status"><LockKeyhole size={16} /> Entrega aprovada</div>
+          ) : null}
         </div>
 
         <aside className="file-review-comments" ref={commentsPanelRef} hidden={!commentsOpen} aria-label="Comentários da entrega">
