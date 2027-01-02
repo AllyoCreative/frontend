@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { ArrowUp, Download, Image as ImageIcon, Loader2, Mic, RefreshCw, Sparkles, FileText } from 'lucide-react'
+import { ArrowUp, Download, Image as ImageIcon, Loader2, Mic, Plus, RefreshCw, Sparkles, FileText, ShieldCheck } from 'lucide-react'
 import { api } from '../services/api'
 import { useApp } from '../AppContext'
 import { useSpeechToText } from './briefStudio/useSpeechToText'
+import { BrandModelModal, type BrandModelSummary } from './BrandModelModal'
 
 type AspectRatio = '1:1' | '4:5' | '9:16' | '16:9'
 
@@ -11,7 +12,8 @@ interface AssetMessage {
   role: 'user' | 'assistant'
   text: string
   imageUrl?: string
-  brandName?: string | null
+  brandModelName?: string
+  referencesUsed?: number
   aspectRatio?: string
   loading?: boolean
   error?: string
@@ -24,7 +26,7 @@ const RATIOS: Array<{ value: AspectRatio; label: string }> = [
   { value: '16:9', label: '16:9 Banner' },
 ]
 
-const STYLES = ['Fotografia comercial', 'Editorial minimalista', 'Produto 3D / Estúdio', 'Ilustração moderna']
+const STYLES = ['Fiel ao Brand Model', 'Fotografia comercial', 'Editorial minimalista', 'Produto 3D / Estúdio', 'Ilustração']
 
 export function CreateAssetView({
   initialPrompt,
@@ -35,8 +37,11 @@ export function CreateAssetView({
   renderLeadingControls?: () => React.ReactNode
   onStartBriefFromAsset: (prompt: string) => void
 }) {
-  const { brands, notify } = useApp()
-  const [selectedBrandId, setSelectedBrandId] = useState<string>(() => brands[0]?.id || '')
+  const { notify } = useApp()
+  const [models, setModels] = useState<BrandModelSummary[]>([])
+  const [loadingModels, setLoadingModels] = useState(true)
+  const [selectedModelId, setSelectedModelId] = useState<string>('')
+  const [modalOpen, setModalOpen] = useState(false)
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('1:1')
   const [style, setStyle] = useState<string>(STYLES[0])
   const [draft, setDraft] = useState('')
@@ -51,30 +56,58 @@ export function CreateAssetView({
   })
 
   useEffect(() => {
-    if (!selectedBrandId && brands[0]?.id) setSelectedBrandId(brands[0].id)
-  }, [brands, selectedBrandId])
+    let active = true
+    setLoadingModels(true)
+    api.getBrandModels()
+      .then((res) => {
+        if (!active) return
+        const list = res.models || []
+        setModels(list)
+        if (list[0]?.id) setSelectedModelId(list[0].id)
+      })
+      .catch(() => {
+        if (active) setModels([])
+      })
+      .finally(() => {
+        if (active) setLoadingModels(false)
+      })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages.length, busy])
 
-  const runGeneration = async (rawPrompt: string) => {
+  const selectedModel = models.find((m) => m.id === selectedModelId) || models[0] || null
+
+  const runGeneration = async (rawPrompt: string, explicitModelId?: string) => {
     const cleanPrompt = rawPrompt.replace(/^\[Criar ativo\]\s*/i, '').trim()
+    const targetModelId = explicitModelId || selectedModel?.id
     if (!cleanPrompt || busy) return
+    if (!targetModelId) {
+      setModalOpen(true)
+      return
+    }
+    const targetModel = models.find((m) => m.id === targetModelId) || selectedModel
     setBusy(true)
     const userMsgId = `u-${Date.now()}`
     const botMsgId = `a-${Date.now() + 1}`
     setMessages((curr) => [
       ...curr,
       { id: userMsgId, role: 'user', text: cleanPrompt },
-      { id: botMsgId, role: 'assistant', text: 'Gerando imagem alinhada ao seu Brand Kit...', loading: true },
+      {
+        id: botMsgId,
+        role: 'assistant',
+        text: `Gerando imagem com o Brand Model "${targetModel?.name || 'da marca'}"...`,
+        loading: true,
+      },
     ])
     try {
       const res = await api.generateBrandAsset({
         prompt: cleanPrompt,
-        brandId: selectedBrandId || undefined,
+        brandModelId: targetModelId,
         aspectRatio,
-        style,
+        style: style === STYLES[0] ? undefined : style,
       })
       setMessages((curr) =>
         curr.map((m) =>
@@ -84,7 +117,8 @@ export function CreateAssetView({
                 loading: false,
                 text: res.caption,
                 imageUrl: res.imageUrl,
-                brandName: res.brandName,
+                brandModelName: res.brandModelName,
+                referencesUsed: res.referencesUsed,
                 aspectRatio: res.aspectRatio,
               }
             : m,
@@ -104,19 +138,27 @@ export function CreateAssetView({
     }
   }
 
+  // Só dispara geração automática inicial SE já houver um Brand Model configurado
   useEffect(() => {
-    if (initializedRef.current) return
+    if (loadingModels || initializedRef.current) return
     const cleaned = (initialPrompt || '').replace(/^\[Criar ativo\]\s*/i, '').trim()
-    if (cleaned) {
-      initializedRef.current = true
-      void runGeneration(cleaned)
+    if (!cleaned) return
+    initializedRef.current = true
+    if (selectedModel?.id) {
+      void runGeneration(cleaned, selectedModel.id)
+    } else {
+      setDraft(cleaned)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialPrompt])
+  }, [loadingModels, initialPrompt, selectedModel?.id])
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
     if (!draft.trim() || busy) return
+    if (!selectedModel?.id) {
+      setModalOpen(true)
+      return
+    }
     const text = draft.trim()
     setDraft('')
     void runGeneration(text)
@@ -152,268 +194,329 @@ export function CreateAssetView({
             <ImageIcon size={13} /> Criar ativo
           </span>
           <strong style={{ fontSize: 13.5, fontWeight: 500, color: '#1b1d1f' }}>
-            Imagens alinhadas à marca
+            Geração via Brand Model
           </strong>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {brands.length > 0 && (
+          {models.length > 0 && (
             <select
-              value={selectedBrandId}
-              onChange={(e) => setSelectedBrandId(e.target.value)}
-              aria-label="Brand Kit"
+              value={selectedModel?.id || ''}
+              onChange={(e) => setSelectedModelId(e.target.value)}
+              aria-label="Brand Model"
               style={{
                 height: 32,
                 padding: '0 10px',
                 borderRadius: 999,
-                border: '1px solid #e2e5df',
-                background: '#fff',
+                border: '1px solid #c9d8b6',
+                background: '#f6f9f0',
                 fontSize: 12,
-                fontWeight: 500,
-                color: '#1b1d1f',
+                fontWeight: 600,
+                color: '#2b471b',
               }}
             >
-              {brands.map((b) => (
-                <option key={b.id} value={b.id}>
-                  Brand Kit: {b.name}
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  Brand Model: {m.name} ({m.images.length} refs)
                 </option>
               ))}
             </select>
           )}
-          <select
-            value={aspectRatio}
-            onChange={(e) => setAspectRatio(e.target.value as AspectRatio)}
-            aria-label="Proporção"
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
             style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
               height: 32,
-              padding: '0 10px',
+              padding: '0 11px',
               borderRadius: 999,
-              border: '1px solid #e2e5df',
+              border: '1px solid #dfe3da',
               background: '#fff',
               fontSize: 12,
-              fontWeight: 500,
+              fontWeight: 600,
               color: '#1b1d1f',
+              cursor: 'pointer',
             }}
           >
-            {RATIOS.map((r) => (
-              <option key={r.value} value={r.value}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={style}
-            onChange={(e) => setStyle(e.target.value)}
-            aria-label="Estilo visual"
-            style={{
-              height: 32,
-              padding: '0 10px',
-              borderRadius: 999,
-              border: '1px solid #e2e5df',
-              background: '#fff',
-              fontSize: 12,
-              fontWeight: 500,
-              color: '#1b1d1f',
-            }}
-          >
-            {STYLES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+            <Plus size={13} /> Novo Brand Model
+          </button>
+          {models.length > 0 && (
+            <>
+              <select
+                value={aspectRatio}
+                onChange={(e) => setAspectRatio(e.target.value as AspectRatio)}
+                aria-label="Proporção"
+                style={{
+                  height: 32,
+                  padding: '0 10px',
+                  borderRadius: 999,
+                  border: '1px solid #e2e5df',
+                  background: '#fff',
+                  fontSize: 12,
+                  fontWeight: 500,
+                  color: '#1b1d1f',
+                }}
+              >
+                {RATIOS.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={style}
+                onChange={(e) => setStyle(e.target.value)}
+                aria-label="Estilo visual"
+                style={{
+                  height: 32,
+                  padding: '0 10px',
+                  borderRadius: 999,
+                  border: '1px solid #e2e5df',
+                  background: '#fff',
+                  fontSize: 12,
+                  fontWeight: 500,
+                  color: '#1b1d1f',
+                }}
+              >
+                {STYLES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
         </div>
       </header>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '24px 20px' }}>
         <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {messages.length === 0 && (
-            <div style={{ textAlign: 'center', padding: '56px 16px' }}>
+          {loadingModels ? (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '64px 16px', fontSize: 13, color: '#6b726d' }}>
+              <Loader2 size={16} className="animate-spin" />
+              <span>Verificando Brand Models disponíveis para esta conta...</span>
+            </div>
+          ) : models.length === 0 ? (
+            <div
+              style={{
+                marginTop: 28,
+                borderRadius: 18,
+                border: '1px solid #e4e7e0',
+                background: '#fafbf8',
+                padding: '36px 28px',
+                textAlign: 'center',
+              }}
+            >
               <span
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  width: 44,
-                  height: 44,
+                  width: 46,
+                  height: 46,
                   borderRadius: 14,
                   background: '#edf5e4',
                   color: '#3f6a29',
                   marginBottom: 14,
                 }}
               >
-                <Sparkles size={20} />
+                <ShieldCheck size={22} />
               </span>
-              <h2 style={{ fontSize: 20, fontWeight: 500, margin: '0 0 8px', color: '#1b1d1f' }}>
-                Crie imagens alinhadas ao seu Brand Kit
+              <h2 style={{ fontSize: 19, fontWeight: 600, margin: '0 0 8px', color: '#1b1d1f' }}>
+                Nenhum Brand Model disponível nesta conta ainda
               </h2>
-              <p style={{ fontSize: 13.5, color: '#6b726d', margin: 0, maxWidth: 480, marginInline: 'auto', lineHeight: 1.5 }}>
-                Descreva a cena, produto ou campanha. A IA aplica automaticamente a paleta, o posicionamento e a direção visual da sua marca.
+              <p style={{ fontSize: 13.5, color: '#5d6560', margin: '0 auto 20px', maxWidth: 500, lineHeight: 1.55 }}>
+                Para gerar imagens fiéis à marca sem risco de descaracterização, crie primeiro um <strong>Brand Model</strong> com 3 a 20 imagens consistentes (fotografia, produto ou estilo visual próprio).
               </p>
-            </div>
-          )}
-
-          {messages.map((msg, index) => (
-            <div
-              key={msg.id}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start',
-                gap: 8,
-              }}
-            >
-              {msg.role === 'user' ? (
-                <div
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(true)}
                   style={{
-                    maxWidth: '78%',
-                    padding: '10px 16px',
-                    borderRadius: '18px 18px 4px 18px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    height: 40,
+                    padding: '0 20px',
+                    borderRadius: 999,
+                    border: 0,
                     background: '#1c3227',
                     color: '#fff',
-                    fontSize: 13.5,
-                    lineHeight: 1.45,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: 'pointer',
                   }}
                 >
-                  {msg.text}
+                  <Sparkles size={15} /> Criar Brand Model agora
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {messages.length === 0 && selectedModel && (
+                <div style={{ textAlign: 'center', padding: '44px 16px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: 6, marginBottom: 16 }}>
+                    {selectedModel.images.slice(0, 5).map((img, i) => (
+                      img.url ? (
+                        <img
+                          key={i}
+                          src={img.url}
+                          alt={img.name}
+                          style={{ width: 48, height: 48, borderRadius: 10, objectFit: 'cover', border: '1px solid #e4e7e0' }}
+                        />
+                      ) : null
+                    ))}
+                  </div>
+                  <h2 style={{ fontSize: 19, fontWeight: 500, margin: '0 0 6px', color: '#1b1d1f' }}>
+                    Brand Model ativo: {selectedModel.name}
+                  </h2>
+                  <p style={{ fontSize: 13, color: '#6b726d', margin: 0, maxWidth: 480, marginInline: 'auto', lineHeight: 1.5 }}>
+                    Descreva abaixo a cena ou ativo que você precisa. A IA vai seguir fielmente as {selectedModel.images.length} referências visuais deste modelo.
+                  </p>
                 </div>
-              ) : (
-                <div style={{ width: '100%', maxWidth: 520 }}>
-                  {msg.loading ? (
+              )}
+
+              {messages.map((msg, index) => (
+                <div
+                  key={msg.id}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start',
+                    gap: 8,
+                  }}
+                >
+                  {msg.role === 'user' ? (
                     <div
                       style={{
-                        borderRadius: 16,
-                        border: '1px solid #e6e8e3',
-                        background: '#f7f8f5',
-                        padding: 18,
+                        maxWidth: '78%',
+                        padding: '10px 16px',
+                        borderRadius: '18px 18px 4px 18px',
+                        background: '#1c3227',
+                        color: '#fff',
+                        fontSize: 13.5,
+                        lineHeight: 1.45,
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: '#3b4a3e', marginBottom: 12 }}>
-                        <Loader2 size={15} className="animate-spin" />
-                        <span>{msg.text}</span>
-                      </div>
-                      <div
-                        style={{
-                          width: '100%',
-                          aspectRatio: aspectRatio.replace(':', ' / '),
-                          maxHeight: 340,
-                          borderRadius: 12,
-                          background: 'linear-gradient(90deg, #eceee9 25%, #f4f6f1 50%, #eceee9 75%)',
-                        }}
-                      />
-                    </div>
-                  ) : msg.error ? (
-                    <div
-                      style={{
-                        borderRadius: 14,
-                        border: '1px solid #f5d0d0',
-                        background: '#fef5f5',
-                        color: '#9b2c2c',
-                        padding: '12px 14px',
-                        fontSize: 13,
-                      }}
-                    >
-                      {msg.error}
+                      {msg.text}
                     </div>
                   ) : (
-                    <div
-                      style={{
-                        borderRadius: 16,
-                        border: '1px solid #e6e8e3',
-                        background: '#fff',
-                        overflow: 'hidden',
-                        boxShadow: '0 6px 20px rgba(15, 23, 42, 0.05)',
-                      }}
-                    >
-                      {msg.imageUrl && (
-                        <img
-                          src={msg.imageUrl}
-                          alt={msg.text}
-                          style={{ display: 'block', width: '100%', maxHeight: 460, objectFit: 'contain', background: '#f5f6f3' }}
-                        />
-                      )}
-                      <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <p style={{ margin: 0, fontSize: 12.5, color: '#555d57', lineHeight: 1.45 }}>{msg.text}</p>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                          {msg.imageUrl && (
-                            <button
-                              type="button"
-                              onClick={() => downloadImage(msg.imageUrl!, index)}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                height: 32,
-                                padding: '0 12px',
-                                borderRadius: 999,
-                                border: '1px solid #dfe3da',
-                                background: '#fff',
-                                fontSize: 12,
-                                fontWeight: 600,
-                                color: '#1b1d1f',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <Download size={13} /> Baixar
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              const prevUser = [...messages].slice(0, index).reverse().find((m) => m.role === 'user')
-                              if (prevUser) void runGeneration(`${prevUser.text} (nova variação visual)`)
-                            }}
+                    <div style={{ width: '100%', maxWidth: 520 }}>
+                      {msg.loading ? (
+                        <div style={{ borderRadius: 16, border: '1px solid #e6e8e3', background: '#f7f8f5', padding: 18 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: '#3b4a3e', marginBottom: 12 }}>
+                            <Loader2 size={15} className="animate-spin" />
+                            <span>{msg.text}</span>
+                          </div>
+                          <div
                             style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              height: 32,
-                              padding: '0 12px',
-                              borderRadius: 999,
-                              border: '1px solid #dfe3da',
-                              background: '#fff',
-                              fontSize: 12,
-                              fontWeight: 600,
-                              color: '#1b1d1f',
-                              cursor: 'pointer',
+                              width: '100%',
+                              aspectRatio: aspectRatio.replace(':', ' / '),
+                              maxHeight: 340,
+                              borderRadius: 12,
+                              background: 'linear-gradient(90deg, #eceee9 25%, #f4f6f1 50%, #eceee9 75%)',
                             }}
-                          >
-                            <RefreshCw size={13} /> Gerar variação
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const prevUser = [...messages].slice(0, index).reverse().find((m) => m.role === 'user')
-                              onStartBriefFromAsset(
-                                `Criar campanha / peças baseadas na imagem gerada: ${prevUser?.text || msg.text}`,
-                              )
-                            }}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              height: 32,
-                              padding: '0 12px',
-                              borderRadius: 999,
-                              border: 0,
-                              background: '#1c3227',
-                              fontSize: 12,
-                              fontWeight: 600,
-                              color: '#fff',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <FileText size={13} /> Transformar em briefing
-                          </button>
+                          />
                         </div>
-                      </div>
+                      ) : msg.error ? (
+                        <div style={{ borderRadius: 14, border: '1px solid #f5d0d0', background: '#fef5f5', color: '#9b2c2c', padding: '12px 14px', fontSize: 13 }}>
+                          {msg.error}
+                        </div>
+                      ) : (
+                        <div style={{ borderRadius: 16, border: '1px solid #e6e8e3', background: '#fff', overflow: 'hidden', boxShadow: '0 6px 20px rgba(15, 23, 42, 0.05)' }}>
+                          {msg.imageUrl && (
+                            <img
+                              src={msg.imageUrl}
+                              alt={msg.text}
+                              style={{ display: 'block', width: '100%', maxHeight: 460, objectFit: 'contain', background: '#f5f6f3' }}
+                            />
+                          )}
+                          <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            <p style={{ margin: 0, fontSize: 12.5, color: '#555d57', lineHeight: 1.45 }}>{msg.text}</p>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                              {msg.imageUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => downloadImage(msg.imageUrl!, index)}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    height: 32,
+                                    padding: '0 12px',
+                                    borderRadius: 999,
+                                    border: '1px solid #dfe3da',
+                                    background: '#fff',
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    color: '#1b1d1f',
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  <Download size={13} /> Baixar
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  const prevUser = [...messages].slice(0, index).reverse().find((m) => m.role === 'user')
+                                  if (prevUser) void runGeneration(`${prevUser.text} (nova variação visual)`)
+                                }}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  height: 32,
+                                  padding: '0 12px',
+                                  borderRadius: 999,
+                                  border: '1px solid #dfe3da',
+                                  background: '#fff',
+                                  fontSize: 12,
+                                  fontWeight: 600,
+                                  color: '#1b1d1f',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <RefreshCw size={13} /> Gerar variação
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const prevUser = [...messages].slice(0, index).reverse().find((m) => m.role === 'user')
+                                  onStartBriefFromAsset(
+                                    `Criar campanha / peças baseadas na imagem gerada: ${prevUser?.text || msg.text}`,
+                                  )
+                                }}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  height: 32,
+                                  padding: '0 12px',
+                                  borderRadius: 999,
+                                  border: 0,
+                                  background: '#1c3227',
+                                  fontSize: 12,
+                                  fontWeight: 600,
+                                  color: '#fff',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <FileText size={13} /> Transformar em briefing
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
-              )}
-            </div>
-          ))}
+              ))}
+            </>
+          )}
           <div ref={endRef} />
         </div>
       </div>
@@ -431,16 +534,22 @@ export function CreateAssetView({
             borderRadius: 999,
             border: '1px solid #e1e4de',
             background: '#fff',
+            opacity: !selectedModel ? 0.65 : 1,
             boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)',
           }}
         >
           <input
             value={draft}
+            disabled={!selectedModel}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Descreva a imagem ou peça ajustes (cores, cenário, estilo)..."
+            placeholder={
+              selectedModel
+                ? `Descreva a imagem para gerar com "${selectedModel.name}"...`
+                : 'Crie um Brand Model primeiro para liberar a geração de imagens...'
+            }
             style={{ flex: 1, border: 0, outline: 'none', fontSize: 13.5, background: 'transparent', color: '#1b1d1f' }}
           />
-          {voice.isSupported && (
+          {voice.isSupported && selectedModel && (
             <button
               type="button"
               onClick={voice.toggleListening}
@@ -463,25 +572,39 @@ export function CreateAssetView({
           )}
           <button
             type="submit"
-            disabled={!draft.trim() || busy}
+            disabled={!selectedModel || !draft.trim() || busy}
             aria-label="Gerar imagem"
             style={{
               width: 34,
               height: 34,
               borderRadius: '50%',
               border: 0,
-              background: !draft.trim() || busy ? '#d5d9d2' : '#1c3227',
+              background: !selectedModel || !draft.trim() || busy ? '#d5d9d2' : '#1c3227',
               color: '#fff',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              cursor: !draft.trim() || busy ? 'not-allowed' : 'pointer',
+              cursor: !selectedModel || !draft.trim() || busy ? 'not-allowed' : 'pointer',
             }}
           >
             {busy ? <Loader2 size={15} className="animate-spin" /> : <ArrowUp size={16} />}
           </button>
         </form>
       </div>
+
+      <BrandModelModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onCreated={(created) => {
+          setModels((curr) => [created, ...curr])
+          setSelectedModelId(created.id)
+          if (draft.trim()) {
+            const pendingPrompt = draft.trim()
+            setDraft('')
+            void runGeneration(pendingPrompt, created.id)
+          }
+        }}
+      />
     </div>
   )
 }

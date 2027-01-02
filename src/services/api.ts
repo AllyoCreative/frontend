@@ -1468,9 +1468,46 @@ export const api = {
       method: 'DELETE',
     })
   },
+  async getBrandModels() {
+    return request<{
+      models: Array<{
+        id: string
+        name: string
+        instructions: string
+        brandId: string | null
+        brandName: string | null
+        images: Array<{ fileKey: string | null; name: string; url: string | null }>
+        createdAt: string
+      }>
+    }>('/brand-kit/brand-models')
+  },
+  async createBrandModel(data: {
+    name: string
+    instructions?: string
+    brandId?: string | null
+    images: Array<{ fileKey?: string | null; fileUrl?: string | null; name?: string | null }>
+  }) {
+    return request<{
+      id: string
+      name: string
+      instructions: string
+      brandId: string | null
+      brandName: string | null
+      images: Array<{ fileKey: string | null; name: string; url: string | null }>
+      createdAt: string
+    }>('/brand-kit/brand-models', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  async deleteBrandModel(id: string) {
+    return request<{ ok: boolean; id: string }>(`/brand-kit/brand-models/${id}`, {
+      method: 'DELETE',
+    })
+  },
   async generateBrandAsset(data: {
     prompt: string
-    brandId?: string
+    brandModelId: string
     aspectRatio?: '1:1' | '4:5' | '9:16' | '16:9'
     style?: string
   }) {
@@ -1478,6 +1515,8 @@ export const api = {
       imageUrl: string
       mimeType: string
       brandName: string | null
+      brandModelName: string
+      referencesUsed: number
       aspectRatio: string
       caption: string
     }>('/inbox/generate-asset', {

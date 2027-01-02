@@ -35,6 +35,7 @@ import {
   X,
 } from 'lucide-react'
 import { FilePreviewModal, type PreviewableFile } from '../components/FilePreviewModal'
+import { BrandModelModal, type BrandModelSummary } from '../components/BrandModelModal'
 import { DashedFolderSvg } from '../components/SupersideIcons'
 import { useApp } from '../AppContext'
 import { designFavoriteKey, readDesignFavorite } from '../utils/designFavorites'
@@ -272,6 +273,27 @@ export function LibraryPage() {
   const [brandFolders, setBrandFolders] = useState<BrandKitFolder[]>([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
+  const [brandModels, setBrandModels] = useState<BrandModelSummary[]>([])
+  const [brandModelModalOpen, setBrandModelModalOpen] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    api.getBrandModels()
+      .then((res) => { if (active) setBrandModels(res.models || []) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
+
+  const handleDeleteBrandModel = async (model: BrandModelSummary) => {
+    if (!window.confirm(`Excluir o Brand Model "${model.name}"?`)) return
+    try {
+      await api.deleteBrandModel(model.id)
+      setBrandModels((curr) => curr.filter((m) => m.id !== model.id))
+      notify(`Brand Model "${model.name}" excluído.`)
+    } catch {
+      notify('Não foi possível excluir o Brand Model.')
+    }
+  }
   const [previewItem, setPreviewItem] = useState<PreviewableFile | null>(null)
   const [favoriteTick, setFavoriteTick] = useState(0)
   const [refreshTick, setRefreshTick] = useState(0)
@@ -1059,6 +1081,15 @@ export function LibraryPage() {
                       type="button"
                       onClick={() => {
                         setNewMenuOpen(false)
+                        setBrandModelModalOpen(true)
+                      }}
+                    >
+                      <Sparkles size={14} /> Criar Brand Model
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewMenuOpen(false)
                         uploadInputRef.current?.click()
                       }}
                     >
@@ -1647,6 +1678,73 @@ export function LibraryPage() {
           </form>
         </div>
       )}
+
+      {brandModels.length > 0 && (
+        <div
+          style={{
+            position: 'fixed',
+            right: 84,
+            bottom: 20,
+            zIndex: 35,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '6px 10px 6px 12px',
+            borderRadius: 999,
+            border: '1px solid #d7e1ca',
+            background: '#f8fbf2',
+            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.1)',
+            fontSize: 12,
+            color: '#253b1b',
+          }}
+        >
+          <Sparkles size={13} />
+          <strong>{brandModels.length} Brand {brandModels.length === 1 ? 'Model' : 'Models'}</strong>
+          <button
+            type="button"
+            onClick={() => navigate('/inbox?mode=create-asset')}
+            style={{
+              height: 26,
+              padding: '0 10px',
+              borderRadius: 999,
+              border: 0,
+              background: '#1c3227',
+              color: '#fff',
+              fontSize: 11.5,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Gerar imagens
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleDeleteBrandModel(brandModels[0])}
+            title={`Excluir ${brandModels[0].name}`}
+            aria-label={`Excluir ${brandModels[0].name}`}
+            style={{
+              width: 24,
+              height: 24,
+              borderRadius: '50%',
+              border: 0,
+              background: 'transparent',
+              color: '#7a8478',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+            }}
+          >
+            <Trash2 size={12} />
+          </button>
+        </div>
+      )}
+
+      <BrandModelModal
+        open={brandModelModalOpen}
+        onClose={() => setBrandModelModalOpen(false)}
+        onCreated={(created) => setBrandModels((curr) => [created, ...curr])}
+      />
 
       {previewItem && (
         <FilePreviewModal file={previewItem} onClose={() => setPreviewItem(null)} />
