@@ -2056,7 +2056,13 @@
   text-decoration: none;
 }
 
+.side-link > svg {
+  flex-shrink: 0;
+}
+
 .side-link span {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2064,6 +2070,7 @@
 
 .side-link small {
   margin-left: auto;
+  flex-shrink: 0;
   color: #787b78;
   font-size: 11px;
 }
