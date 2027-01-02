@@ -385,10 +385,21 @@ export function InboxPage() {
     []
   )
 
-  const accountTeamThread = useMemo(
-    () => items.find((i) => i.sourceType === 'thread' && i.title.toLowerCase() === 'equipe da conta') || null,
-    [items]
+  const isAccountTeamThread = useCallback(
+    (item: InboxConversationItem) =>
+      item.sourceType === 'thread' &&
+      ['equipe allyo', 'equipe da conta'].includes(item.title.trim().toLowerCase()),
+    []
   )
+
+  const accountTeamThread = useMemo(() => {
+    const matches = items.filter(isAccountTeamThread)
+    if (matches.length === 0) return null
+    return (
+      matches.find((i) => i.title.trim().toLowerCase() === 'equipe allyo') ||
+      matches[0]
+    )
+  }, [items, isAccountTeamThread])
 
   const isItemNeedsInput = useCallback(
     (item: InboxConversationItem) => item.sourceType === 'project' && item.status === 'Em revisão',
@@ -402,12 +413,12 @@ export function InboxPage() {
 
   const visibleSidebarItems = useMemo(() => {
     return items.filter((item) => {
-      if (item.sourceType === 'thread' && item.title.toLowerCase() === 'equipe da conta') return false
+      if (isAccountTeamThread(item)) return false
       if (!showFinishedProjects && item.sourceType === 'project' && item.status === 'Concluído') return false
       if (needsInputOnly && !isItemNeedsInput(item)) return false
       return true
     })
-  }, [items, showFinishedProjects, needsInputOnly, isItemNeedsInput])
+  }, [items, showFinishedProjects, needsInputOnly, isItemNeedsInput, isAccountTeamThread])
 
   const needsInputSidebarItems = useMemo(
     () => visibleSidebarItems.filter((item) => isItemNeedsInput(item)),
@@ -503,10 +514,13 @@ export function InboxPage() {
     try {
       if (accountTeamThread?.threadId) {
         const created = await api.sendInboxThreadMessage(accountTeamThread.threadId, { text })
-        setMessages((curr) => [...curr, created])
+        setMessages((curr) => curr.some((m) => m.id === created.id) ? curr : [...curr, created])
+        setSelectedId(accountTeamThread.id)
+        setInboxMode('conversation')
       } else {
         const thread = await api.createInboxThread({ title: 'Equipe da conta', kind: 'account', initialMessage: text })
         setSelectedId(`thread:${thread.id}`)
+        setInboxMode('conversation')
         await loadInbox()
       }
       setAccountTeamDraft('')
@@ -642,15 +656,22 @@ export function InboxPage() {
 
           <button
             type="button"
-            className={`side-link${inboxMode === 'account_team' ? ' is-active' : ''}`}
+            className={`side-link${(inboxMode === 'account_team' || (inboxMode === 'conversation' && selectedItem && isAccountTeamThread(selectedItem))) ? ' is-active' : ''}`}
             onClick={() => {
               setActiveBrief(null)
-              setInboxMode('account_team')
-              if (accountTeamThread) setSelectedId(accountTeamThread.id)
+              if (accountTeamThread) {
+                setSelectedId(accountTeamThread.id)
+                setInboxMode('conversation')
+              } else {
+                setInboxMode('account_team')
+              }
             }}
           >
             <Users size={15} strokeWidth={1.7} />
             <span>Equipe da conta</span>
+            {accountTeamThread && accountTeamThread.unreadCount > 0 && (
+              <small>{accountTeamThread.unreadCount}</small>
+            )}
           </button>
 
           {needsInputSidebarItems.length > 0 && (
@@ -1152,7 +1173,9 @@ export function InboxPage() {
                       Inbox
                     </button>
                     <span aria-hidden="true">›</span>
-                    <strong style={{ fontSize: 13.5, fontWeight: 500, color: '#1b1d1f' }}>{selectedItem.title}</strong>
+                    <strong style={{ fontSize: 13.5, fontWeight: 500, color: '#1b1d1f' }}>
+                      {isAccountTeamThread(selectedItem) ? 'Equipe da conta' : selectedItem.title}
+                    </strong>
                     {selectedItem.subtitle && <span className="ui-badge">{selectedItem.subtitle}</span>}
                   </div>
                 )}
