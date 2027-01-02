@@ -470,12 +470,38 @@ export function HomePage() {
     stopListening()
     setMentionMatch(null)
     setOpenPopover(null)
+    const normalizedMode = (composerMode || '').toLowerCase()
+    const isCreateAssetMode =
+      normalizedMode === 'criar ativo'
+      || /\bgerar\s+imagens?\b.*\bmarca\b/i.test(targetPrompt)
+    const isReportMode =
+      normalizedMode === 'gerar relatório'
+      || /\banalisar\s+performance\b/i.test(targetPrompt)
+    const isInsightsMode =
+      normalizedMode === 'insights'
+      || /\bpesquisar\s+refer[eê]ncias\b/i.test(targetPrompt)
+
+    if (isReportMode) {
+      navigate('/performance')
+      return
+    }
+    if (isInsightsMode) {
+      navigate('/inspiracao')
+      return
+    }
+
     setIsLaunchingStudio(true)
-    setLaunchStatusText('Interpretando sua solicitação...')
-    window.setTimeout(() => setLaunchStatusText('Abrindo o Allyo Brief Studio...'), 320)
+    setLaunchStatusText(isCreateAssetMode ? 'Preparando estúdio de criação de ativos...' : 'Interpretando sua solicitação...')
+    window.setTimeout(() => {
+      setLaunchStatusText(isCreateAssetMode ? 'Conectando ao Brand Kit...' : 'Abrindo o Allyo Brief Studio...')
+    }, 320)
     window.setTimeout(() => {
       setIsLaunchingStudio(false)
-      const modePrefix = composerMode ? `[${composerMode}] ` : ''
+      if (isCreateAssetMode) {
+        navigate(`/inbox?mode=create-asset&assetPrompt=${encodeURIComponent(targetPrompt)}`)
+        return
+      }
+      const modePrefix = composerMode && normalizedMode !== 'elaborar briefing' ? `[${composerMode}] ` : ''
       const filesSuffix = attachedFileNames.length > 0 ? ` (Anexos: ${attachedFileNames.join(', ')})` : ''
       const composed = `${modePrefix}${targetPrompt}${filesSuffix}`
       navigate(`/inbox?briefPrompt=${encodeURIComponent(composed)}`)

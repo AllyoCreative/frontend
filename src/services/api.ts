@@ -1468,6 +1468,23 @@ export const api = {
       method: 'DELETE',
     })
   },
+  async generateBrandAsset(data: {
+    prompt: string
+    brandId?: string
+    aspectRatio?: '1:1' | '4:5' | '9:16' | '16:9'
+    style?: string
+  }) {
+    return request<{
+      imageUrl: string
+      mimeType: string
+      brandName: string | null
+      aspectRatio: string
+      caption: string
+    }>('/inbox/generate-asset', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
 
   async markInboxProjectRead(projectId: string) {
     return request<{ id: string; unread: number }>(`/inbox/projects/${projectId}/read`, {

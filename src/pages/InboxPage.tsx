@@ -35,6 +35,7 @@ import { LoopReportFullscreen, LoopReportMessage, extractLoopReport } from '../c
 import { ProjectInvite } from '../components/ProjectControls'
 import { ProjectClosureCard } from '../components/ProjectClosureFlow'
 import { ChannelAvatarStack, type ChannelParticipant } from '../components/ChannelAvatarStack'
+import { CreateAssetView } from '../components/CreateAssetView'
 import { formatRoleLabel } from '../utils/roleLabels'
 import { useSpeechToText } from '../components/briefStudio/useSpeechToText'
 import { projectPath } from '../utils/projectSlug'
@@ -61,7 +62,8 @@ export function InboxPage() {
   }, [sidebarCollapsed])
   const [activeBrief, setActiveBrief] = useState<{ threadKey: string; prompt: string; family?: string | null; serviceName?: string | null } | null>(null)
   const briefInitRef = useRef<string>('')
-  const [inboxMode, setInboxMode] = useState<'conversation' | 'new' | 'account_team'>('conversation')
+  const [inboxMode, setInboxMode] = useState<'conversation' | 'new' | 'account_team' | 'create_asset'>('conversation')
+  const [createAssetPrompt, setCreateAssetPrompt] = useState('')
   const [newConvPrompt, setNewConvPrompt] = useState('')
   const [newConvPanel, setNewConvPanel] = useState<'add' | 'sources' | 'create' | 'brief' | 'analyze' | null>(null)
   const [briefPage, setBriefPage] = useState(0)
@@ -110,6 +112,14 @@ export function InboxPage() {
   const activeApiFilter = dropdownFilter !== 'all' ? dropdownFilter : tab
 
   useEffect(() => {
+    if (searchParams.get('mode') === 'create-asset') {
+      const assetPrompt = searchParams.get('assetPrompt')?.trim() || ''
+      setActiveBrief(null)
+      setCreateAssetPrompt(assetPrompt)
+      setInboxMode('create_asset')
+      setSearchParams({}, { replace: true })
+      return
+    }
     if (searchParams.get('new') === '1') {
       setActiveBrief(null)
       setInboxMode('new')
@@ -130,6 +140,14 @@ export function InboxPage() {
     }
     const briefPrompt = searchParams.get('briefPrompt')?.trim()
     if (!briefPrompt || briefInitRef.current === briefPrompt) return
+    if (/^\[Criar ativo\]/i.test(briefPrompt)) {
+      briefInitRef.current = briefPrompt
+      setActiveBrief(null)
+      setCreateAssetPrompt(briefPrompt.replace(/^\[Criar ativo\]\s*/i, '').trim())
+      setInboxMode('create_asset')
+      setSearchParams({}, { replace: true })
+      return
+    }
     briefInitRef.current = briefPrompt
     const familia = searchParams.get('familia')
     const servicoNome = searchParams.get('servicoNome')?.trim()
@@ -985,7 +1003,14 @@ export function InboxPage() {
       )}
 
       <section className="page-body">
-        {inboxMode === 'new' ? (
+        {inboxMode === 'create_asset' ? (
+          <CreateAssetView
+            key={createAssetPrompt || 'create-asset'}
+            initialPrompt={createAssetPrompt}
+            renderLeadingControls={renderCollapsedInboxControls}
+            onStartBriefFromAsset={(promptText) => startBriefFromNewConversation(promptText)}
+          />
+        ) : inboxMode === 'new' ? (
           <div className="inbox-new-shell">
             <header className="page-breadcrumb" style={{ margin: 0 }}>
               <div style={{ display: 'inline-flex', alignItems: 'center' }}>
