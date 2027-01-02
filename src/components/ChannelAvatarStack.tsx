@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { resolveStorageUrl } from '../services/api'
+import { formatRoleLabel } from '../utils/roleLabels'
 
 export interface ChannelParticipant {
   id: string
@@ -65,7 +66,7 @@ export function ChannelAvatarStack({
               onMouseEnter={() => setHoveredIdx(idx)}
               onFocus={() => setHoveredIdx(idx)}
               onBlur={() => setHoveredIdx(null)}
-              aria-label={`${person.name}${person.role ? ` — ${person.role}` : ''}`}
+              aria-label={`${person.name}${person.role ? ` — ${formatRoleLabel(person.role)}` : ''}`}
               style={{
                 position: 'relative',
                 zIndex: isActive ? 20 : visible.length - idx,
@@ -196,7 +197,7 @@ export function ChannelAvatarStack({
                 lineHeight: 1.3,
               }}
             >
-              {hovered.role || 'Equipe Allyo'}
+              {formatRoleLabel(hovered.role, undefined, 'Equipe Allyo')}
             </span>
             <span
               style={{

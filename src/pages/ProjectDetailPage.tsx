@@ -1584,7 +1584,7 @@ export function ProjectDetailPage() {
               const deliveryGroupNode = designList.length > 0 ? (
                 <div className="inbox-delivery-group">
                   <div className="inbox-delivery-group__head">
-                    <span>{deliveriesLabel.toUpperCase()} ENTREGUES · VERSÃO {maxVersionNum} · {latestDesigns.length} arquivo(s)</span>
+                    <span>{deliveriesLabel} entregues · Versão {maxVersionNum} · {latestDesigns.length} arquivo(s)</span>
                     {latestDesigns.some((d) => !approved.includes(d.id)) && (
                       <span className="inbox-pending-pill">Ação pendente</span>
                     )}

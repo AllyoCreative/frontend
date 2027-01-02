@@ -31,6 +31,7 @@ import { LoopReportFullscreen, LoopReportMessage, extractLoopReport } from '../c
 import { ProjectInvite } from '../components/ProjectControls'
 import { ProjectClosureCard } from '../components/ProjectClosureFlow'
 import { ChannelAvatarStack, type ChannelParticipant } from '../components/ChannelAvatarStack'
+import { formatRoleLabel } from '../utils/roleLabels'
 import { useSpeechToText } from '../components/briefStudio/useSpeechToText'
 import { projectPath } from '../utils/projectSlug'
 import { SsIcon } from '../components/SupersideIcons'
@@ -1126,7 +1127,7 @@ export function InboxPage() {
             pushParticipant({
               id: `user-${currentUser.id || 'me'}`,
               name: currentUser.name,
-              role: currentUser.role || 'Cliente',
+              role: formatRoleLabel(currentUser.jobTitle, currentUser.role, 'Cliente'),
               initials,
               avatarUrl: (currentUser as any).avatarUrl || null,
             })
@@ -1145,7 +1146,7 @@ export function InboxPage() {
             pushParticipant({
               id: `allyo-${person.id}`,
               name: person.name,
-              role: person.role || 'Equipe Allyo',
+              role: formatRoleLabel(person.jobTitle, person.role, 'Equipe Allyo'),
               avatarUrl: person.avatarUrl || null,
             })
           }
@@ -1409,7 +1410,7 @@ export function InboxPage() {
                                         {(msg.person || 'AL').slice(0, 2).toUpperCase()}
                                       </span>
                                       <strong>{msg.person}</strong>
-                                      {msg.role && <small>{msg.role}</small>}
+                                      {msg.role && <small>{formatRoleLabel(msg.role, undefined, '')}</small>}
                                       {msg.time && <small>· {msg.time}</small>}
                                     </div>
                                   )}

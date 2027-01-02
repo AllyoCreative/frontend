@@ -873,7 +873,7 @@ h1, h2, h3, .logo { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
 .project-task-detail > header .project-task-detail-edit { width: auto !important; display: inline-flex; grid-auto-flow: column; gap: 7px; padding: 0 12px !important; font-size: 12px !important; font-weight: 700; }
 .project-task-briefing-content { display: grid; gap: 16px; }
 .project-task-briefing-content > div { display: grid; gap: 5px; }
-.project-task-briefing-content span, .project-task-briefing-editor label > span { color: #758078; font-size: 11px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
+.project-task-briefing-content span, .project-task-briefing-editor label > span { color: #758078; font-size: 11px; font-weight: 600; letter-spacing: .01em; }
 .project-task-briefing-content p { margin: 0; color: #26322a; font-size: 14px; line-height: 21px; }
 .project-task-briefing-grid, .project-task-briefing-editor > div:not(.project-task-briefing-editor__actions) { display: grid !important; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px !important; }
 .project-task-briefing-tags { display: flex !important; flex-wrap: wrap; gap: 6px !important; }
@@ -896,7 +896,7 @@ h1, h2, h3, .logo { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
 .project-started-card > header { min-height: 50px; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .project-started-card > header > div { display: grid; gap: 6px; }
 .project-started-card > header span, .project-started-card > header time, .project-started-metrics span { color: #737b77; font-size: 12px; font-weight: 500; line-height: 16px; }
-.project-started-card > header span { text-transform: uppercase; }
+.project-started-card > header span { font-weight: 600; }
 .project-started-card > header h2 { overflow: hidden; max-width: 340px; margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 26px; font-weight: 400; line-height: 30px; white-space: nowrap; text-overflow: ellipsis; }
 .project-started-card > header time { flex: none; white-space: nowrap; }
 .project-started-metrics { min-height: 78px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
@@ -1048,7 +1048,7 @@ h1, h2, h3, .logo { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
 .file-review-feedback { width: min(520px,100%); display: grid; gap: 22px; padding: 26px; border: 1px solid #dfe5df; border-radius: 16px; background: #fff; color: #131f15; box-shadow: 0 28px 80px rgba(13,30,29,.2); }
 .file-review-feedback > header { display: grid; grid-template-columns: minmax(0,1fr) 36px; align-items: start; gap: 18px; }
 .file-review-feedback > header > div { display: grid; gap: 5px; }
-.file-review-feedback > header span { color: #004c46; font-size: 11px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
+.file-review-feedback > header span { color: #004c46; font-size: 11px; font-weight: 600; letter-spacing: .01em; }
 .file-review-feedback h2 { margin: 0; color: #131f15; font-size: 22px; line-height: 29px; letter-spacing: -.025em; }
 .file-review-feedback > header p { margin: 0; color: #68726c; font-size: 13px; line-height: 20px; }
 .file-review-feedback > header button { width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: #f1f3f1; color: #53605a; }
@@ -3409,7 +3409,6 @@ h1, h2, h3, .logo { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
   font-size: 13px;
   font-weight: 500;
   letter-spacing: -.01em;
-  text-transform: uppercase;
 }
 .impersonation-frame__banner strong { color: #9dffca; font-weight: 800; }
 .impersonation-frame__banner button {
