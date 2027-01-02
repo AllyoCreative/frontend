@@ -1457,10 +1457,15 @@ export const api = {
     })
   },
 
-  async updateInboxThread(threadId: string, data: { pinned?: boolean; unreadCount?: number }) {
-    return request<{ id: string; pinned: boolean; unreadCount: number }>(`/inbox/threads/${threadId}`, {
+  async updateInboxThread(threadId: string, data: { title?: string; pinned?: boolean; unreadCount?: number }) {
+    return request<{ id: string; title: string; pinned: boolean; unreadCount: number }>(`/inbox/threads/${threadId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
+    })
+  },
+  async deleteInboxThread(threadId: string) {
+    return request<{ ok: boolean; id: string }>(`/inbox/threads/${threadId}`, {
+      method: 'DELETE',
     })
   },
 

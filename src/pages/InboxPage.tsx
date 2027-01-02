@@ -1,4 +1,5 @@
 import { type FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Archive,
@@ -18,12 +19,15 @@ import {
   Mail,
   MessageCircle,
   Mic,
+  MoreHorizontal,
   PanelLeft,
+  Pencil,
   Pin,
   Plus,
   RotateCcw,
   Sparkles,
   ThumbsUp,
+  Trash2,
   Users,
 } from 'lucide-react'
 import { useApp } from '../AppContext'
@@ -321,13 +325,77 @@ export function InboxPage() {
     }
   }
 
+  const [hoveredRowTooltip, setHoveredRowTooltip] = useState<{ title: string; top: number; left: number } | null>(null)
+  const [rowMenu, setRowMenu] = useState<{ item: InboxConversationItem; top: number; left: number } | null>(null)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+  const rowMenuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!rowMenu) return
+    const handleOutside = (event: MouseEvent) => {
+      if (rowMenuRef.current && !rowMenuRef.current.contains(event.target as Node)) {
+        setRowMenu(null)
+      }
+    }
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setRowMenu(null)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [rowMenu])
+
   const handleTogglePin = async (item: InboxConversationItem) => {
     if (item.sourceType !== 'thread' || !item.threadId) return
+    setRowMenu(null)
     try {
       const updated = await api.updateInboxThread(item.threadId, { pinned: !item.pinned })
       setItems((curr) => curr.map((c) => c.id === item.id ? { ...c, pinned: updated.pinned } : c))
+      notify(updated.pinned ? 'Conversa fixada.' : 'Conversa desafixada.')
     } catch {
       notify('Não foi possível atualizar a fixação.')
+    }
+  }
+
+  const handleStartRename = (item: InboxConversationItem) => {
+    setRowMenu(null)
+    setHoveredRowTooltip(null)
+    setRenamingId(item.id)
+    setRenameDraft(item.title)
+  }
+
+  const handleConfirmRename = async (item: InboxConversationItem) => {
+    const nextTitle = renameDraft.trim()
+    setRenamingId(null)
+    if (!nextTitle || nextTitle === item.title || item.sourceType !== 'thread' || !item.threadId) return
+    try {
+      const updated = await api.updateInboxThread(item.threadId, { title: nextTitle })
+      setItems((curr) => curr.map((c) => c.id === item.id ? { ...c, title: updated.title } : c))
+      notify('Conversa renomeada.')
+    } catch {
+      notify('Não foi possível renomear a conversa.')
+    }
+  }
+
+  const handleDeleteThread = async (item: InboxConversationItem) => {
+    if (item.sourceType !== 'thread' || !item.threadId) return
+    setRowMenu(null)
+    setHoveredRowTooltip(null)
+    if (!window.confirm(`Excluir a conversa "${item.title}"?`)) return
+    try {
+      await api.deleteInboxThread(item.threadId)
+      setItems((curr) => curr.filter((c) => c.id !== item.id))
+      if (selectedId === item.id) {
+        setSelectedId('')
+        setInboxMode('new')
+      }
+      notify('Conversa excluída.')
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : 'Não foi possível excluir a conversa.')
     }
   }
 
@@ -709,107 +777,212 @@ export function InboxPage() {
               {todaySidebarItems.length > 0 && (
                 <>
                   <small className="nav-caption">Hoje</small>
-                  {todaySidebarItems.map((item) => (
-                    <div
-                      key={item.id}
-                      role="button"
-                      tabIndex={0}
-                      className={`side-link ss-inbox-row${inboxMode === 'conversation' && selectedItem?.id === item.id ? ' is-active' : ''}`}
-                      aria-current={inboxMode === 'conversation' && selectedItem?.id === item.id ? 'page' : undefined}
-                      onClick={() => {
-                        setInboxMode('conversation')
-                        setSelectedId(item.id)
-                        if (activeBrief && activeBrief.threadKey !== item.id) {
-                          setActiveBrief(null)
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
+                  {todaySidebarItems.map((item) => {
+                    const isActive = inboxMode === 'conversation' && selectedItem?.id === item.id
+                    const isMenuOpen = rowMenu?.item.id === item.id
+                    const isRenaming = renamingId === item.id
+                    return (
+                      <div
+                        key={item.id}
+                        role="button"
+                        tabIndex={0}
+                        className={`side-link ss-inbox-row${isActive ? ' is-active' : ''}${isMenuOpen ? ' is-menu-open' : ''}`}
+                        aria-current={isActive ? 'page' : undefined}
+                        onMouseEnter={(e) => {
+                          if (isRenaming) return
+                          const rect = e.currentTarget.getBoundingClientRect()
+                          setHoveredRowTooltip({ title: item.title, top: rect.top + rect.height / 2, left: rect.right + 10 })
+                        }}
+                        onMouseLeave={() => setHoveredRowTooltip(null)}
+                        onClick={() => {
+                          if (isRenaming) return
                           setInboxMode('conversation')
                           setSelectedId(item.id)
-                        }
-                      }}
-                    >
-                      {item.sourceType === 'project' ? (
-                        <Folder size={15} strokeWidth={1.7} />
-                      ) : (
-                        <MessageCircle size={14} strokeWidth={1.7} />
-                      )}
-                      <span>{item.title}</span>
-                      {item.unreadCount > 0 && <small>{item.unreadCount}</small>}
-                      {item.sourceType === 'thread' && (
-                        <button
-                          type="button"
-                          className={`ss-inbox-pin${item.pinned ? ' is-pinned' : ''}`}
-                          aria-label={item.pinned ? 'Desafixar' : 'Fixar'}
-                          title={item.pinned ? 'Desafixar' : 'Fixar'}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            void handleTogglePin(item)
-                          }}
-                        >
-                          <Pin size={12} strokeWidth={1.8} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                          if (activeBrief && activeBrief.threadKey !== item.id) setActiveBrief(null)
+                        }}
+                        onKeyDown={(e) => {
+                          if (isRenaming) return
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            setInboxMode('conversation')
+                            setSelectedId(item.id)
+                          }
+                        }}
+                      >
+                        {item.sourceType === 'project' ? (
+                          <Folder size={15} strokeWidth={1.7} />
+                        ) : (
+                          <MessageCircle size={14} strokeWidth={1.7} />
+                        )}
+                        {isRenaming ? (
+                          <input
+                            className="ss-inbox-rename-input"
+                            value={renameDraft}
+                            autoFocus
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onBlur={() => void handleConfirmRename(item)}
+                            onKeyDown={(e) => {
+                              e.stopPropagation()
+                              if (e.key === 'Enter') void handleConfirmRename(item)
+                              if (e.key === 'Escape') setRenamingId(null)
+                            }}
+                          />
+                        ) : (
+                          <span>{item.title}</span>
+                        )}
+                        {!isRenaming && item.pinned && !isMenuOpen && (
+                          <Pin size={11} strokeWidth={1.8} className="ss-inbox-pinned-dot" aria-label="Fixada" />
+                        )}
+                        {!isRenaming && item.unreadCount > 0 && <small>{item.unreadCount}</small>}
+                        {!isRenaming && item.sourceType === 'thread' && (
+                          <button
+                            type="button"
+                            className={`ss-inbox-more${isMenuOpen ? ' is-open' : ''}`}
+                            aria-label="Opções da conversa"
+                            aria-expanded={isMenuOpen}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (isMenuOpen) {
+                                setRowMenu(null)
+                                return
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect()
+                              setRowMenu({ item, top: rect.bottom + 6, left: Math.max(12, rect.right - 148) })
+                            }}
+                          >
+                            <MoreHorizontal size={14} strokeWidth={1.9} />
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })}
                 </>
               )}
               {earlierSidebarItems.length > 0 && (
                 <>
                   <small className="nav-caption">Anteriores</small>
-                  {earlierSidebarItems.map((item) => (
-                    <div
-                      key={item.id}
-                      role="button"
-                      tabIndex={0}
-                      className={`side-link ss-inbox-row${inboxMode === 'conversation' && selectedItem?.id === item.id ? ' is-active' : ''}`}
-                      aria-current={inboxMode === 'conversation' && selectedItem?.id === item.id ? 'page' : undefined}
-                      onClick={() => {
-                        setInboxMode('conversation')
-                        setSelectedId(item.id)
-                        if (activeBrief && activeBrief.threadKey !== item.id) {
-                          setActiveBrief(null)
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
+                  {earlierSidebarItems.map((item) => {
+                    const isActive = inboxMode === 'conversation' && selectedItem?.id === item.id
+                    const isMenuOpen = rowMenu?.item.id === item.id
+                    const isRenaming = renamingId === item.id
+                    return (
+                      <div
+                        key={item.id}
+                        role="button"
+                        tabIndex={0}
+                        className={`side-link ss-inbox-row${isActive ? ' is-active' : ''}${isMenuOpen ? ' is-menu-open' : ''}`}
+                        aria-current={isActive ? 'page' : undefined}
+                        onMouseEnter={(e) => {
+                          if (isRenaming) return
+                          const rect = e.currentTarget.getBoundingClientRect()
+                          setHoveredRowTooltip({ title: item.title, top: rect.top + rect.height / 2, left: rect.right + 10 })
+                        }}
+                        onMouseLeave={() => setHoveredRowTooltip(null)}
+                        onClick={() => {
+                          if (isRenaming) return
                           setInboxMode('conversation')
                           setSelectedId(item.id)
-                        }
-                      }}
-                    >
-                      {item.sourceType === 'project' ? (
-                        <Folder size={15} strokeWidth={1.7} />
-                      ) : (
-                        <MessageCircle size={14} strokeWidth={1.7} />
-                      )}
-                      <span>{item.title}</span>
-                      {item.unreadCount > 0 && <small>{item.unreadCount}</small>}
-                      {item.sourceType === 'thread' && (
-                        <button
-                          type="button"
-                          className={`ss-inbox-pin${item.pinned ? ' is-pinned' : ''}`}
-                          aria-label={item.pinned ? 'Desafixar' : 'Fixar'}
-                          title={item.pinned ? 'Desafixar' : 'Fixar'}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            void handleTogglePin(item)
-                          }}
-                        >
-                          <Pin size={12} strokeWidth={1.8} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                          if (activeBrief && activeBrief.threadKey !== item.id) setActiveBrief(null)
+                        }}
+                        onKeyDown={(e) => {
+                          if (isRenaming) return
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            setInboxMode('conversation')
+                            setSelectedId(item.id)
+                          }
+                        }}
+                      >
+                        {item.sourceType === 'project' ? (
+                          <Folder size={15} strokeWidth={1.7} />
+                        ) : (
+                          <MessageCircle size={14} strokeWidth={1.7} />
+                        )}
+                        {isRenaming ? (
+                          <input
+                            className="ss-inbox-rename-input"
+                            value={renameDraft}
+                            autoFocus
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onBlur={() => void handleConfirmRename(item)}
+                            onKeyDown={(e) => {
+                              e.stopPropagation()
+                              if (e.key === 'Enter') void handleConfirmRename(item)
+                              if (e.key === 'Escape') setRenamingId(null)
+                            }}
+                          />
+                        ) : (
+                          <span>{item.title}</span>
+                        )}
+                        {!isRenaming && item.pinned && !isMenuOpen && (
+                          <Pin size={11} strokeWidth={1.8} className="ss-inbox-pinned-dot" aria-label="Fixada" />
+                        )}
+                        {!isRenaming && item.unreadCount > 0 && <small>{item.unreadCount}</small>}
+                        {!isRenaming && item.sourceType === 'thread' && (
+                          <button
+                            type="button"
+                            className={`ss-inbox-more${isMenuOpen ? ' is-open' : ''}`}
+                            aria-label="Opções da conversa"
+                            aria-expanded={isMenuOpen}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (isMenuOpen) {
+                                setRowMenu(null)
+                                return
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect()
+                              setRowMenu({ item, top: rect.bottom + 6, left: Math.max(12, rect.right - 148) })
+                            }}
+                          >
+                            <MoreHorizontal size={14} strokeWidth={1.9} />
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })}
                 </>
               )}
             </>
           )}
         </div>
       </aside>
+
+      {hoveredRowTooltip && !rowMenu && typeof document !== 'undefined' && createPortal(
+        <div
+          className="ss-inbox-tooltip"
+          role="tooltip"
+          style={{ top: hoveredRowTooltip.top, left: hoveredRowTooltip.left }}
+        >
+          {hoveredRowTooltip.title}
+        </div>,
+        document.body
+      )}
+
+      {rowMenu && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={rowMenuRef}
+          className="ss-inbox-row-menu"
+          role="menu"
+          style={{ top: rowMenu.top, left: rowMenu.left }}
+        >
+          <button type="button" role="menuitem" onClick={() => void handleTogglePin(rowMenu.item)}>
+            <Pin size={14} strokeWidth={1.7} />
+            <span>{rowMenu.item.pinned ? 'Desafixar' : 'Fixar'}</span>
+          </button>
+          <button type="button" role="menuitem" onClick={() => handleStartRename(rowMenu.item)}>
+            <Pencil size={14} strokeWidth={1.7} />
+            <span>Renomear</span>
+          </button>
+          <span className="ss-inbox-row-menu__divider" />
+          <button type="button" role="menuitem" className="is-danger" onClick={() => void handleDeleteThread(rowMenu.item)}>
+            <Trash2 size={14} strokeWidth={1.7} />
+            <span>Excluir</span>
+          </button>
+        </div>,
+        document.body
+      )}
 
       <section className="page-body">
         {inboxMode === 'new' ? (
