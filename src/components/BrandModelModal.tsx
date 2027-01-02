@@ -1,5 +1,5 @@
-import { type FormEvent, useRef, useState } from 'react'
-import { Loader2, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { Check, Folder, Loader2, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { api } from '../services/api'
 import { useApp } from '../AppContext'
 
@@ -21,6 +21,14 @@ interface UploadedRefImage {
   previewUrl: string
 }
 
+interface LibraryImageCandidate {
+  id: string
+  name: string
+  folderName: string
+  fileKey: string | null
+  url: string
+}
+
 export function BrandModelModal({
   open,
   onClose,
@@ -35,12 +43,65 @@ export function BrandModelModal({
   const [brandId, setBrandId] = useState<string>(() => brands[0]?.id || '')
   const [instructions, setInstructions] = useState('')
   const [images, setImages] = useState<UploadedRefImage[]>([])
+  const [libraryImages, setLibraryImages] = useState<LibraryImageCandidate[]>([])
+  const [showLibraryPicker, setShowLibraryPicker] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    api.getBrandKit(brandId || undefined)
+      .then((folders) => {
+        if (!active) return
+        const found: LibraryImageCandidate[] = []
+        for (const folder of folders || []) {
+          for (const res of folder.resources || []) {
+            const ct = String(res.contentType || '').toLowerCase()
+            const url = String(res.fileUrl || '')
+            const isImg = ct.startsWith('image/') || /\.(png|jpe?g|webp)(\?|$)/i.test(url)
+            if (isImg && url) {
+              found.push({
+                id: res.id,
+                name: res.name,
+                folderName: folder.name,
+                fileKey: (res as any).fileKey || null,
+                url,
+              })
+            }
+          }
+        }
+        setLibraryImages(found)
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [open, brandId])
+
   if (!open) return null
+
+  const toggleLibraryImage = (candidate: LibraryImageCandidate) => {
+    setError(null)
+    setImages((curr) => {
+      const exists = curr.some((i) => i.id === `lib:${candidate.id}`)
+      if (exists) return curr.filter((i) => i.id !== `lib:${candidate.id}`)
+      if (curr.length >= 20) {
+        setError('Limite máximo de 20 imagens por Brand Model.')
+        return curr
+      }
+      return [
+        ...curr,
+        {
+          id: `lib:${candidate.id}`,
+          name: candidate.name,
+          fileKey: candidate.fileKey,
+          fileUrl: candidate.fileKey ? null : candidate.url,
+          previewUrl: candidate.url,
+        },
+      ]
+    })
+  }
 
   const handleFiles = async (fileList: FileList | null) => {
     if (!fileList?.length) return
@@ -256,32 +317,56 @@ export function BrandModelModal({
         </label>
 
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
             <span style={{ fontSize: 12.5, fontWeight: 600, color: '#2b302c' }}>
               Imagens de referência ({images.length}/20 · mínimo 3)
             </span>
-            <button
-              type="button"
-              disabled={uploading || images.length >= 20}
-              onClick={() => fileInputRef.current?.click()}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                height: 32,
-                padding: '0 12px',
-                borderRadius: 999,
-                border: '1px solid #d5dcc9',
-                background: '#f6f9f0',
-                color: '#3f5a25',
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              {uploading ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-              {uploading ? 'Enviando...' : 'Adicionar imagens'}
-            </button>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {libraryImages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowLibraryPicker((prev) => !prev)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    height: 32,
+                    padding: '0 12px',
+                    borderRadius: 999,
+                    border: '1px solid #dfe3da',
+                    background: showLibraryPicker ? '#edf5e4' : '#fff',
+                    color: '#2b302c',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Folder size={13} /> {showLibraryPicker ? 'Ocultar Biblioteca' : `Escolher da Biblioteca (${libraryImages.length})`}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={uploading || images.length >= 20}
+                onClick={() => fileInputRef.current?.click()}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  height: 32,
+                  padding: '0 12px',
+                  borderRadius: 999,
+                  border: '1px solid #d5dcc9',
+                  background: '#f6f9f0',
+                  color: '#3f5a25',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {uploading ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+                {uploading ? 'Enviando...' : 'Enviar imagens'}
+              </button>
+            </div>
             <input
               ref={fileInputRef}
               type="file"
@@ -291,6 +376,65 @@ export function BrandModelModal({
               onChange={(e) => void handleFiles(e.target.files)}
             />
           </div>
+
+          {showLibraryPicker && libraryImages.length > 0 && (
+            <div
+              style={{
+                marginBottom: 12,
+                padding: 10,
+                borderRadius: 12,
+                border: '1px solid #e4e7e0',
+                background: '#f9faf7',
+                maxHeight: 190,
+                overflowY: 'auto',
+              }}
+            >
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(74px, 1fr))', gap: 8 }}>
+                {libraryImages.map((cand) => {
+                  const selected = images.some((i) => i.id === `lib:${cand.id}`)
+                  return (
+                    <button
+                      key={cand.id}
+                      type="button"
+                      onClick={() => toggleLibraryImage(cand)}
+                      title={`${cand.name} (${cand.folderName})`}
+                      style={{
+                        position: 'relative',
+                        aspectRatio: '1 / 1',
+                        padding: 0,
+                        borderRadius: 9,
+                        overflow: 'hidden',
+                        border: selected ? '2px solid #3f6a29' : '1px solid #dfe3da',
+                        background: '#fff',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <img src={cand.url} alt={cand.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      {selected && (
+                        <span
+                          style={{
+                            position: 'absolute',
+                            top: 4,
+                            right: 4,
+                            width: 18,
+                            height: 18,
+                            borderRadius: '50%',
+                            background: '#3f6a29',
+                            color: '#fff',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Check size={11} />
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
           {images.length === 0 ? (
             <button

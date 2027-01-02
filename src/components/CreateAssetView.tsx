@@ -351,6 +351,30 @@ export function CreateAssetView({
                 >
                   <Sparkles size={15} /> Criar Brand Model agora
                 </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onStartBriefFromAsset(
+                      'Criar conjunto inicial de imagens consistentes da marca para alimentar nosso Brand Model (fotografia/estilo visual oficial).',
+                    )
+                  }
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    height: 40,
+                    padding: '0 18px',
+                    borderRadius: 999,
+                    border: '1px solid #d5dccb',
+                    background: '#ffffff',
+                    color: '#1c3227',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <FileText size={14} /> Ainda não tenho imagens · Criar com a equipe
+                </button>
               </div>
             </div>
           ) : (
